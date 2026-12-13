@@ -447,8 +447,8 @@ export default function App() {
                 }}
                 onRunNow={async (scheduleId) => {
                   const res = await d1Api.runScheduledNow(scheduleId);
-                  const createdCount = res?.data?.total_videos_created ?? 0;
-                  notify(`Lịch AI chạy xong: tạo mới ${createdCount} kịch bản`);
+                  const updatedCount = res?.data?.total_videos_updated ?? res?.data?.total_videos_created ?? 0;
+                  notify(`Đã cập nhật tiến độ ${updatedCount} kịch bản đã lên lịch`);
                   await loadAllData();
                 }}
               />

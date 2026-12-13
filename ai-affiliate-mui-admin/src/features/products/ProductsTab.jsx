@@ -660,7 +660,7 @@ export default function ProductsTab({
             <TableBody>
               {safeProducts.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={9} align="center" sx={{ py: 4, color: "#94a3b8" }}>
+                  <TableCell colSpan={10} align="center" sx={{ py: 4, color: "#94a3b8" }}>
                     Chưa có sản phẩm nào trong D1.
                   </TableCell>
                 </TableRow>
@@ -737,6 +737,21 @@ export default function ProductsTab({
                                 : "#cbd5e1",
                           }}
                         />
+                      </TableCell>
+                      <TableCell align="center">
+                        <Tooltip
+                          title={
+                            Number(p.ai_enabled || 0) === 1
+                              ? "Đang BẬT chạy AI cho sản phẩm này"
+                              : "Đang TẮT chạy AI (bấm để bật)"
+                          }
+                        >
+                          <Switch
+                            size="small"
+                            checked={Number(p.ai_enabled || 0) === 1}
+                            onChange={() => onToggleAi && onToggleAi(p)}
+                          />
+                        </Tooltip>
                       </TableCell>
                       <TableCell align="right">
                         <Tooltip title="Gắn / sửa Hashtags đi chung">

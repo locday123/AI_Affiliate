@@ -77,10 +77,11 @@ export default function SchedulesTab({
   return (
     <Stack spacing={3}>
       <Alert severity="info">
-        <strong>Trạng thái kịch bản AI:</strong> Chưa xong / đang xử lý gồm{" "}
-        <code>draft</code> hoặc <code>generating</code>; đã tạo xong chuyển sang{" "}
-        <code>pending_approval</code> (hoặc trạng thái đích bạn chọn); nếu lỗi sẽ là{" "}
-        <code>failed</code>. Worker cron tự quét lịch đang bật theo định kỳ mà không cần bấm nút.
+        <strong>Luồng cập nhật tiến độ:</strong> Bạn hoặc AI tạo &amp; lên lịch kịch bản (
+        <code>draft</code> / <code>scheduled</code>) ở tab <strong>Kịch bản &amp; Video</strong> trước;
+        phần <strong>Lịch AI</strong> chạy theo định kỳ để hoàn thiện nội dung &amp; đẩy tiến độ
+        kịch bản đó sang <code>pending_approval</code> (hoặc trạng thái đích), báo{" "}
+        <code>failed</code> nếu gặp lỗi.
       </Alert>
 
       <Card variant="outlined">

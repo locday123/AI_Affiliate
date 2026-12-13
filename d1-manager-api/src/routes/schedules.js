@@ -2,23 +2,25 @@ import { ensureSchema } from "../lib/ensureSchema.js";
 import { jsonError, jsonOk } from "../lib/response.js";
 
 /**
- * Tạo kịch bản nháp/chờ duyệt từ sản phẩm + prompt active + hashtag mặc định của sản phẩm.
- * Nếu có GEMINI_API_KEY trong env sẽ gọi Gemini API; nếu chưa cấu hình API key sẽ dựng kịch bản mẫu từ template & dữ liệu sản phẩm.
+ * Hoàn thiện nội dung kịch bản (caption, hook, body, cta, hashtags) cho một kịch bản đã tồn tại.
  */
-async function buildScriptForProduct(env, product, promptRow, hashtagsList) {
+async function generateScriptContent(env, videoRow, product, promptRow, prodTags) {
   const tagText =
-    Array.isArray(hashtagsList) && hashtagsList.length > 0
-      ? hashtagsList.map((h) => (h.tag.startsWith("#") ? h.tag : `#${h.tag}`)).join(" ")
-      : "#xuhuong #tiktokmademebuyit";
+    videoRow.hashtags_used ||
+    (Array.isArray(prodTags) && prodTags.length > 0
+      ? prodTags.map((h) => (h.tag.startsWith("#") ? h.tag : `#${h.tag}`)).join(" ")
+      : "#xuhuong #tiktokmademebuyit");
 
-  const highlights = product.description || "Thiết kế gọn nhẹ, dễ dùng, giá tốt cho người mua mới.";
-  const priceText = `${Number(product.price || 0).toLocaleString("vi-VN")} VND`;
+  const highlights =
+    product?.description || "Thiết kế gọn nhẹ, dễ dùng, giá tốt cho người mua mới.";
+  const priceText = `${Number(product?.price || 0).toLocaleString("vi-VN")} VND`;
+  const titleText = product?.title || videoRow.title_caption || `Sản phẩm #${videoRow.product_id}`;
 
   const renderedUserPrompt = (
     promptRow?.user_template ||
     "Sản phẩm: {{title}}\nGiá bán: {{price}}\nĐiểm nổi bật: {{highlights}}\nHashtags: {{hashtags}}"
   )
-    .replaceAll("{{title}}", product.title || "")
+    .replaceAll("{{title}}", titleText)
     .replaceAll("{{price}}", priceText)
     .replaceAll("{{highlights}}", highlights)
     .replaceAll("{{hashtags}}", tagText);
@@ -54,37 +56,46 @@ async function buildScriptForProduct(env, product, promptRow, hashtagsList) {
         const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
         const parsed = JSON.parse(rawText);
         return {
-          title_caption: parsed.title_caption || `${product.title} — Đáng tiền thật sự!`,
-          hook_text: parsed.hook_text || `Đừng lướt qua nếu đang tìm ${product.title}!`,
+          title_caption:
+            videoRow.title_caption ||
+            parsed.title_caption ||
+            `${titleText} — Đáng tiền thật sự!`,
+          hook_text:
+            videoRow.hook_text ||
+            parsed.hook_text ||
+            `Đừng lướt qua nếu đang tìm ${titleText}!`,
           script_body:
+            videoRow.script_body ||
             parsed.script_body ||
-            `Điểm đáng chú ý của ${product.title} (${priceText}): ${highlights}.`,
-          cta_text: parsed.cta_text || "Bấm giỏ hàng góc trái để xem ưu đãi và chốt đơn ngay.",
+            `Điểm đáng chú ý của ${titleText} (${priceText}): ${highlights}.`,
+          cta_text:
+            videoRow.cta_text ||
+            parsed.cta_text ||
+            "Bấm giỏ hàng góc trái để xem ưu đãi và chốt đơn ngay.",
           hashtags_used: tagText,
-          generated_mode: "gemini",
         };
       }
     } catch {
-      // Fallback sang bản dựng từ template nếu gọi Gemini gặp lỗi mạng/JSON
+      // Fallback sang bản dựng từ template nếu gọi Gemini gặp lỗi
     }
   }
 
   return {
-    title_caption: `${product.title} (${priceText}) — Review nhanh đáng mua`,
-    hook_text: `Đang cần tìm ${product.title}? Xem ngay trước khi chốt!`,
-    script_body: `${highlights} Giá tham khảo: ${priceText}. Phù hợp để làm video review ngắn gọn, tập trung vào lợi ích thực tế cho người xem.`,
-    cta_text: "Nhấn vào giỏ hàng bên dưới để kiểm tra giá & khuyến mãi hiện tại.",
+    title_caption:
+      videoRow.title_caption || `${titleText} (${priceText}) — Review nhanh đáng mua`,
+    hook_text:
+      videoRow.hook_text || `Đang cần tìm ${titleText}? Xem ngay trước khi chốt!`,
+    script_body:
+      videoRow.script_body ||
+      `${highlights} Giá tham khảo: ${priceText}. Phù hợp để làm video review ngắn gọn, tập trung vào lợi ích thực tế cho người xem.`,
+    cta_text:
+      videoRow.cta_text || "Nhấn vào giỏ hàng bên dưới để kiểm tra giá & khuyến mãi hiện tại.",
     hashtags_used: tagText,
-    generated_mode: "template_auto",
   };
 }
 
 /**
- * Chạy 1 lượt quét các lịch đang bật (is_active = 1) và tự sinh kịch bản vào bảng videos.
- * Trạng thái:
- * - Đang chạy / chưa xong: 'draft' hoặc 'generating'
- * - Đã tạo xong: target_status (mặc định 'pending_approval')
- * - Lỗi: 'failed'
+ * Cập nhật tiến độ các kịch bản đã được tạo & lên lịch (status IN ('draft', 'generating', 'scheduled')).
  */
 export async function runScheduledAiScripts(env, options = {}) {
   await ensureSchema(env);
@@ -96,11 +107,10 @@ export async function runScheduledAiScripts(env, options = {}) {
 
   const activeSchedules = schedules || [];
   const summaryList = [];
-  let totalCreated = 0;
+  let totalUpdated = 0;
 
   for (const sch of activeSchedules) {
     const batchSize = Math.min(100, Math.max(1, Number(sch.batch_size || 50)));
-    const minHot = Number(sch.min_hot_score || 0);
     const doneStatus = sch.target_status || "pending_approval";
 
     try {
@@ -112,42 +122,56 @@ export async function runScheduledAiScripts(env, options = {}) {
         .bind(sch.prompt_key || "script_hook_cta")
         .first();
 
-      // Chỉ chạy các sản phẩm ĐƯỢC BẬT AI (ai_enabled = 1), đạt ngưỡng hot_score và chưa có kịch bản nào
-      const { results: candidates } = await env.DB.prepare(
-        `SELECT p.* FROM products p
-         WHERE COALESCE(p.ai_enabled, 0) = 1
-           AND COALESCE(p.hot_score, 0) >= ?
-           AND NOT EXISTS (SELECT 1 FROM videos v WHERE v.product_id = p.id)
-         ORDER BY COALESCE(p.hot_score, 0) DESC, p.id DESC
+      const { results: queuedVideos } = await env.DB.prepare(
+        `SELECT v.*, p.title AS product_title, p.price, p.description, p.hot_score
+         FROM videos v
+         LEFT JOIN products p ON p.id = v.product_id
+         WHERE v.status IN ('draft', 'generating', 'scheduled')
+         ORDER BY
+           CASE WHEN v.scheduled_at IS NOT NULL AND v.scheduled_at != '' THEN 0 ELSE 1 END,
+           v.scheduled_at ASC,
+           v.id ASC
          LIMIT ?`
       )
-        .bind(minHot, batchSize)
+        .bind(batchSize)
         .all();
 
-      let createdCount = 0;
-      for (const product of candidates || []) {
-        const { results: prodTags } = await env.DB.prepare(
-          `SELECT h.tag FROM product_hashtags ph
-           INNER JOIN hashtags h ON h.id = ph.hashtag_id
-           WHERE ph.product_id = ?
-           ORDER BY ph.is_default DESC, h.id DESC`
+      let updatedCount = 0;
+      for (const vid of queuedVideos || []) {
+        await env.DB.prepare(
+          `UPDATE videos SET status = 'generating', updated_at = datetime('now') WHERE id = ?`
         )
-          .bind(Number(product.id))
-          .all();
-
-        const draftIns = await env.DB.prepare(
-          `INSERT INTO videos (product_id, prompt_id, status)
-           VALUES (?, ?, 'generating')`
-        )
-          .bind(Number(product.id), promptRow?.id ? Number(promptRow.id) : null)
+          .bind(Number(vid.id))
           .run();
 
-        const videoId = draftIns.meta?.last_row_id;
-
         try {
-          const built = await buildScriptForProduct(env, product, promptRow, prodTags || []);
+          const { results: prodTags } = await env.DB.prepare(
+            `SELECT h.tag FROM product_hashtags ph
+             INNER JOIN hashtags h ON h.id = ph.hashtag_id
+             WHERE ph.product_id = ?
+             ORDER BY ph.is_default DESC, h.id DESC`
+          )
+            .bind(Number(vid.product_id || 0))
+            .all();
+
+          const productInfo = {
+            id: vid.product_id,
+            title: vid.product_title,
+            price: vid.price,
+            description: vid.description,
+          };
+
+          const built = await generateScriptContent(
+            env,
+            vid,
+            productInfo,
+            promptRow,
+            prodTags || []
+          );
+
           await env.DB.prepare(
             `UPDATE videos SET
+              prompt_id = COALESCE(prompt_id, ?),
               title_caption = ?,
               hook_text = ?,
               script_body = ?,
@@ -158,34 +182,33 @@ export async function runScheduledAiScripts(env, options = {}) {
              WHERE id = ?`
           )
             .bind(
+              promptRow?.id ? Number(promptRow.id) : null,
               built.title_caption,
               built.hook_text,
               built.script_body,
               built.cta_text,
               built.hashtags_used,
               doneStatus,
-              Number(videoId)
+              Number(vid.id)
             )
             .run();
 
-          createdCount += 1;
-          totalCreated += 1;
+          updatedCount += 1;
+          totalUpdated += 1;
         } catch (itemErr) {
-          if (videoId) {
-            await env.DB.prepare(
-              `UPDATE videos SET status = 'failed', updated_at = datetime('now') WHERE id = ?`
-            )
-              .bind(Number(videoId))
-              .run();
-          }
+          await env.DB.prepare(
+            `UPDATE videos SET status = 'failed', updated_at = datetime('now') WHERE id = ?`
+          )
+            .bind(Number(vid.id))
+            .run();
           throw itemErr;
         }
       }
 
       const msg =
-        createdCount > 0
-          ? `Đã tự tạo ${createdCount} kịch bản -> trạng thái '${doneStatus}'`
-          : "Không có sản phẩm nào đang BẬT AI thỏa điều kiện chưa có kịch bản";
+        updatedCount > 0
+          ? `Đã cập nhật tiến độ ${updatedCount} kịch bản đã lên lịch -> '${doneStatus}'`
+          : "Không có kịch bản nào đang chờ xử lý / đã lên lịch";
 
       await env.DB.prepare(
         `UPDATE ai_schedules SET
@@ -201,12 +224,12 @@ export async function runScheduledAiScripts(env, options = {}) {
       summaryList.push({
         schedule_id: sch.id,
         name: sch.name,
-        created: createdCount,
+        updated: updatedCount,
         status: "success",
         summary: msg,
       });
     } catch (err) {
-      const errMsg = err?.message || "Lỗi chạy lịch tự động";
+      const errMsg = err?.message || "Lỗi cập nhật tiến độ lịch AI";
       await env.DB.prepare(
         `UPDATE ai_schedules SET
           last_run_at = datetime('now'),
@@ -221,7 +244,7 @@ export async function runScheduledAiScripts(env, options = {}) {
       summaryList.push({
         schedule_id: sch.id,
         name: sch.name,
-        created: 0,
+        updated: 0,
         status: "failed",
         summary: errMsg,
       });
@@ -230,7 +253,7 @@ export async function runScheduledAiScripts(env, options = {}) {
 
   return {
     schedules_processed: activeSchedules.length,
-    total_videos_created: totalCreated,
+    total_videos_updated: totalUpdated,
     details: summaryList,
   };
 }
@@ -256,7 +279,7 @@ export async function handleCreateSchedule(env, body) {
   const ins = await env.DB.prepare(
     `INSERT INTO ai_schedules (
       name, prompt_key, cron_expr, min_hot_score, batch_size, target_status, is_active, last_run_status, last_run_summary
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'idle', 'Đã tạo lịch mới')`
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'idle', 'Đã tạo lịch theo dõi tiến độ')`
   )
     .bind(
       String(body.name).trim(),
