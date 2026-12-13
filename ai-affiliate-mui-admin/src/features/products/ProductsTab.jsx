@@ -101,6 +101,9 @@ export default function ProductsTab({
   const [selectedHashtagIds, setSelectedHashtagIds] = useState([]);
   const [savingHashtags, setSavingHashtags] = useState(false);
 
+  const safeHashtags = Array.isArray(hashtags) ? hashtags : [];
+  const safeProducts = Array.isArray(products) ? products : [];
+
   useEffect(() => {
     setForm((prev) => ({
       ...prev,
@@ -109,9 +112,6 @@ export default function ProductsTab({
       ),
     }));
   }, [safeHashtags]);
-
-  const safeHashtags = Array.isArray(hashtags) ? hashtags : [];
-  const safeProducts = Array.isArray(products) ? products : [];
 
   const hashtagById = useMemo(() => {
     const map = new Map();
