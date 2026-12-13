@@ -14,3 +14,7 @@ cd ai-affiliate-mui-admin
 npm install
 npm run dev
 ```
+
+## CI/CD & Deploy Notes
+- Thêm `[skip ci]` vào commit message nếu chỉ chỉnh tài liệu/ghi chú để tránh chạy lại build không cần thiết.
+- Frontend `ai-affiliate-mui-admin` đã khai báo sẵn `wrangler` trong `devDependencies`, script `"deploy": "vite build && wrangler deploy"` và file `wrangler.jsonc`.
