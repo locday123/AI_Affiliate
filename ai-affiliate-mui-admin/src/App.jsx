@@ -366,6 +366,16 @@ export default function App() {
                   notify(`Đã xóa sản phẩm #${id}`);
                   await loadAllData();
                 }}
+                onToggleAi={async (prod) => {
+                  const nextVal = Number(prod.ai_enabled || 0) === 1 ? 0 : 1;
+                  await d1Api.update("products", prod.id, { ai_enabled: nextVal });
+                  notify(
+                    nextVal === 1
+                      ? `Đã BẬT chạy AI cho SP #${prod.id}`
+                      : `Đã TẮT chạy AI cho SP #${prod.id}`
+                  );
+                  await loadAllData();
+                }}
                 onFetchProductHashtags={async (productId) => {
                   const res = await d1Api.getProductHashtags(productId);
                   return res.data || [];

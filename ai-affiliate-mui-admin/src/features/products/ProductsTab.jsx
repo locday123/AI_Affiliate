@@ -23,6 +23,7 @@ import {
   TableCell,
   TableContainer,
   TableHead,
+  Switch,
   TableRow,
   TextField,
   Tooltip,
@@ -94,6 +95,7 @@ export default function ProductsTab({
   onNotify,
   onCreate,
   onDelete,
+  onToggleAi,
   onFetchProductHashtags,
   onSyncProductHashtags,
 }) {
@@ -651,7 +653,8 @@ export default function ProductsTab({
                 <TableCell align="right">Bán (7d / Tổng)</TableCell>
                 <TableCell align="right">Kho / Sao</TableCell>
                 <TableCell align="center">Hot Score</TableCell>
-                <TableCell align="right">Thao tác</TableCell>
+                <TableCell align="center">AI</TableCell>
+              <TableCell align="right">Thao tác</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>

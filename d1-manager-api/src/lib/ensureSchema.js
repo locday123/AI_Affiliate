@@ -75,5 +75,19 @@ export async function ensureSchema(env) {
     // Bỏ qua nếu bảng videos chưa tồn tại hoặc cột đã được thêm đồng thời
   }
 
+
+  // Tự kiểm tra và thêm cột ai_enabled trên bảng products (0 = tắt AI, 1 = bật AI)
+  try {
+    const { results: pCols } = await env.DB.prepare("PRAGMA table_info(products)").all();
+    const existingPCols = new Set((pCols || []).map((c) => c.name));
+    if (!existingPCols.has("ai_enabled")) {
+      await env.DB.prepare(
+        "ALTER TABLE products ADD COLUMN ai_enabled INTEGER NOT NULL DEFAULT 0"
+      ).run();
+    }
+  } catch {
+    // Bỏ qua nếu bảng chưa tồn tại hoặc cột đã được thêm đồng thời
+  }
+
   schemaEnsured = true;
 }

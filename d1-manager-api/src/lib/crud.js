@@ -27,6 +27,7 @@ export const TABLE_SCHEMAS = {
       "review_count",
       "creator_video_count",
       "hot_score",
+      "ai_enabled",
       "description",
       "status",
       "last_crawled_at",

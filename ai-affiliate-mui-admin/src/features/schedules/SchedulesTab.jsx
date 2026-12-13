@@ -30,7 +30,7 @@ const INITIAL_SCHEDULE = {
   prompt_key: "script_hook_cta",
   cron_expr: "0 */2 * * *",
   min_hot_score: 0,
-  batch_size: 3,
+  batch_size: 50,
   target_status: "pending_approval",
   is_active: 1,
 };
@@ -58,7 +58,7 @@ export default function SchedulesTab({
       prompt_key: form.prompt_key.trim() || "script_hook_cta",
       cron_expr: form.cron_expr.trim() || "0 */2 * * *",
       min_hot_score: Number(form.min_hot_score || 0),
-      batch_size: Math.min(20, Math.max(1, Number(form.batch_size || 3))),
+      batch_size: Math.min(100, Math.max(1, Number(form.batch_size || 50))),
       target_status: form.target_status || "pending_approval",
       is_active: Number(form.is_active) === 1 ? 1 : 0,
     });
@@ -165,7 +165,7 @@ export default function SchedulesTab({
               <TextField
                 size="small"
                 type="number"
-                inputProps={{ min: "1", max: "20" }}
+                inputProps={{ min: "1", max: "100" }}
                 label="Số SP / lượt"
                 value={form.batch_size}
                 onChange={(e) => setForm({ ...form, batch_size: e.target.value })}

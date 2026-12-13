@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS products (
   review_count INTEGER NOT NULL DEFAULT 0,
   creator_video_count INTEGER NOT NULL DEFAULT 0,
   hot_score REAL NOT NULL DEFAULT 0,
+  ai_enabled INTEGER NOT NULL DEFAULT 0,
   description TEXT,
   status TEXT NOT NULL DEFAULT 'new',
   last_crawled_at TEXT,

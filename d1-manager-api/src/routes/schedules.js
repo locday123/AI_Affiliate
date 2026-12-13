@@ -99,7 +99,7 @@ export async function runScheduledAiScripts(env, options = {}) {
   let totalCreated = 0;
 
   for (const sch of activeSchedules) {
-    const batchSize = Math.min(20, Math.max(1, Number(sch.batch_size || 3)));
+    const batchSize = Math.min(100, Math.max(1, Number(sch.batch_size || 50)));
     const minHot = Number(sch.min_hot_score || 0);
     const doneStatus = sch.target_status || "pending_approval";
 
@@ -112,10 +112,11 @@ export async function runScheduledAiScripts(env, options = {}) {
         .bind(sch.prompt_key || "script_hook_cta")
         .first();
 
-      // Ưu tiên sản phẩm chưa có kịch bản nào và đạt ngưỡng hot_score
+      // Chỉ chạy các sản phẩm ĐƯỢC BẬT AI (ai_enabled = 1), đạt ngưỡng hot_score và chưa có kịch bản nào
       const { results: candidates } = await env.DB.prepare(
         `SELECT p.* FROM products p
-         WHERE COALESCE(p.hot_score, 0) >= ?
+         WHERE COALESCE(p.ai_enabled, 0) = 1
+           AND COALESCE(p.hot_score, 0) >= ?
            AND NOT EXISTS (SELECT 1 FROM videos v WHERE v.product_id = p.id)
          ORDER BY COALESCE(p.hot_score, 0) DESC, p.id DESC
          LIMIT ?`
@@ -184,7 +185,7 @@ export async function runScheduledAiScripts(env, options = {}) {
       const msg =
         createdCount > 0
           ? `Đã tự tạo ${createdCount} kịch bản -> trạng thái '${doneStatus}'`
-          : "Không có sản phẩm mới nào thỏa điều kiện chưa có kịch bản";
+          : "Không có sản phẩm nào đang BẬT AI thỏa điều kiện chưa có kịch bản";
 
       await env.DB.prepare(
         `UPDATE ai_schedules SET
@@ -262,7 +263,7 @@ export async function handleCreateSchedule(env, body) {
       String(body.prompt_key).trim(),
       String(body.cron_expr || "0 */2 * * *").trim(),
       Number(body.min_hot_score || 0),
-      Math.min(20, Math.max(1, Number(body.batch_size || 3))),
+      Math.min(100, Math.max(1, Number(body.batch_size || 50))),
       String(body.target_status || "pending_approval"),
       Number(body.is_active ?? 1) === 1 ? 1 : 0
     )
@@ -286,7 +287,7 @@ export async function handleUpdateSchedule(env, id, body) {
     min_hot_score: body?.min_hot_score !== undefined ? Number(body.min_hot_score) : existing.min_hot_score,
     batch_size:
       body?.batch_size !== undefined
-        ? Math.min(20, Math.max(1, Number(body.batch_size)))
+        ? Math.min(100, Math.max(1, Number(body.batch_size)))
         : existing.batch_size,
     target_status:
       body?.target_status !== undefined ? String(body.target_status) : existing.target_status,
