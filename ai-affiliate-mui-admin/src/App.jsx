@@ -72,6 +72,11 @@ function isExecutedSuccessVideoRecord(vid) {
   return status === "pending_approval" || status === "published";
 }
 
+function isWaitingVideoRecord(vid) {
+  const status = String(vid?.status || "").toLowerCase();
+  return status === "scheduled" || status === "draft" || status === "generating";
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [collapsed, setCollapsed] = useState(false);
@@ -100,6 +105,7 @@ export default function App() {
     const todayKey = new Date().toLocaleDateString("en-CA", {
       timeZone: "Asia/Ho_Chi_Minh",
     });
+    const pendingVideos = (videos || []).filter(isWaitingVideoRecord);
     const executedSuccessVideos = (videos || []).filter(isExecutedSuccessVideoRecord);
     const todayExecutedVideos = executedSuccessVideos.filter((vid) => {
       const dateKey =
@@ -112,7 +118,7 @@ export default function App() {
     return {
       products: products.length,
       hashtags: hashtags.length,
-      videos: videos.length,
+      pendingVideos: pendingVideos.length,
       totalCreatedVideos: executedSuccessVideos.length,
       todayCreatedVideos: todayExecutedVideos.length,
     };
