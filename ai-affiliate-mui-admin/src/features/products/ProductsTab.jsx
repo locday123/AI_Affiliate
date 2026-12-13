@@ -107,6 +107,10 @@ export default function ProductsTab({
   const mutedTextColor = mutedColor;
   const placeholderColor = isDark ? "#64748b" : "#94a3b8";
   const salesPosColor = isDark ? "#86efac" : "#15803d";
+  const dashedBorderColor = isDark ? "1px dashed rgba(148,163,184,0.22)" : "1px dashed #cbd5e1";
+  const hotButtonBorder = isDark ? "rgba(148,163,184,0.28)" : "#cbd5e1";
+  const hotButtonColor = showHotFields ? "#ffffff" : (isDark ? "#e2e8f0" : "#1e293b");
+  const hotSectionLabelColor = isDark ? "#a5b4fc" : "#4f46e5";
 
   const [form, setForm] = useState(INITIAL_FORM);
   const [showHotFields, setShowHotFields] = useState(false);
