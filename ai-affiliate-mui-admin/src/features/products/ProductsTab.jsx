@@ -87,10 +87,15 @@ function estimateHotScore(form) {
 
 export default function ProductsTab({
   products,
+  items,
   hashtags,
   productHashtagsMap,
   onReload,
   onNotify,
+  onCreate,
+  onDelete,
+  onFetchProductHashtags,
+  onSyncProductHashtags,
 }) {
   const [form, setForm] = useState(INITIAL_FORM);
   const [showHotFields, setShowHotFields] = useState(false);
@@ -100,9 +105,23 @@ export default function ProductsTab({
   const [activeProduct, setActiveProduct] = useState(null);
   const [selectedHashtagIds, setSelectedHashtagIds] = useState([]);
   const [savingHashtags, setSavingHashtags] = useState(false);
+  const [localHashtagsMap, setLocalHashtagsMap] = useState({});
 
   const safeHashtags = Array.isArray(hashtags) ? hashtags : [];
-  const safeProducts = Array.isArray(products) ? products : [];
+  const safeProducts = useMemo(() => {
+    if (Array.isArray(products) && products.length > 0) return products;
+    if (Array.isArray(products)) return products;
+    if (Array.isArray(items)) return items;
+    return [];
+  }, [products, items]);
+
+  const effectiveHashtagsMap = useMemo(
+    () => ({
+      ...(productHashtagsMap && typeof productHashtagsMap === "object" ? productHashtagsMap : {}),
+      ...localHashtagsMap,
+    }),
+    [productHashtagsMap, localHashtagsMap]
+  );
 
   useEffect(() => {
     setForm((prev) => ({
@@ -139,6 +158,18 @@ export default function ProductsTab({
     return count;
   }, [form]);
 
+  const notifyUser = (msg, severity = "info") => {
+    if (typeof onNotify === "function") {
+      onNotify(msg, severity);
+    }
+  };
+
+  const reloadData = async () => {
+    if (typeof onReload === "function") {
+      await onReload();
+    }
+  };
+
   const handleFieldChange = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
   };
@@ -146,7 +177,7 @@ export default function ProductsTab({
   const handleCreate = async (e) => {
     e.preventDefault();
     if (!form.title.trim()) {
-      onNotify("Vui lòng nhập tên sản phẩm", "warning");
+      notifyUser("Vui lòng nhập tên sản phẩm", "warning");
       return;
     }
 
@@ -172,18 +203,21 @@ export default function ProductsTab({
         description: form.description.trim() || null,
       };
 
-      const created = await d1Api.create("products", payload);
-      const createdId = created?.data?.id;
-
-      if (createdId && form.hashtag_ids.length > 0) {
-        await d1Api.setProductHashtags(createdId, form.hashtag_ids);
+      if (typeof onCreate === "function") {
+        await onCreate({ productPayload: payload, hashtagIds: form.hashtag_ids });
+      } else {
+        const created = await d1Api.create("products", payload);
+        const createdId = created?.data?.id;
+        if (createdId && form.hashtag_ids.length > 0) {
+          await d1Api.syncProductHashtags(createdId, form.hashtag_ids);
+        }
+        notifyUser("Đã thêm sản phẩm và cập nhật điểm Hot", "success");
+        await reloadData();
       }
 
       setForm(INITIAL_FORM);
-      onNotify("Đã thêm sản phẩm và cập nhật điểm Hot", "success");
-      await onReload();
     } catch (err) {
-      onNotify(err.message || "Lỗi thêm sản phẩm", "error");
+      notifyUser(err.message || "Lỗi thêm sản phẩm", "error");
     } finally {
       setSaving(false);
     }
@@ -191,24 +225,32 @@ export default function ProductsTab({
 
   const handleDelete = async (product) => {
     try {
-      await d1Api.remove("products", product.id);
-      onNotify(`Đã xóa sản phẩm #${product.id}`, "success");
-      await onReload();
+      if (typeof onDelete === "function") {
+        await onDelete(product.id);
+      } else {
+        await d1Api.remove("products", product.id);
+        notifyUser(`Đã xóa sản phẩm #${product.id}`, "success");
+        await reloadData();
+      }
     } catch (err) {
-      onNotify(err.message || "Lỗi xóa sản phẩm", "error");
+      notifyUser(err.message || "Lỗi xóa sản phẩm", "error");
     }
   };
 
   const openHashtagModal = async (product) => {
     setActiveProduct(product);
-    const cachedIds = (productHashtagsMap?.[product.id] || []).map((h) => Number(h.id));
+    const cachedIds = (effectiveHashtagsMap?.[product.id] || []).map((h) => Number(h.id));
     setSelectedHashtagIds(cachedIds);
     setHashtagModalOpen(true);
 
     try {
-      const res = await d1Api.getProductHashtags(product.id);
-      const ids = (res?.data || []).map((h) => Number(h.id));
+      const list =
+        typeof onFetchProductHashtags === "function"
+          ? await onFetchProductHashtags(product.id)
+          : (await d1Api.getProductHashtags(product.id))?.data || [];
+      const ids = (Array.isArray(list) ? list : []).map((h) => Number(h.id));
       setSelectedHashtagIds(ids);
+      setLocalHashtagsMap((prev) => ({ ...prev, [product.id]: list }));
     } catch {
       // Giữ danh sách cache nếu request phụ gặp lỗi
     }
@@ -218,12 +260,20 @@ export default function ProductsTab({
     if (!activeProduct) return;
     setSavingHashtags(true);
     try {
-      await d1Api.setProductHashtags(activeProduct.id, selectedHashtagIds);
-      onNotify(`Đã lưu hashtags cho "${activeProduct.title}"`, "success");
+      if (typeof onSyncProductHashtags === "function") {
+        await onSyncProductHashtags(activeProduct.id, selectedHashtagIds);
+      } else {
+        await d1Api.syncProductHashtags(activeProduct.id, selectedHashtagIds);
+        notifyUser(`Đã lưu hashtags cho "${activeProduct.title}"`, "success");
+        await reloadData();
+      }
+      const nextTags = selectedHashtagIds
+        .map((id) => hashtagById.get(Number(id)))
+        .filter(Boolean);
+      setLocalHashtagsMap((prev) => ({ ...prev, [activeProduct.id]: nextTags }));
       setHashtagModalOpen(false);
-      await onReload();
     } catch (err) {
-      onNotify(err.message || "Lỗi lưu hashtags sản phẩm", "error");
+      notifyUser(err.message || "Lỗi lưu hashtags sản phẩm", "error");
     } finally {
       setSavingHashtags(false);
     }
@@ -298,7 +348,6 @@ export default function ProductsTab({
             </Stack>
           </Stack>
 
-          {/* Hàng nhập nhanh gọn gàng */}
           <Box
             sx={{
               display: "grid",
@@ -358,7 +407,6 @@ export default function ProductsTab({
             />
           </Box>
 
-          {/* Hashtags đi chung + nút Lưu sản phẩm trên 1 dòng gọn */}
           <Stack
             direction={{ xs: "column", md: "row" }}
             spacing={1.5}
@@ -430,7 +478,6 @@ export default function ProductsTab({
             </Button>
           </Stack>
 
-          {/* Cụm chỉ số Hot nâng cao: chỉ xuất hiện khi bấm nút "Chỉ số Hot" */}
           <Collapse in={showHotFields} timeout={220} unmountOnExit>
             <Box
               sx={{
@@ -615,9 +662,9 @@ export default function ProductsTab({
                   </TableCell>
                 </TableRow>
               ) : (
-                products.map((p) => {
+                safeProducts.map((p) => {
                   const score = Number(p.hot_score || 0);
-                  const attached = productHashtagsMap?.[p.id] || [];
+                  const attached = effectiveHashtagsMap?.[p.id] || [];
                   return (
                     <TableRow key={p.id} hover>
                       <TableCell>#{p.id}</TableCell>

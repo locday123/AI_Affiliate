@@ -339,6 +339,7 @@ export default function App() {
             {activeTab === "products" && (
               <ProductsTab
                 items={products}
+                products={products}
                 hashtags={hashtags}
                 onCreate={async ({ productPayload, hashtagIds }) => {
                   const res = await d1Api.create("products", productPayload);
@@ -361,6 +362,7 @@ export default function App() {
                 onSyncProductHashtags={async (productId, hashtagIds) => {
                   await d1Api.syncProductHashtags(productId, hashtagIds);
                   notify(`Đã cập nhật hashtags cho sản phẩm #${productId}`);
+                  await loadAllData();
                 }}
               />
             )}
