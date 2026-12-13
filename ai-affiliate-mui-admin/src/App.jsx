@@ -32,7 +32,7 @@ import LightModeOutlinedIcon from "@mui/icons-material/LightModeOutlined";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 
-import { createAppTheme } from "./theme.js";
+import { createAppTheme, THEME_TRANSITION } from "./theme.js";
 import { d1Api } from "./services/d1Api.js";
 import DashboardTab from "./features/dashboard/DashboardTab.jsx";
 import ProductsTab from "./features/products/ProductsTab.jsx";
@@ -59,6 +59,8 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(false);
   // Chế độ sáng / tối
   const [colorMode, setColorMode] = useState("light");
+  // Lớp phủ mờ chuyển cảnh nhẹ khi đổi sáng/tối để mắt dịu hơn, không chớp tắt
+  const [modeFading, setModeFading] = useState(false);
 
   const theme = useMemo(() => createAppTheme(colorMode), [colorMode]);
   const isDark = colorMode === "dark";
@@ -74,6 +76,14 @@ export default function App() {
 
   const notify = useCallback((message, severity = "success") => {
     setToast({ open: true, message, severity });
+  }, []);
+
+  const handleToggleColorMode = useCallback(() => {
+    setModeFading(true);
+    setColorMode((prev) => (prev === "light" ? "dark" : "light"));
+    window.setTimeout(() => {
+      setModeFading(false);
+    }, 420);
   }, []);
 
   const loadAllData = useCallback(async () => {
@@ -102,17 +112,35 @@ export default function App() {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <Box sx={{ display: "flex", minHeight: "100vh", bgcolor: "background.default" }}>
+      <Box
+        sx={{
+          display: "flex",
+          minHeight: "100vh",
+          bgcolor: "background.default",
+          transition: THEME_TRANSITION,
+          position: "relative",
+        }}
+      >
+        {/* Lớp phủ crossfade dịu mắt khi chuyển chế độ sáng / tối */}
+        <Box
+          sx={{
+            pointerEvents: "none",
+            position: "fixed",
+            inset: 0,
+            zIndex: (t) => t.zIndex.modal + 1,
+            bgcolor: isDark ? "rgba(2, 6, 23, 0.22)" : "rgba(255, 255, 255, 0.28)",
+            opacity: modeFading ? 1 : 0,
+            transition: "opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1)",
+          }}
+        />
+
         <AppBar
           position="fixed"
           sx={{
             width: `calc(100% - ${currentDrawerWidth}px)`,
             ml: `${currentDrawerWidth}px`,
             transition: (t) =>
-              t.transitions.create(["width", "margin"], {
-                easing: t.transitions.easing.sharp,
-                duration: t.transitions.duration.standard,
-              }),
+              `width ${t.transitions.duration.standard}ms ${t.transitions.easing.sharp}, margin-left ${t.transitions.duration.standard}ms ${t.transitions.easing.sharp}, ${THEME_TRANSITION}`,
             bgcolor: "background.paper",
             color: "text.primary",
             borderBottom: 1,
@@ -121,20 +149,21 @@ export default function App() {
           elevation={0}
         >
           <Toolbar sx={{ justifyContent: "space-between", minHeight: 64 }}>
-            <Typography variant="h6">
+            <Typography variant="h6" sx={{ transition: "color 0.38s ease" }}>
               {NAV_ITEMS.find((i) => i.key === activeTab)?.label || "Quản trị"}
             </Typography>
 
             <Stack direction="row" spacing={1} alignItems="center">
               <Tooltip title={isDark ? "Chuyển sang chế độ sáng" : "Chuyển sang chế độ tối"}>
                 <IconButton
-                  onClick={() => setColorMode((prev) => (prev === "light" ? "dark" : "light"))}
+                  onClick={handleToggleColorMode}
                   size="small"
                   sx={{
                     border: 1,
                     borderColor: "divider",
                     borderRadius: 2,
                     p: 0.85,
+                    transition: THEME_TRANSITION,
                   }}
                 >
                   {isDark ? (
@@ -178,10 +207,7 @@ export default function App() {
               borderColor: "divider",
               bgcolor: "background.paper",
               transition: (t) =>
-                t.transitions.create("width", {
-                  easing: t.transitions.easing.sharp,
-                  duration: t.transitions.duration.standard,
-                }),
+                `width ${t.transitions.duration.standard}ms ${t.transitions.easing.sharp}, ${THEME_TRANSITION}`,
             },
           }}
         >
@@ -211,6 +237,7 @@ export default function App() {
                   border: 1,
                   borderColor: "divider",
                   borderRadius: 1.5,
+                  transition: THEME_TRANSITION,
                 }}
               >
                 {collapsed ? <ChevronRightIcon fontSize="small" /> : <ChevronLeftIcon fontSize="small" />}
@@ -218,7 +245,7 @@ export default function App() {
             </Tooltip>
           </Toolbar>
 
-          <Divider />
+          <Divider sx={{ transition: THEME_TRANSITION }} />
 
           <List sx={{ px: 1, pt: 1.5 }}>
             {NAV_ITEMS.map((item) => {
@@ -232,8 +259,9 @@ export default function App() {
                     borderRadius: 2,
                     mb: 0.5,
                     py: 1,
-                    px: collapsed ? 1.5 : 1.5,
+                    px: 1.5,
                     justifyContent: collapsed ? "center" : "flex-start",
+                    transition: THEME_TRANSITION,
                     "&.Mui-selected": {
                       bgcolor: isDark ? "rgba(129, 140, 248, 0.16)" : "#eef2ff",
                       color: "primary.main",
@@ -248,6 +276,7 @@ export default function App() {
                       minWidth: collapsed ? 0 : 36,
                       justifyContent: "center",
                       color: selected ? "primary.main" : "text.secondary",
+                      transition: "color 0.35s ease, min-width 0.25s ease",
                     }}
                   >
                     {item.icon}

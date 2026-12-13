@@ -1,5 +1,9 @@
 import { createTheme } from "@mui/material/styles";
 
+// Thời lượng và đường cong chuyển màu sáng/tối mượt mà (~420ms)
+export const THEME_TRANSITION =
+  "background-color 0.42s cubic-bezier(0.22, 1, 0.36, 1), color 0.38s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.42s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.42s cubic-bezier(0.22, 1, 0.36, 1)";
+
 /**
  * Tạo theme sáng hoặc tối đồng bộ cho toàn bộ ứng dụng
  */
@@ -47,6 +51,13 @@ export function createAppTheme(mode = "light") {
       borderRadius: 10,
     },
     components: {
+      MuiCssBaseline: {
+        styleOverrides: {
+          body: {
+            transition: THEME_TRANSITION,
+          },
+        },
+      },
       MuiCard: {
         styleOverrides: {
           root: ({ theme }) => ({
@@ -56,6 +67,7 @@ export function createAppTheme(mode = "light") {
             boxShadow: isDark
               ? "0 1px 2px rgba(0, 0, 0, 0.35)"
               : "0 1px 2px rgba(15, 23, 42, 0.04)",
+            transition: THEME_TRANSITION,
           }),
         },
       },
@@ -68,6 +80,7 @@ export function createAppTheme(mode = "light") {
             boxShadow: isDark
               ? "0 1px 2px rgba(0, 0, 0, 0.35)"
               : "0 1px 2px rgba(15, 23, 42, 0.04)",
+            transition: THEME_TRANSITION,
           }),
         },
       },
@@ -76,8 +89,10 @@ export function createAppTheme(mode = "light") {
           root: ({ theme }) => ({
             backgroundColor: isDark ? "#0f172a" : "#ffffff",
             borderRadius: 8,
+            transition: THEME_TRANSITION,
             "& fieldset": {
               borderColor: isDark ? "#334155" : "#cbd5e1",
+              transition: THEME_TRANSITION,
             },
             "&:hover fieldset": {
               borderColor: theme.palette.primary.main,
@@ -89,6 +104,7 @@ export function createAppTheme(mode = "light") {
         styleOverrides: {
           root: {
             fontSize: "0.875rem",
+            transition: "color 0.35s ease",
           },
         },
       },
@@ -104,12 +120,14 @@ export function createAppTheme(mode = "light") {
             paddingTop: 12,
             paddingBottom: 12,
             borderColor: theme.palette.divider,
+            transition: THEME_TRANSITION,
           }),
           body: ({ theme }) => ({
             fontSize: "0.85rem",
             paddingTop: 13,
             paddingBottom: 13,
             borderColor: theme.palette.divider,
+            transition: THEME_TRANSITION,
           }),
         },
       },
@@ -117,6 +135,8 @@ export function createAppTheme(mode = "light") {
         styleOverrides: {
           root: {
             borderRadius: 8,
+            transition:
+              "background-color 0.35s ease, color 0.35s ease, border-color 0.35s ease, transform 0.15s ease",
           },
         },
       },

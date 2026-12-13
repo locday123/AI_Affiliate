@@ -5,9 +5,10 @@ import TagOutlinedIcon from "@mui/icons-material/TagOutlined";
 import SmartToyOutlinedIcon from "@mui/icons-material/SmartToyOutlined";
 import VideoLibraryOutlinedIcon from "@mui/icons-material/VideoLibraryOutlined";
 import { API_BASE_URL } from "../../services/config.js";
+import { THEME_TRANSITION } from "../../theme.js";
 
 /**
- * Tab Tổng quan dùng CSS Grid 4 cột cân đối, tương thích cả chế độ sáng và tối
+ * Tab Tổng quan dùng CSS Grid 4 cột cân đối, chuyển màu mượt khi đổi sáng/tối
  */
 export default function DashboardTab({ stats }) {
   const theme = useTheme();
@@ -21,7 +22,7 @@ export default function DashboardTab({ stats }) {
       bg: isDark ? "rgba(129, 140, 248, 0.14)" : "#eef2ff",
       icon: (
         <Inventory2OutlinedIcon
-          sx={{ color: isDark ? "#818cf8" : "#4f46e5", fontSize: 20 }}
+          sx={{ color: isDark ? "#818cf8" : "#4f46e5", fontSize: 20, transition: "color 0.38s ease" }}
         />
       ),
     },
@@ -32,7 +33,7 @@ export default function DashboardTab({ stats }) {
       bg: isDark ? "rgba(45, 212, 191, 0.14)" : "#f0fdfa",
       icon: (
         <TagOutlinedIcon
-          sx={{ color: isDark ? "#2dd4bf" : "#0d9488", fontSize: 20 }}
+          sx={{ color: isDark ? "#2dd4bf" : "#0d9488", fontSize: 20, transition: "color 0.38s ease" }}
         />
       ),
     },
@@ -43,7 +44,7 @@ export default function DashboardTab({ stats }) {
       bg: isDark ? "rgba(74, 222, 128, 0.14)" : "#f0fdf4",
       icon: (
         <SmartToyOutlinedIcon
-          sx={{ color: isDark ? "#4ade80" : "#16a34a", fontSize: 20 }}
+          sx={{ color: isDark ? "#4ade80" : "#16a34a", fontSize: 20, transition: "color 0.38s ease" }}
         />
       ),
     },
@@ -54,7 +55,7 @@ export default function DashboardTab({ stats }) {
       bg: isDark ? "rgba(251, 191, 36, 0.14)" : "#fffbeb",
       icon: (
         <VideoLibraryOutlinedIcon
-          sx={{ color: isDark ? "#fbbf24" : "#d97706", fontSize: 20 }}
+          sx={{ color: isDark ? "#fbbf24" : "#d97706", fontSize: 20, transition: "color 0.38s ease" }}
         />
       ),
     },
@@ -77,7 +78,12 @@ export default function DashboardTab({ stats }) {
           <Card key={item.label} variant="outlined">
             <CardContent sx={{ p: 2.5 }}>
               <Stack direction="row" justifyContent="space-between" alignItems="center">
-                <Typography variant="body2" color="text.secondary" fontWeight={500}>
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  fontWeight={500}
+                  sx={{ transition: "color 0.38s ease" }}
+                >
                   {item.label}
                 </Typography>
                 <Box
@@ -89,12 +95,17 @@ export default function DashboardTab({ stats }) {
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
+                    transition: THEME_TRANSITION,
                   }}
                 >
                   {item.icon}
                 </Box>
               </Stack>
-              <Typography variant="h4" fontWeight={700} sx={{ mt: 1.5, color: item.color }}>
+              <Typography
+                variant="h4"
+                fontWeight={700}
+                sx={{ mt: 1.5, color: item.color, transition: "color 0.38s ease" }}
+              >
                 {item.value}
               </Typography>
             </CardContent>
@@ -103,10 +114,10 @@ export default function DashboardTab({ stats }) {
       </Box>
 
       <Paper variant="outlined" sx={{ p: 3 }}>
-        <Typography variant="subtitle1" gutterBottom>
+        <Typography variant="subtitle1" gutterBottom sx={{ transition: "color 0.38s ease" }}>
           Thông tin kết nối Backend
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="text.secondary" sx={{ transition: "color 0.38s ease" }}>
           Database: <strong>ai_affiliate</strong> · Worker API: <code>{API_BASE_URL}</code>
         </Typography>
       </Paper>
