@@ -2,6 +2,9 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ai-affiliate-admin",
   "compatibility_date": "2026-12-08",
+  "build": {
+    "command": "bun run build"
+  },
   "observability": {
     "enabled": true
   },
