@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   Alert,
   Box,
@@ -23,11 +23,12 @@ import {
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 
 const INITIAL_SCHEDULE = {
   name: "",
   prompt_key: "script_hook_cta",
-  cron_expr: "* * * * *",
+  cron_expr: "0 */2 * * *",
   min_hot_score: 0,
   batch_size: 50,
   target_status: "pending_approval",
@@ -40,20 +41,13 @@ export default function SchedulesTab({
   onCreate,
   onToggleActive,
   onDelete,
-  onAutoTick,
+  onRunNow,
 }) {
   const [form, setForm] = useState(INITIAL_SCHEDULE);
+  const [runningId, setRunningId] = useState(null);
 
   const safeSchedules = Array.isArray(schedules) ? schedules : [];
   const safePrompts = Array.isArray(prompts) ? prompts : [];
-
-  useEffect(() => {
-    if (typeof onAutoTick !== "function") return;
-    const timer = window.setInterval(() => {
-      onAutoTick();
-    }, 30000);
-    return () => window.clearInterval(timer);
-  }, [onAutoTick]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -62,7 +56,7 @@ export default function SchedulesTab({
       ...form,
       name: form.name.trim(),
       prompt_key: form.prompt_key.trim() || "script_hook_cta",
-      cron_expr: form.cron_expr.trim() || "* * * * *",
+      cron_expr: form.cron_expr.trim() || "0 */2 * * *",
       min_hot_score: Number(form.min_hot_score || 0),
       batch_size: Math.min(100, Math.max(1, Number(form.batch_size || 50))),
       target_status: form.target_status || "pending_approval",
@@ -71,19 +65,48 @@ export default function SchedulesTab({
     setForm(INITIAL_SCHEDULE);
   };
 
+  const handleTriggerRun = async (scheduleId = null) => {
+    setRunningId(scheduleId ?? "all");
+    try {
+      await onRunNow(scheduleId);
+    } finally {
+      setRunningId(null);
+    }
+  };
+
   return (
     <Stack spacing={3}>
       <Alert severity="info">
-        <strong>Tự động theo lịch Kịch bản / Video:</strong> Hệ thống tự đọc thời gian thực thi
-        của từng kịch bản/video đã tạo và tự động sinh nội dung khi tới giờ — không cần bấm nút
-        thủ công bên Lịch AI.
+        <strong>Luồng tự động theo thời gian kịch bản:</strong> Bạn lên kịch bản và chọn{" "}
+        <strong>Thời gian thực thi</strong> ở tab <strong>Kịch bản &amp; Video</strong>. Phần{" "}
+        <strong>Lịch AI</strong> sẽ tự động nhận và thực thi các kịch bản khi tới đúng thời gian
+        đã nhập (chuyển <code>draft</code>/<code>scheduled</code> &rarr; <code>generating</code>
+        &rarr; <code>pending_approval</code>, hoặc <code>failed</code> nếu lỗi).
       </Alert>
 
       <Card variant="outlined">
         <CardContent sx={{ p: 3 }}>
-          <Typography variant="subtitle1" sx={{ mb: 2.5 }}>
-            Cấu hình tự động xử lý kịch bản theo lịch
-          </Typography>
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            justifyContent="space-between"
+            alignItems={{ xs: "flex-start", sm: "center" }}
+            spacing={1.5}
+            sx={{ mb: 2.5 }}
+          >
+            <Typography variant="subtitle1">
+              Tạo lịch tự động sinh kịch bản AI
+            </Typography>
+            <Button
+              type="button"
+              size="small"
+              variant="outlined"
+              startIcon={<PlayArrowIcon fontSize="small" />}
+              disabled={runningId === "all"}
+              onClick={() => handleTriggerRun(null)}
+            >
+              {runningId === "all" ? "Đang chạy..." : "Chạy thử toàn bộ lịch ngay"}
+            </Button>
+          </Stack>
 
           <Box component="form" onSubmit={handleSubmit}>
             <Box
@@ -99,8 +122,8 @@ export default function SchedulesTab({
             >
               <TextField
                 size="small"
-                label="Tên cấu hình Lịch AI *"
-                placeholder="VD: Tự động tạo kịch bản tới giờ"
+                label="Tên lịch tự động *"
+                placeholder="VD: Tự tạo kịch bản SP Hot mỗi 2h"
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 required
@@ -164,7 +187,7 @@ export default function SchedulesTab({
 
             <Box sx={{ mt: 2, display: "flex", justifyContent: "flex-end" }}>
               <Button type="submit" variant="contained" startIcon={<AddIcon />}>
-                Lưu cấu hình tự động
+                Lưu lịch tự động
               </Button>
             </Box>
           </Box>
@@ -176,20 +199,20 @@ export default function SchedulesTab({
           <TableHead>
             <TableRow>
               <TableCell>ID</TableCell>
-              <TableCell>Tên cấu hình</TableCell>
+              <TableCell>Tên lịch</TableCell>
               <TableCell>Prompt / Cron</TableCell>
               <TableCell align="right">Hot &gt;= / Lượt</TableCell>
               <TableCell>Trạng thái khi xong</TableCell>
-              <TableCell>Tiến độ tự động gần nhất</TableCell>
+              <TableCell>Lần chạy gần nhất</TableCell>
               <TableCell align="center">Bật/Tắt</TableCell>
-              <TableCell align="right">Xóa</TableCell>
+              <TableCell align="right">Thao tác</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {safeSchedules.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} align="center" sx={{ py: 4, color: "text.secondary" }}>
-                  Chưa có cấu hình Lịch AI nào
+                  Chưa có lịch tự động AI nào
                 </TableCell>
               </TableRow>
             ) : (
@@ -219,7 +242,7 @@ export default function SchedulesTab({
                         &gt;= {Number(sch.min_hot_score || 0)}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
-                        Tối đa {Number(sch.batch_size || 50)} kịch bản
+                        Tối đa {Number(sch.batch_size || 3)} SP
                       </Typography>
                     </TableCell>
                     <TableCell>
@@ -256,7 +279,17 @@ export default function SchedulesTab({
                       />
                     </TableCell>
                     <TableCell align="right">
-                      <Tooltip title="Xóa cấu hình">
+                      <Tooltip title="Chạy lịch này ngay">
+                        <IconButton
+                          size="small"
+                          color="primary"
+                          disabled={runningId === sch.id}
+                          onClick={() => handleTriggerRun(sch.id)}
+                        >
+                          <PlayArrowIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                      <Tooltip title="Xóa lịch">
                         <IconButton
                           size="small"
                           color="error"

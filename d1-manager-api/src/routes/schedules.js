@@ -1,16 +1,22 @@
 import { ensureSchema } from "../lib/ensureSchema.js";
 import { jsonError, jsonOk } from "../lib/response.js";
 
+/**
+ * Chuẩn hóa chuỗi thời gian scheduled_at (datetime-local 'YYYY-MM-DDTHH:mm', SQLite 'YYYY-MM-DD HH:mm:ss', hoặc ISO có timezone)
+ * về timestamp ms để so sánh chính xác với thời điểm hiện tại.
+ */
 function parseScheduledTimeMs(raw) {
   if (!raw || typeof raw !== "string") return null;
   const s = raw.trim();
   if (!s) return null;
 
+  // Nếu chuỗi có timezone (Z hoặc +HH:MM / -HH:MM) thì parse trực tiếp
   if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) {
     const ms = Date.parse(s);
     return Number.isNaN(ms) ? null : ms;
   }
 
+  // Nếu là 'YYYY-MM-DDTHH:mm' hoặc 'YYYY-MM-DD HH:mm' (nhập từ form admin theo giờ VN +07:00)
   const normalized = s.replace(" ", "T");
   const withSeconds = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(normalized)
     ? `${normalized}:00`
@@ -22,6 +28,9 @@ function parseScheduledTimeMs(raw) {
   return Number.isNaN(fallback) ? null : fallback;
 }
 
+/**
+ * Hoàn thiện nội dung kịch bản (caption, hook, body, cta, hashtags) cho một kịch bản đã tồn tại.
+ */
 async function generateScriptContent(env, videoRow, product, promptRow, prodTags) {
   const tagText =
     videoRow.hashtags_used ||
@@ -112,6 +121,11 @@ async function generateScriptContent(env, videoRow, product, promptRow, prodTags
   };
 }
 
+/**
+ * Tự động nhận và thực thi các kịch bản theo thời gian thực thi (scheduled_at) đã nhập ở tab Kịch bản & Video.
+ * - Khi chạy theo lịch / cron (ignoreScheduleTime = false): chỉ lấy các kịch bản có scheduled_at và đã tới giờ (scheduled_at <= now).
+ * - Khi bấm nút "Chạy thử ngay" thủ công (ignoreScheduleTime = true): cho phép thực thi ngay các kịch bản đang chờ để kiểm thử.
+ */
 export async function runScheduledAiScripts(env, options = {}) {
   await ensureSchema(env);
   const scheduleId = options?.scheduleId ? Number(options.scheduleId) : null;
@@ -307,7 +321,7 @@ export async function handleCreateSchedule(env, body) {
     .bind(
       String(body.name).trim(),
       String(body.prompt_key).trim(),
-      String(body.cron_expr || "* * * * *").trim(),
+      String(body.cron_expr || "0 */2 * * *").trim(),
       Number(body.min_hot_score || 0),
       Math.min(100, Math.max(1, Number(body.batch_size || 50))),
       String(body.target_status || "pending_approval"),
