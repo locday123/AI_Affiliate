@@ -67,10 +67,9 @@ function getVnDateKeyFromRaw(raw) {
   return parsed.toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" });
 }
 
-function isCreatedVideoRecord(vid) {
+function isExecutedSuccessVideoRecord(vid) {
   const status = String(vid?.status || "").toLowerCase();
-  if (status === "pending_approval" || status === "published") return true;
-  return Boolean(vid?.video_url || vid?.script_body || vid?.hook_text);
+  return status === "pending_approval" || status === "published";
 }
 
 export default function App() {
@@ -101,12 +100,12 @@ export default function App() {
     const todayKey = new Date().toLocaleDateString("en-CA", {
       timeZone: "Asia/Ho_Chi_Minh",
     });
-    const createdVideos = (videos || []).filter(isCreatedVideoRecord);
-    const todayCreatedVideos = createdVideos.filter((vid) => {
+    const executedSuccessVideos = (videos || []).filter(isExecutedSuccessVideoRecord);
+    const todayExecutedVideos = executedSuccessVideos.filter((vid) => {
       const dateKey =
         getVnDateKeyFromRaw(vid.updated_at) ||
-        getVnDateKeyFromRaw(vid.created_at) ||
-        getVnDateKeyFromRaw(vid.scheduled_at);
+        getVnDateKeyFromRaw(vid.scheduled_at) ||
+        getVnDateKeyFromRaw(vid.created_at);
       return dateKey === todayKey;
     });
 
@@ -114,8 +113,8 @@ export default function App() {
       products: products.length,
       hashtags: hashtags.length,
       videos: videos.length,
-      totalCreatedVideos: createdVideos.length,
-      todayCreatedVideos: todayCreatedVideos.length,
+      totalCreatedVideos: executedSuccessVideos.length,
+      todayCreatedVideos: todayExecutedVideos.length,
     };
   }, [products.length, hashtags.length, videos]);
 
