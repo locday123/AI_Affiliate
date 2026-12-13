@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   AppBar,
@@ -32,7 +32,7 @@ import LightModeOutlinedIcon from "@mui/icons-material/LightModeOutlined";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 
-import { createAppTheme, THEME_TRANSITION } from "./theme.js";
+import { createAppTheme, LAMP_FADE_MS, THEME_TRANSITION } from "./theme.js";
 import { d1Api } from "./services/d1Api.js";
 import DashboardTab from "./features/dashboard/DashboardTab.jsx";
 import ProductsTab from "./features/products/ProductsTab.jsx";
@@ -59,8 +59,9 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(false);
   // Chế độ sáng / tối
   const [colorMode, setColorMode] = useState("light");
-  // Lớp phủ mờ chuyển cảnh nhẹ khi đổi sáng/tối để mắt dịu hơn, không chớp tắt
-  const [modeFading, setModeFading] = useState(false);
+  // Lớp phủ dimmer mô phỏng bóng đèn tắt/sáng từ từ
+  const [lampDimming, setLampDimming] = useState(false);
+  const fadeTimerRef = useRef(null);
 
   const theme = useMemo(() => createAppTheme(colorMode), [colorMode]);
   const isDark = colorMode === "dark";
@@ -79,11 +80,23 @@ export default function App() {
   }, []);
 
   const handleToggleColorMode = useCallback(() => {
-    setModeFading(true);
+    if (fadeTimerRef.current) {
+      window.clearTimeout(fadeTimerRef.current);
+    }
     setColorMode((prev) => (prev === "light" ? "dark" : "light"));
-    window.setTimeout(() => {
-      setModeFading(false);
-    }, 420);
+    setLampDimming(true);
+    // Giữ trạng thái mờ nhẹ qua nửa đầu chu kỳ rồi nhả dần như bóng đèn dimmer
+    fadeTimerRef.current = window.setTimeout(() => {
+      setLampDimming(false);
+    }, 220);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (fadeTimerRef.current) {
+        window.clearTimeout(fadeTimerRef.current);
+      }
+    };
   }, []);
 
   const loadAllData = useCallback(async () => {
@@ -121,16 +134,16 @@ export default function App() {
           position: "relative",
         }}
       >
-        {/* Lớp phủ crossfade dịu mắt khi chuyển chế độ sáng / tối */}
+        {/* Lớp phủ dimmer từ từ tối xuống / sáng lên kiểu bóng đèn */}
         <Box
           sx={{
             pointerEvents: "none",
             position: "fixed",
             inset: 0,
             zIndex: (t) => t.zIndex.modal + 1,
-            bgcolor: isDark ? "rgba(2, 6, 23, 0.22)" : "rgba(255, 255, 255, 0.28)",
-            opacity: modeFading ? 1 : 0,
-            transition: "opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1)",
+            bgcolor: isDark ? "rgba(3, 7, 18, 0.32)" : "rgba(255, 251, 235, 0.34)",
+            opacity: lampDimming ? 1 : 0,
+            transition: `opacity ${LAMP_FADE_MS}ms cubic-bezier(0.37, 0, 0.63, 1)`,
           }}
         />
 
@@ -149,7 +162,10 @@ export default function App() {
           elevation={0}
         >
           <Toolbar sx={{ justifyContent: "space-between", minHeight: 64 }}>
-            <Typography variant="h6" sx={{ transition: "color 0.38s ease" }}>
+            <Typography
+              variant="h6"
+              sx={{ transition: "color 1.05s cubic-bezier(0.37, 0, 0.63, 1)" }}
+            >
               {NAV_ITEMS.find((i) => i.key === activeTab)?.label || "Quản trị"}
             </Typography>
 
@@ -276,7 +292,7 @@ export default function App() {
                       minWidth: collapsed ? 0 : 36,
                       justifyContent: "center",
                       color: selected ? "primary.main" : "text.secondary",
-                      transition: "color 0.35s ease, min-width 0.25s ease",
+                      transition: "color 1.05s cubic-bezier(0.37, 0, 0.63, 1), min-width 0.25s ease",
                     }}
                   >
                     {item.icon}

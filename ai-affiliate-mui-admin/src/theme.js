@@ -1,8 +1,10 @@
 import { createTheme } from "@mui/material/styles";
 
-// Thời lượng và đường cong chuyển màu sáng/tối mượt mà (~420ms)
+// Hiệu ứng chuyển sáng/tối chậm rãi kiểu bóng đèn dimmer (~1.15s)
 export const THEME_TRANSITION =
-  "background-color 0.42s cubic-bezier(0.22, 1, 0.36, 1), color 0.38s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.42s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.42s cubic-bezier(0.22, 1, 0.36, 1)";
+  "background-color 1.15s cubic-bezier(0.37, 0, 0.63, 1), color 1.05s cubic-bezier(0.37, 0, 0.63, 1), border-color 1.15s cubic-bezier(0.37, 0, 0.63, 1), box-shadow 1.15s cubic-bezier(0.37, 0, 0.63, 1)";
+
+export const LAMP_FADE_MS = 1150;
 
 /**
  * Tạo theme sáng hoặc tối đồng bộ cho toàn bộ ứng dụng
@@ -104,7 +106,7 @@ export function createAppTheme(mode = "light") {
         styleOverrides: {
           root: {
             fontSize: "0.875rem",
-            transition: "color 0.35s ease",
+            transition: "color 1.05s cubic-bezier(0.37, 0, 0.63, 1)",
           },
         },
       },
@@ -136,7 +138,7 @@ export function createAppTheme(mode = "light") {
           root: {
             borderRadius: 8,
             transition:
-              "background-color 0.35s ease, color 0.35s ease, border-color 0.35s ease, transform 0.15s ease",
+              "background-color 1s cubic-bezier(0.37, 0, 0.63, 1), color 1s cubic-bezier(0.37, 0, 0.63, 1), border-color 1s cubic-bezier(0.37, 0, 0.63, 1), transform 0.2s ease",
           },
         },
       },
