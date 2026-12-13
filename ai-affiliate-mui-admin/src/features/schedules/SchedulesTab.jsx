@@ -77,11 +77,11 @@ export default function SchedulesTab({
   return (
     <Stack spacing={3}>
       <Alert severity="info">
-        <strong>Luồng cập nhật tiến độ:</strong> Bạn hoặc AI tạo &amp; lên lịch kịch bản (
-        <code>draft</code> / <code>scheduled</code>) ở tab <strong>Kịch bản &amp; Video</strong> trước;
-        phần <strong>Lịch AI</strong> chạy theo định kỳ để hoàn thiện nội dung &amp; đẩy tiến độ
-        kịch bản đó sang <code>pending_approval</code> (hoặc trạng thái đích), báo{" "}
-        <code>failed</code> nếu gặp lỗi.
+        <strong>Luồng tự động theo thời gian kịch bản:</strong> Bạn lên kịch bản và chọn{" "}
+        <strong>Thời gian thực thi</strong> ở tab <strong>Kịch bản &amp; Video</strong>. Phần{" "}
+        <strong>Lịch AI</strong> sẽ tự động nhận và thực thi các kịch bản khi tới đúng thời gian
+        đã nhập (chuyển <code>draft</code>/<code>scheduled</code> &rarr; <code>generating</code>
+        &rarr; <code>pending_approval</code>, hoặc <code>failed</code> nếu lỗi).
       </Alert>
 
       <Card variant="outlined">

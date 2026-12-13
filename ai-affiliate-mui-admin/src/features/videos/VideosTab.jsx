@@ -27,6 +27,7 @@ const INITIAL_FORM = {
   title_caption: "",
   hashtags_used: "",
   status: "draft",
+  scheduled_at: "",
   hook_text: "",
   script_body: "",
   cta_text: "",

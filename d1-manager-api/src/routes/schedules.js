@@ -2,6 +2,33 @@ import { ensureSchema } from "../lib/ensureSchema.js";
 import { jsonError, jsonOk } from "../lib/response.js";
 
 /**
+ * Chuẩn hóa chuỗi thời gian scheduled_at (datetime-local 'YYYY-MM-DDTHH:mm', SQLite 'YYYY-MM-DD HH:mm:ss', hoặc ISO có timezone)
+ * về timestamp ms để so sánh chính xác với thời điểm hiện tại.
+ */
+function parseScheduledTimeMs(raw) {
+  if (!raw || typeof raw !== "string") return null;
+  const s = raw.trim();
+  if (!s) return null;
+
+  // Nếu chuỗi có timezone (Z hoặc +HH:MM / -HH:MM) thì parse trực tiếp
+  if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) {
+    const ms = Date.parse(s);
+    return Number.isNaN(ms) ? null : ms;
+  }
+
+  // Nếu là 'YYYY-MM-DDTHH:mm' hoặc 'YYYY-MM-DD HH:mm' (nhập từ form admin theo giờ VN +07:00)
+  const normalized = s.replace(" ", "T");
+  const withSeconds = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(normalized)
+    ? `${normalized}:00`
+    : normalized;
+  const msVn = Date.parse(`${withSeconds}+07:00`);
+  if (!Number.isNaN(msVn)) return msVn;
+
+  const fallback = Date.parse(s);
+  return Number.isNaN(fallback) ? null : fallback;
+}
+
+/**
  * Hoàn thiện nội dung kịch bản (caption, hook, body, cta, hashtags) cho một kịch bản đã tồn tại.
  */
 async function generateScriptContent(env, videoRow, product, promptRow, prodTags) {
@@ -95,11 +122,15 @@ async function generateScriptContent(env, videoRow, product, promptRow, prodTags
 }
 
 /**
- * Cập nhật tiến độ các kịch bản đã được tạo & lên lịch (status IN ('draft', 'generating', 'scheduled')).
+ * Tự động nhận và thực thi các kịch bản theo thời gian thực thi (scheduled_at) đã nhập ở tab Kịch bản & Video.
+ * - Khi chạy theo lịch / cron (ignoreScheduleTime = false): chỉ lấy các kịch bản có scheduled_at và đã tới giờ (scheduled_at <= now).
+ * - Khi bấm nút "Chạy thử ngay" thủ công (ignoreScheduleTime = true): cho phép thực thi ngay các kịch bản đang chờ để kiểm thử.
  */
 export async function runScheduledAiScripts(env, options = {}) {
   await ensureSchema(env);
   const scheduleId = options?.scheduleId ? Number(options.scheduleId) : null;
+  const ignoreScheduleTime = Boolean(options?.ignoreScheduleTime);
+  const nowMs = Date.now();
 
   const { results: schedules } = scheduleId
     ? await env.DB.prepare("SELECT * FROM ai_schedules WHERE id = ?").bind(scheduleId).all()
@@ -122,7 +153,7 @@ export async function runScheduledAiScripts(env, options = {}) {
         .bind(sch.prompt_key || "script_hook_cta")
         .first();
 
-      const { results: queuedVideos } = await env.DB.prepare(
+      const { results: candidates } = await env.DB.prepare(
         `SELECT v.*, p.title AS product_title, p.price, p.description, p.hot_score
          FROM videos v
          LEFT JOIN products p ON p.id = v.product_id
@@ -130,14 +161,19 @@ export async function runScheduledAiScripts(env, options = {}) {
          ORDER BY
            CASE WHEN v.scheduled_at IS NOT NULL AND v.scheduled_at != '' THEN 0 ELSE 1 END,
            v.scheduled_at ASC,
-           v.id ASC
-         LIMIT ?`
-      )
-        .bind(batchSize)
-        .all();
+           v.id ASC`
+      ).all();
+
+      const dueVideos = (candidates || [])
+        .filter((vid) => {
+          if (ignoreScheduleTime) return true;
+          const schedMs = parseScheduledTimeMs(vid.scheduled_at);
+          return schedMs !== null && schedMs <= nowMs;
+        })
+        .slice(0, batchSize);
 
       let updatedCount = 0;
-      for (const vid of queuedVideos || []) {
+      for (const vid of dueVideos) {
         await env.DB.prepare(
           `UPDATE videos SET status = 'generating', updated_at = datetime('now') WHERE id = ?`
         )
@@ -207,8 +243,8 @@ export async function runScheduledAiScripts(env, options = {}) {
 
       const msg =
         updatedCount > 0
-          ? `Đã cập nhật tiến độ ${updatedCount} kịch bản đã lên lịch -> '${doneStatus}'`
-          : "Không có kịch bản nào đang chờ xử lý / đã lên lịch";
+          ? `Đã thực thi ${updatedCount} kịch bản tới giờ -> '${doneStatus}'`
+          : "Chưa có kịch bản nào tới thời gian thực thi";
 
       await env.DB.prepare(
         `UPDATE ai_schedules SET
@@ -229,7 +265,7 @@ export async function runScheduledAiScripts(env, options = {}) {
         summary: msg,
       });
     } catch (err) {
-      const errMsg = err?.message || "Lỗi cập nhật tiến độ lịch AI";
+      const errMsg = err?.message || "Lỗi thực thi lịch AI";
       await env.DB.prepare(
         `UPDATE ai_schedules SET
           last_run_at = datetime('now'),
@@ -261,6 +297,7 @@ export async function runScheduledAiScripts(env, options = {}) {
 export async function handleRunSchedulesNow(env, body = {}) {
   const result = await runScheduledAiScripts(env, {
     scheduleId: body?.schedule_id || null,
+    ignoreScheduleTime: Boolean(body?.force),
   });
   return jsonOk(result);
 }
@@ -279,7 +316,7 @@ export async function handleCreateSchedule(env, body) {
   const ins = await env.DB.prepare(
     `INSERT INTO ai_schedules (
       name, prompt_key, cron_expr, min_hot_score, batch_size, target_status, is_active, last_run_status, last_run_summary
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'idle', 'Đã tạo lịch theo dõi tiến độ')`
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'idle', 'Đang chờ tới giờ thực thi của kịch bản')`
   )
     .bind(
       String(body.name).trim(),
