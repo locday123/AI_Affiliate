@@ -32,7 +32,13 @@ import LightModeOutlinedIcon from "@mui/icons-material/LightModeOutlined";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 
-import { createAppTheme, LAMP_FADE_MS, THEME_TRANSITION } from "./theme.js";
+import {
+  createAppTheme,
+  getSavedColorMode,
+  LAMP_FADE_MS,
+  saveColorMode,
+  THEME_TRANSITION,
+} from "./theme.js";
 import { d1Api } from "./services/d1Api.js";
 import DashboardTab from "./features/dashboard/DashboardTab.jsx";
 import ProductsTab from "./features/products/ProductsTab.jsx";
@@ -57,8 +63,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState("dashboard");
   // Menu bên trái thụt ra / thụt vào
   const [collapsed, setCollapsed] = useState(false);
-  // Chế độ sáng / tối
-  const [colorMode, setColorMode] = useState("light");
+  // Khởi tạo chế độ sáng/tối từ localStorage để F5 vẫn giữ đúng trạng thái
+  const [colorMode, setColorMode] = useState(() => getSavedColorMode());
   // Lớp phủ dimmer chuyển chậm rãi kiểu bóng đèn (~2.2s)
   const [lampDimming, setLampDimming] = useState(false);
   const fadeTimerRef = useRef(null);
@@ -83,7 +89,11 @@ export default function App() {
     if (fadeTimerRef.current) {
       window.clearTimeout(fadeTimerRef.current);
     }
-    setColorMode((prev) => (prev === "light" ? "dark" : "light"));
+    setColorMode((prev) => {
+      const next = prev === "light" ? "dark" : "light";
+      saveColorMode(next);
+      return next;
+    });
     setLampDimming(true);
     fadeTimerRef.current = window.setTimeout(() => {
       setLampDimming(false);

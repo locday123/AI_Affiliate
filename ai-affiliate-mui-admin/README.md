@@ -1,6 +1,6 @@
-# AI Affiliate Studio (React + Material-UI v9)
+# AI Affiliate Studio (React + Material-UI v10)
 
-Chuyển sáng/tối chậm rãi hơn (~2.2s) như bóng đèn dimmer và thu gọn cỡ chữ toàn trang cho dễ nhìn, cân đối.
+Lưu chế độ sáng/tối vào `localStorage` để khi F5 trang vẫn giữ nguyên chế độ đang chọn, kèm hiệu ứng chuyển chậm kiểu bóng đèn và cỡ chữ gọn gàng.
 
 ## Chạy ứng dụng
 ```bash
