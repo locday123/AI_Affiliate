@@ -33,8 +33,14 @@ const INITIAL_FORM = {
   cta_text: "",
 };
 
+function formatScheduledTime(val) {
+  if (!val) return "Chưa đặt lịch (chờ chạy ngay / thủ công)";
+  return String(val).replace("T", " ");
+}
+
 /**
- * Tab Kịch bản & Video: chọn Sản phẩm từ danh sách và tự động kéo bộ Hashtag mặc định của sản phẩm đó
+ * Tab Kịch bản & Video: chọn Sản phẩm, đặt Thời gian thực thi,
+ * và tự động kéo bộ Hashtag mặc định của sản phẩm đó.
  */
 export default function VideosTab({
   items,
@@ -75,6 +81,7 @@ export default function VideosTab({
       title_caption: form.title_caption.trim() || null,
       hashtags_used: form.hashtags_used.trim() || null,
       status: form.status,
+      scheduled_at: form.scheduled_at ? form.scheduled_at.trim() : null,
       hook_text: form.hook_text.trim() || null,
       script_body: form.script_body.trim() || null,
       cta_text: form.cta_text.trim() || null,
@@ -96,7 +103,8 @@ export default function VideosTab({
                   display: "grid",
                   gridTemplateColumns: {
                     xs: "1fr",
-                    md: "1.6fr 1.2fr 1fr",
+                    sm: "repeat(2, 1fr)",
+                    md: "1.5fr 1.1fr 1.15fr 1fr",
                   },
                   gap: 2.5,
                 }}
@@ -141,6 +149,15 @@ export default function VideosTab({
                     </MenuItem>
                   ))}
                 </TextField>
+
+                <TextField
+                  type="datetime-local"
+                  label="Thời gian thực thi"
+                  InputLabelProps={{ shrink: true }}
+                  value={form.scheduled_at}
+                  onChange={(e) => setForm({ ...form, scheduled_at: e.target.value })}
+                  fullWidth
+                />
 
                 <TextField
                   select
@@ -242,6 +259,7 @@ export default function VideosTab({
               <TableCell>ID</TableCell>
               <TableCell>Sản phẩm</TableCell>
               <TableCell>Caption, Hook & Hashtags</TableCell>
+              <TableCell>Thời gian thực thi</TableCell>
               <TableCell>Trạng thái</TableCell>
               <TableCell align="right">Thao tác</TableCell>
             </TableRow>
@@ -249,7 +267,7 @@ export default function VideosTab({
           <TableBody>
             {items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} align="center" sx={{ py: 5, color: "text.secondary" }}>
+                <TableCell colSpan={6} align="center" sx={{ py: 5, color: "text.secondary" }}>
                   Chưa có kịch bản/video nào
                 </TableCell>
               </TableRow>
@@ -278,6 +296,11 @@ export default function VideosTab({
                           {row.hashtags_used}
                         </Typography>
                       )}
+                    </TableCell>
+                    <TableCell>
+                      <Typography variant="body2" color={row.scheduled_at ? "text.primary" : "text.secondary"}>
+                        {formatScheduledTime(row.scheduled_at)}
+                      </Typography>
                     </TableCell>
                     <TableCell>
                       <Chip
