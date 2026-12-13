@@ -61,11 +61,8 @@ const NAV_ITEMS = [
 
 export default function App() {
   const [activeTab, setActiveTab] = useState("dashboard");
-  // Menu bên trái thụt ra / thụt vào
   const [collapsed, setCollapsed] = useState(false);
-  // Khởi tạo chế độ sáng/tối từ localStorage để F5 vẫn giữ đúng trạng thái
   const [colorMode, setColorMode] = useState(() => getSavedColorMode());
-  // Lớp phủ dimmer chuyển chậm rãi kiểu bóng đèn (~2.2s)
   const [lampDimming, setLampDimming] = useState(false);
   const fadeTimerRef = useRef(null);
 
@@ -143,7 +140,6 @@ export default function App() {
           position: "relative",
         }}
       >
-        {/* Lớp phủ dimmer chuyển từ từ kiểu bóng đèn */}
         <Box
           sx={{
             pointerEvents: "none",
@@ -171,10 +167,7 @@ export default function App() {
           elevation={0}
         >
           <Toolbar sx={{ justifyContent: "space-between", minHeight: 58 }}>
-            <Typography
-              variant="h6"
-              sx={{ transition: "color 2.0s cubic-bezier(0.37, 0, 0.63, 1)" }}
-            >
+            <Typography variant="h6">
               {NAV_ITEMS.find((i) => i.key === activeTab)?.label || "Quản trị"}
             </Typography>
 
@@ -270,7 +263,7 @@ export default function App() {
             </Tooltip>
           </Toolbar>
 
-          <Divider sx={{ transition: THEME_TRANSITION }} />
+          <Divider />
 
           <List sx={{ px: 1, pt: 1.25 }}>
             {NAV_ITEMS.map((item) => {
@@ -301,7 +294,6 @@ export default function App() {
                       minWidth: collapsed ? 0 : 32,
                       justifyContent: "center",
                       color: selected ? "primary.main" : "text.secondary",
-                      transition: "color 2.0s cubic-bezier(0.37, 0, 0.63, 1), min-width 0.25s ease",
                     }}
                   >
                     {item.icon}
@@ -347,8 +339,13 @@ export default function App() {
             {activeTab === "products" && (
               <ProductsTab
                 items={products}
-                onCreate={async (payload) => {
-                  await d1Api.create("products", payload);
+                hashtags={hashtags}
+                onCreate={async ({ productPayload, hashtagIds }) => {
+                  const res = await d1Api.create("products", productPayload);
+                  const createdProduct = res.data;
+                  if (createdProduct?.id && Array.isArray(hashtagIds) && hashtagIds.length > 0) {
+                    await d1Api.syncProductHashtags(createdProduct.id, hashtagIds);
+                  }
                   notify("Đã thêm sản phẩm mới!");
                   await loadAllData();
                 }}
@@ -356,6 +353,14 @@ export default function App() {
                   await d1Api.remove("products", id);
                   notify(`Đã xóa sản phẩm #${id}`);
                   await loadAllData();
+                }}
+                onFetchProductHashtags={async (productId) => {
+                  const res = await d1Api.getProductHashtags(productId);
+                  return res.data || [];
+                }}
+                onSyncProductHashtags={async (productId, hashtagIds) => {
+                  await d1Api.syncProductHashtags(productId, hashtagIds);
+                  notify(`Đã cập nhật hashtags cho sản phẩm #${productId}`);
                 }}
               />
             )}
@@ -401,6 +406,11 @@ export default function App() {
               <VideosTab
                 items={videos}
                 products={products}
+                prompts={prompts}
+                onFetchProductHashtags={async (productId) => {
+                  const res = await d1Api.getProductHashtags(productId);
+                  return res.data || [];
+                }}
                 onCreate={async (payload) => {
                   await d1Api.create("videos", payload);
                   notify("Đã tạo bản nháp kịch bản/video!");

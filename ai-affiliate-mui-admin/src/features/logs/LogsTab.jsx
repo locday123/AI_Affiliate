@@ -10,9 +10,6 @@ import {
   TableRow,
 } from "@mui/material";
 
-/**
- * Module hiển thị nhật ký xuất bản từ bảng publish_logs
- */
 export default function LogsTab({ items }) {
   return (
     <TableContainer component={Paper} variant="outlined">

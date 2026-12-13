@@ -1,103 +1,252 @@
-import { jsonResponse, pickFields } from "./response.js";
+import { jsonError, jsonOk } from "./response.js";
 
 /**
- * Lấy danh sách bản ghi của một bảng (hỗ trợ phân trang limit/offset và lọc theo status)
- * Ví dụ: GET /api/products?status=new&limit=20&offset=0
+ * Cấu hình whitelist bảng và cột được phép thao tác trong D1
  */
-export async function listRows(env, url, { table, columns, hasStatus = true }) {
-  // Giới hạn tối đa 200 dòng mỗi lần gọi để tránh quá tải
-  const limit = Math.min(Number(url.searchParams.get("limit") || 50), 200);
-  const offset = Math.max(Number(url.searchParams.get("offset") || 0), 0);
-  const status = url.searchParams.get("status");
+export const TABLE_SCHEMAS = {
+  products: {
+    columns: [
+      "source",
+      "external_id",
+      "shop_id",
+      "shop_name",
+      "shop_is_mall",
+      "title",
+      "category",
+      "source_url",
+      "thumbnail_url",
+      "price",
+      "original_price",
+      "stock",
+      "commission_rate",
+      "has_free_sample",
+      "sales_count",
+      "sales_7d",
+      "sales_30d",
+      "rating",
+      "review_count",
+      "creator_video_count",
+      "hot_score",
+      "description",
+      "status",
+      "last_crawled_at",
+    ],
+    required: ["title"],
+    orderBy: "hot_score DESC, id DESC",
+    hasUpdatedAt: true,
+  },
+  product_snapshots: {
+    columns: [
+      "product_id",
+      "price",
+      "stock",
+      "commission_rate",
+      "sales_count",
+      "review_count",
+      "crawled_at",
+    ],
+    required: ["product_id"],
+    orderBy: "crawled_at DESC, id DESC",
+    hasUpdatedAt: false,
+  },
+  hashtags: {
+    columns: ["tag", "category", "niche", "growth_score", "is_active"],
+    required: ["tag"],
+    orderBy: "growth_score DESC, id DESC",
+    hasUpdatedAt: false,
+  },
+  prompts: {
+    columns: [
+      "prompt_key",
+      "name",
+      "model_name",
+      "version",
+      "system_prompt",
+      "user_template",
+      "is_active",
+    ],
+    required: ["prompt_key", "name", "system_prompt", "user_template"],
+    orderBy: "is_active DESC, id DESC",
+    hasUpdatedAt: true,
+  },
+  videos: {
+    columns: [
+      "product_id",
+      "prompt_id",
+      "title_caption",
+      "hook_text",
+      "script_body",
+      "cta_text",
+      "hashtags_used",
+      "video_url",
+      "thumbnail_url",
+      "affiliate_link",
+      "scheduled_at",
+      "status",
+    ],
+    required: ["product_id"],
+    orderBy: "id DESC",
+    hasUpdatedAt: true,
+  },
+  publish_logs: {
+    columns: [
+      "video_id",
+      "target_platform",
+      "platform_post_id",
+      "attempt_no",
+      "status",
+      "error_detail",
+    ],
+    required: ["video_id"],
+    orderBy: "id DESC",
+    hasUpdatedAt: false,
+  },
+};
 
-  let sql = `SELECT * FROM ${table}`;
-  const params = [];
+/**
+ * Tự động tính điểm độ hot (0 - 100) từ các chỉ số sàn crawl được
+ */
+export function computeHotScore(item) {
+  const sales7d = Number(item.sales_7d || 0);
+  const sales30d = Number(item.sales_30d || 0);
+  const commission = Number(item.commission_rate || 0);
+  const rating = Number(item.rating || 0);
+  const reviews = Number(item.review_count || 0);
+  const creatorVideos = Number(item.creator_video_count || 0);
+  const stock = Number(item.stock ?? 100);
 
-  // Nếu bảng có cột status và client truyền ?status=... thì thêm điều kiện lọc
-  if (hasStatus && status && columns.includes("status")) {
-    sql += " WHERE status = ?";
-    params.push(status);
-  }
+  if (stock <= 0) return 0;
 
-  // Sắp xếp bản ghi mới nhất lên đầu
-  sql += " ORDER BY id DESC LIMIT ? OFFSET ?";
-  params.push(limit, offset);
+  // 1. Tốc độ bán 7d / 30d (tối đa 40 điểm)
+  const velocityBase = sales7d > 0 ? sales7d * 4 : sales30d;
+  const salesScore = Math.min(40, Math.round((Math.log10(velocityBase + 1) / 4) * 40 * 10) / 10);
 
-  const { results } = await env.DB.prepare(sql).bind(...params).all();
-  return jsonResponse({ success: true, count: results.length, data: results });
+  // 2. Hoa hồng Affiliate (tối đa 25 điểm)
+  const commissionScore = Math.min(25, Math.round((commission / 20) * 25 * 10) / 10);
+
+  // 3. Độ tin cậy sao & review (tối đa 20 điểm)
+  const ratingPart = rating >= 4.5 ? ((rating - 4.0) / 1.0) * 12 : (rating / 5.0) * 8;
+  const reviewPart = Math.min(8, (Math.log10(reviews + 1) / 3.5) * 8);
+  const trustScore = Math.min(20, Math.round((ratingPart + reviewPart) * 10) / 10);
+
+  // 4. Độ sôi động KOC / Creator (tối đa 15 điểm)
+  const creatorScore = Math.min(15, Math.round((Math.log10(creatorVideos + 1) / 2.5) * 15 * 10) / 10);
+
+  return Math.min(100, Math.round((salesScore + commissionScore + trustScore + creatorScore) * 10) / 10);
 }
 
-/**
- * Lấy chi tiết 1 bản ghi theo ID
- * Ví dụ: GET /api/products/1
- */
-export async function getRowById(env, table, id) {
-  const row = await env.DB.prepare(`SELECT * FROM ${table} WHERE id = ?`).bind(id).first();
-  if (!row) {
-    return jsonResponse({ success: false, error: "Không tìm thấy bản ghi" }, 404);
+export async function handleCrudList(env, table, url) {
+  const cfg = TABLE_SCHEMAS[table];
+  if (!cfg) return jsonError(`Bảng không hợp lệ: ${table}`, 404);
+
+  const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") || 100)));
+  const productId = url.searchParams.get("product_id");
+
+  if (productId && cfg.columns.includes("product_id")) {
+    const stmt = env.DB.prepare(
+      `SELECT * FROM ${table} WHERE product_id = ? ORDER BY ${cfg.orderBy} LIMIT ?`
+    ).bind(Number(productId), limit);
+    const { results } = await stmt.all();
+    return jsonOk(results || []);
   }
-  return jsonResponse({ success: true, data: row });
+
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM ${table} ORDER BY ${cfg.orderBy} LIMIT ?`
+  )
+    .bind(limit)
+    .all();
+
+  return jsonOk(results || []);
 }
 
-/**
- * Thêm mới 1 bản ghi vào bảng và trả về chính bản ghi vừa tạo
- * Ví dụ: POST /api/products
- */
-export async function createRow(env, request, { table, columns }) {
-  const body = await request.json();
-  const data = pickFields(body, columns);
-  const keys = Object.keys(data);
+export async function handleCrudGetById(env, table, id) {
+  const cfg = TABLE_SCHEMAS[table];
+  if (!cfg) return jsonError(`Bảng không hợp lệ: ${table}`, 404);
 
-  if (keys.length === 0) {
-    return jsonResponse({ success: false, error: "Không có trường dữ liệu hợp lệ để lưu" }, 400);
-  }
-
-  const placeholders = keys.map(() => "?").join(", ");
-  const values = keys.map((k) => data[k]);
-  const sql = `INSERT INTO ${table} (${keys.join(", ")}) VALUES (${placeholders}) RETURNING *`;
-
-  const created = await env.DB.prepare(sql).bind(...values).first();
-  return jsonResponse({ success: true, data: created }, 201);
-}
-
-/**
- * Cập nhật thông tin 1 bản ghi theo ID và tự động cập nhật thời gian updated_at
- * Ví dụ: PATCH /api/products/1
- */
-export async function updateRow(env, request, id, { table, columns, hasUpdatedAt = true }) {
-  const body = await request.json();
-  const data = pickFields(body, columns);
-  const keys = Object.keys(data);
-
-  if (keys.length === 0) {
-    return jsonResponse({ success: false, error: "Không có trường dữ liệu hợp lệ để cập nhật" }, 400);
-  }
-
-  const setClause = keys.map((k) => `${k} = ?`).join(", ");
-  const values = [...keys.map((k) => data[k]), id];
-
-  // Nếu bảng có cột updated_at thì tự cập nhật giờ hiện tại
-  const sql = hasUpdatedAt
-    ? `UPDATE ${table} SET ${setClause}, updated_at = datetime('now') WHERE id = ? RETURNING *`
-    : `UPDATE ${table} SET ${setClause} WHERE id = ? RETURNING *`;
-
-  const updated = await env.DB.prepare(sql).bind(...values).first();
-  if (!updated) {
-    return jsonResponse({ success: false, error: "Không tìm thấy bản ghi để cập nhật" }, 404);
-  }
-  return jsonResponse({ success: true, data: updated });
-}
-
-/**
- * Xóa 1 bản ghi theo ID
- * Ví dụ: DELETE /api/products/1
- */
-export async function deleteRow(env, table, id) {
-  const deleted = await env.DB.prepare(`DELETE FROM ${table} WHERE id = ? RETURNING id`)
-    .bind(id)
+  const row = await env.DB.prepare(`SELECT * FROM ${table} WHERE id = ?`)
+    .bind(Number(id))
     .first();
-  if (!deleted) {
-    return jsonResponse({ success: false, error: "Không tìm thấy bản ghi để xóa" }, 404);
+
+  if (!row) return jsonError(`Không tìm thấy bản ghi #${id} trong ${table}`, 404);
+  return jsonOk(row);
+}
+
+export async function handleCrudCreate(env, table, body) {
+  const cfg = TABLE_SCHEMAS[table];
+  if (!cfg) return jsonError(`Bảng không hợp lệ: ${table}`, 404);
+
+  for (const reqField of cfg.required) {
+    if (body[reqField] === undefined || body[reqField] === null || body[reqField] === "") {
+      return jsonError(`Thiếu trường bắt buộc: ${reqField}`, 400);
+    }
   }
-  return jsonResponse({ success: true, deleted_id: deleted.id });
+
+  const payload = { ...body };
+  if (table === "products" && (payload.hot_score === undefined || payload.hot_score === null || Number(payload.hot_score) === 0)) {
+    payload.hot_score = computeHotScore(payload);
+  }
+
+  const cols = cfg.columns.filter((c) => payload[c] !== undefined);
+  if (cols.length === 0) return jsonError("Không có dữ liệu hợp lệ để tạo", 400);
+
+  const placeholders = cols.map(() => "?").join(", ");
+  const values = cols.map((c) => payload[c]);
+
+  const result = await env.DB.prepare(
+    `INSERT INTO ${table} (${cols.join(", ")}) VALUES (${placeholders})`
+  )
+    .bind(...values)
+    .run();
+
+  const newId = result.meta?.last_row_id;
+  const created = await env.DB.prepare(`SELECT * FROM ${table} WHERE id = ?`)
+    .bind(newId)
+    .first();
+
+  return jsonOk(created, 201);
+}
+
+export async function handleCrudUpdate(env, table, id, body) {
+  const cfg = TABLE_SCHEMAS[table];
+  if (!cfg) return jsonError(`Bảng không hợp lệ: ${table}`, 404);
+
+  const existing = await env.DB.prepare(`SELECT * FROM ${table} WHERE id = ?`)
+    .bind(Number(id))
+    .first();
+  if (!existing) return jsonError(`Không tìm thấy bản ghi #${id}`, 404);
+
+  const payload = { ...body };
+  if (table === "products" && payload.hot_score === undefined) {
+    payload.hot_score = computeHotScore({ ...existing, ...payload });
+  }
+
+  const cols = cfg.columns.filter((c) => payload[c] !== undefined);
+  if (cols.length === 0) return jsonError("Không có trường nào cần cập nhật", 400);
+
+  const sets = cols.map((c) => `${c} = ?`);
+  if (cfg.hasUpdatedAt) {
+    sets.push("updated_at = datetime('now')");
+  }
+  const values = [...cols.map((c) => payload[c]), Number(id)];
+
+  await env.DB.prepare(`UPDATE ${table} SET ${sets.join(", ")} WHERE id = ?`)
+    .bind(...values)
+    .run();
+
+  const updated = await env.DB.prepare(`SELECT * FROM ${table} WHERE id = ?`)
+    .bind(Number(id))
+    .first();
+
+  return jsonOk(updated);
+}
+
+export async function handleCrudDelete(env, table, id) {
+  const cfg = TABLE_SCHEMAS[table];
+  if (!cfg) return jsonError(`Bảng không hợp lệ: ${table}`, 404);
+
+  await env.DB.prepare(`DELETE FROM ${table} WHERE id = ?`)
+    .bind(Number(id))
+    .run();
+
+  return jsonOk({ id: Number(id), deleted: true });
 }

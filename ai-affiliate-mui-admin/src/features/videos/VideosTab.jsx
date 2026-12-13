@@ -23,7 +23,9 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 
 const INITIAL_FORM = {
   product_id: "",
+  prompt_id: "",
   title_caption: "",
+  hashtags_used: "",
   status: "draft",
   hook_text: "",
   script_body: "",
@@ -31,9 +33,16 @@ const INITIAL_FORM = {
 };
 
 /**
- * Module quản lý bảng videos (kịch bản & video): chọn sản phẩm từ danh sách hiện có
+ * Tab Kịch bản & Video: chọn Sản phẩm từ danh sách và tự động kéo bộ Hashtag mặc định của sản phẩm đó
  */
-export default function VideosTab({ items, products = [], onCreate, onDelete }) {
+export default function VideosTab({
+  items,
+  products = [],
+  prompts = [],
+  onFetchProductHashtags,
+  onCreate,
+  onDelete,
+}) {
   const [form, setForm] = useState(INITIAL_FORM);
 
   const productMap = useMemo(() => {
@@ -44,13 +53,26 @@ export default function VideosTab({ items, products = [], onCreate, onDelete }) 
     return map;
   }, [products]);
 
+  const handleSelectProduct = async (productIdValue) => {
+    setForm((prev) => ({ ...prev, product_id: productIdValue }));
+    if (!productIdValue || !onFetchProductHashtags) return;
+
+    const attached = await onFetchProductHashtags(Number(productIdValue));
+    if (Array.isArray(attached) && attached.length > 0) {
+      const joined = attached.map((h) => h.tag).join(" ");
+      setForm((prev) => ({ ...prev, hashtags_used: joined }));
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.product_id) return;
 
     await onCreate({
       product_id: Number(form.product_id),
+      prompt_id: form.prompt_id ? Number(form.prompt_id) : null,
       title_caption: form.title_caption.trim() || null,
+      hashtags_used: form.hashtags_used.trim() || null,
       status: form.status,
       hook_text: form.hook_text.trim() || null,
       script_body: form.script_body.trim() || null,
@@ -73,7 +95,7 @@ export default function VideosTab({ items, products = [], onCreate, onDelete }) 
                   display: "grid",
                   gridTemplateColumns: {
                     xs: "1fr",
-                    md: "1.4fr 1.8fr 1.1fr",
+                    md: "1.6fr 1.2fr 1fr",
                   },
                   gap: 2.5,
                 }}
@@ -82,7 +104,7 @@ export default function VideosTab({ items, products = [], onCreate, onDelete }) 
                   select
                   label="Sản phẩm"
                   value={form.product_id}
-                  onChange={(e) => setForm({ ...form, product_id: e.target.value })}
+                  onChange={(e) => handleSelectProduct(e.target.value)}
                   required
                   fullWidth
                   helperText={
@@ -103,12 +125,22 @@ export default function VideosTab({ items, products = [], onCreate, onDelete }) 
                     ))
                   )}
                 </TextField>
+
                 <TextField
-                  label="Tiêu đề / Caption"
-                  value={form.title_caption}
-                  onChange={(e) => setForm({ ...form, title_caption: e.target.value })}
+                  select
+                  label="Prompt AI sử dụng (tùy chọn)"
+                  value={form.prompt_id}
+                  onChange={(e) => setForm({ ...form, prompt_id: e.target.value })}
                   fullWidth
-                />
+                >
+                  <MenuItem value="">(Nhập thủ công)</MenuItem>
+                  {prompts.map((pr) => (
+                    <MenuItem key={pr.id} value={String(pr.id)}>
+                      #{pr.id} — {pr.name} (v{pr.version})
+                    </MenuItem>
+                  ))}
+                </TextField>
+
                 <TextField
                   select
                   label="Trạng thái"
@@ -121,6 +153,31 @@ export default function VideosTab({ items, products = [], onCreate, onDelete }) 
                   <MenuItem value="scheduled">scheduled</MenuItem>
                   <MenuItem value="published">published</MenuItem>
                 </TextField>
+              </Box>
+
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: {
+                    xs: "1fr",
+                    md: "1.4fr 1.6fr",
+                  },
+                  gap: 2.5,
+                }}
+              >
+                <TextField
+                  label="Tiêu đề / Caption"
+                  value={form.title_caption}
+                  onChange={(e) => setForm({ ...form, title_caption: e.target.value })}
+                  fullWidth
+                />
+                <TextField
+                  label="Hashtags sử dụng (tự điền từ sản phẩm nếu có)"
+                  placeholder="#xuhuong #giadungthongminh..."
+                  value={form.hashtags_used}
+                  onChange={(e) => setForm({ ...form, hashtags_used: e.target.value })}
+                  fullWidth
+                />
               </Box>
 
               <Box
@@ -181,7 +238,7 @@ export default function VideosTab({ items, products = [], onCreate, onDelete }) 
             <TableRow>
               <TableCell>ID</TableCell>
               <TableCell>Sản phẩm</TableCell>
-              <TableCell>Caption & Hook</TableCell>
+              <TableCell>Caption, Hook & Hashtags</TableCell>
               <TableCell>Trạng thái</TableCell>
               <TableCell align="right">Thao tác</TableCell>
             </TableRow>
@@ -208,9 +265,16 @@ export default function VideosTab({ items, products = [], onCreate, onDelete }) 
                       <Typography variant="body2" fontWeight={600}>
                         {row.title_caption || "(Chưa có caption)"}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {row.hook_text || ""}
-                      </Typography>
+                      {row.hook_text && (
+                        <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                          {row.hook_text}
+                        </Typography>
+                      )}
+                      {row.hashtags_used && (
+                        <Typography variant="caption" color="primary.main" sx={{ display: "block", mt: 0.25 }}>
+                          {row.hashtags_used}
+                        </Typography>
+                      )}
                     </TableCell>
                     <TableCell>
                       <Chip label={row.status} size="small" color="warning" variant="outlined" />

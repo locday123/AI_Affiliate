@@ -1,8 +1,5 @@
 import { API_BASE_URL } from "./config.js";
 
-/**
- * Hàm gọi API dùng chung tới Cloudflare Worker
- */
 async function request(path, options = {}) {
   const res = await fetch(`${API_BASE_URL}${path}`, {
     headers: {
@@ -19,9 +16,6 @@ async function request(path, options = {}) {
   return json;
 }
 
-/**
- * Bộ phương thức thao tác dữ liệu (CRUD) cho các bảng trong D1
- */
 export const d1Api = {
   list: (resource, limit = 100) => request(`/api/${resource}?limit=${limit}`),
   getById: (resource, id) => request(`/api/${resource}/${id}`),
@@ -39,4 +33,13 @@ export const d1Api = {
     request(`/api/${resource}/${id}`, {
       method: "DELETE",
     }),
+  // Gắn / lấy bộ hashtag đi chung với sản phẩm
+  getProductHashtags: (productId) => request(`/api/products/${productId}/hashtags`),
+  syncProductHashtags: (productId, hashtagIds) =>
+    request(`/api/products/${productId}/hashtags`, {
+      method: "PUT",
+      body: JSON.stringify({ hashtag_ids: hashtagIds }),
+    }),
+  // Xem lịch sử snapshot crawl của sản phẩm
+  getProductSnapshots: (productId) => request(`/api/products/${productId}/snapshots`),
 };

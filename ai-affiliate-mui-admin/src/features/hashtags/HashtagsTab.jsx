@@ -27,9 +27,6 @@ const INITIAL_FORM = {
   growth_score: 8.5,
 };
 
-/**
- * Module quản lý bảng hashtags dùng CSS Grid thoáng và đồng đều
- */
 export default function HashtagsTab({ items, onCreate, onDelete }) {
   const [form, setForm] = useState(INITIAL_FORM);
 

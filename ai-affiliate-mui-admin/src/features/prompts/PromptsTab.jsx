@@ -33,9 +33,6 @@ const EMPTY_PROMPT = {
   user_template: "",
 };
 
-/**
- * Module quản lý bảng prompts để AI đọc trực tiếp từ D1
- */
 export default function PromptsTab({ items, onSave, onDelete }) {
   const [form, setForm] = useState(EMPTY_PROMPT);
 

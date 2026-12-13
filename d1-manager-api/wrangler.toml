@@ -1,11 +1,8 @@
-# Tên Worker khi deploy lên Cloudflare
-name = "ai-affiliate-d1-api"
-# File khởi chạy chính của Worker
+name = "ai-affiliate-server"
 main = "src/index.js"
-compatibility_date = "2026-01-01"
+compatibility_date = "2026-03-01"
 
-# Kết nối trực tiếp tới Cloudflare D1 database tên là ai_affiliate
 [[d1_databases]]
 binding = "DB"
 database_name = "ai_affiliate"
-database_id = "ed424e0c-6595-4f74-bc50-5c0b27c37f36"
+database_id = "YOUR_D1_DATABASE_ID"

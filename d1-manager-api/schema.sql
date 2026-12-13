@@ -1,105 +1,140 @@
+-- =====================================================================
+-- Schema hoàn chỉnh cho database D1: ai_affiliate (v13)
+-- Bao gồm 7 bảng: products, product_snapshots, hashtags, product_hashtags,
+-- prompts, videos, publish_logs
+-- =====================================================================
+
 PRAGMA foreign_keys = ON;
 
+-- 1. Bảng sản phẩm (lưu thông tin hiện tại + chỉ số đánh giá độ hot crawl từ Shopee/TikTok)
 CREATE TABLE IF NOT EXISTS products (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   source TEXT NOT NULL DEFAULT 'manual',
   external_id TEXT,
-  source_url TEXT,
+  shop_id TEXT,
+  shop_name TEXT,
+  shop_is_mall INTEGER NOT NULL DEFAULT 0,
   title TEXT NOT NULL,
-  price REAL DEFAULT 0,
-  currency TEXT DEFAULT 'VND',
-  sales_count INTEGER DEFAULT 0,
-  rating REAL,
+  category TEXT,
+  source_url TEXT,
+  thumbnail_url TEXT,
+  price INTEGER NOT NULL DEFAULT 0,
+  original_price INTEGER NOT NULL DEFAULT 0,
+  stock INTEGER NOT NULL DEFAULT 0,
+  commission_rate REAL NOT NULL DEFAULT 0,
+  has_free_sample INTEGER NOT NULL DEFAULT 0,
+  sales_count INTEGER NOT NULL DEFAULT 0,
+  sales_7d INTEGER NOT NULL DEFAULT 0,
+  sales_30d INTEGER NOT NULL DEFAULT 0,
+  rating REAL NOT NULL DEFAULT 0,
+  review_count INTEGER NOT NULL DEFAULT 0,
+  creator_video_count INTEGER NOT NULL DEFAULT 0,
+  hot_score REAL NOT NULL DEFAULT 0,
   description TEXT,
-  highlights_json TEXT DEFAULT '[]',
-  media_urls_json TEXT DEFAULT '[]',
   status TEXT NOT NULL DEFAULT 'new',
-  captured_at TEXT,
+  last_crawled_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
-CREATE INDEX IF NOT EXISTS idx_products_status ON products(status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_products_source_external
+  ON products(source, external_id)
+  WHERE external_id IS NOT NULL AND external_id != '';
 
-CREATE INDEX IF NOT EXISTS idx_products_source ON products(source);
+CREATE INDEX IF NOT EXISTS idx_products_hot_status
+  ON products(status, hot_score DESC);
 
+-- 2. Bảng lịch sử crawl sản phẩm (theo dõi biến động giá, tồn kho, hoa hồng, lượt bán theo ngày)
+CREATE TABLE IF NOT EXISTS product_snapshots (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  product_id INTEGER NOT NULL,
+  price INTEGER NOT NULL DEFAULT 0,
+  stock INTEGER NOT NULL DEFAULT 0,
+  commission_rate REAL NOT NULL DEFAULT 0,
+  sales_count INTEGER NOT NULL DEFAULT 0,
+  review_count INTEGER NOT NULL DEFAULT 0,
+  crawled_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_snapshots_product_time
+  ON product_snapshots(product_id, crawled_at DESC);
+
+-- 3. Bảng kho Hashtag dùng chung
 CREATE TABLE IF NOT EXISTS hashtags (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   tag TEXT NOT NULL UNIQUE,
   category TEXT NOT NULL DEFAULT 'niche',
   niche TEXT,
-  video_count INTEGER DEFAULT 0,
-  views_count INTEGER DEFAULT 0,
-  growth_score REAL DEFAULT 0,
+  growth_score REAL NOT NULL DEFAULT 0,
   is_active INTEGER NOT NULL DEFAULT 1,
-  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
-CREATE INDEX IF NOT EXISTS idx_hashtags_category ON hashtags(category);
+-- 4. Bảng nối Sản phẩm <-> Hashtags (giúp hashtag đi chung mặc định theo từng sản phẩm)
+CREATE TABLE IF NOT EXISTS product_hashtags (
+  product_id INTEGER NOT NULL,
+  hashtag_id INTEGER NOT NULL,
+  is_default INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (product_id, hashtag_id),
+  FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+  FOREIGN KEY (hashtag_id) REFERENCES hashtags(id) ON DELETE CASCADE
+);
 
-CREATE INDEX IF NOT EXISTS idx_hashtags_score ON hashtags(growth_score DESC);
-
+-- 5. Bảng cấu hình Prompt AI
 CREATE TABLE IF NOT EXISTS prompts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   prompt_key TEXT NOT NULL,
   name TEXT NOT NULL,
+  model_name TEXT NOT NULL DEFAULT 'gemini-2.5-flash',
+  version INTEGER NOT NULL DEFAULT 1,
   system_prompt TEXT NOT NULL,
   user_template TEXT NOT NULL,
-  model_name TEXT NOT NULL DEFAULT 'gemini-2.5-flash',
-  temperature REAL NOT NULL DEFAULT 0.7,
-  version INTEGER NOT NULL DEFAULT 1,
-  is_active INTEGER NOT NULL DEFAULT 0,
+  is_active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-  UNIQUE(prompt_key, version)
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
-CREATE INDEX IF NOT EXISTS idx_prompts_key_active ON prompts(prompt_key, is_active);
+CREATE INDEX IF NOT EXISTS idx_prompts_key_active
+  ON prompts(prompt_key, is_active, version DESC);
 
+-- 6. Bảng kịch bản & video affiliate
 CREATE TABLE IF NOT EXISTS videos (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   product_id INTEGER NOT NULL,
   prompt_id INTEGER,
-  prompt_version INTEGER,
   title_caption TEXT,
   hook_text TEXT,
   script_body TEXT,
   cta_text TEXT,
-  selected_hashtags_json TEXT DEFAULT '[]',
-  voice_name TEXT,
-  audio_url TEXT,
+  hashtags_used TEXT,
   video_url TEXT,
   thumbnail_url TEXT,
-  duration_sec INTEGER,
-  status TEXT NOT NULL DEFAULT 'draft',
-  error_message TEXT,
+  affiliate_link TEXT,
   scheduled_at TEXT,
-  published_at TEXT,
-  tiktok_publish_id TEXT,
+  status TEXT NOT NULL DEFAULT 'draft',
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
   FOREIGN KEY (prompt_id) REFERENCES prompts(id) ON DELETE SET NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_videos_status ON videos(status);
+CREATE INDEX IF NOT EXISTS idx_videos_product_status
+  ON videos(product_id, status);
 
-CREATE INDEX IF NOT EXISTS idx_videos_scheduled_at ON videos(scheduled_at);
-
-CREATE INDEX IF NOT EXISTS idx_videos_product_id ON videos(product_id);
-
+-- 7. Bảng nhật ký đăng bài đa nền tảng
 CREATE TABLE IF NOT EXISTS publish_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   video_id INTEGER NOT NULL,
-  attempt_no INTEGER NOT NULL DEFAULT 1,
   target_platform TEXT NOT NULL DEFAULT 'tiktok',
-  status TEXT NOT NULL,
-  request_payload_json TEXT,
-  response_payload_json TEXT,
+  platform_post_id TEXT,
+  attempt_no INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'success',
   error_detail TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_publish_logs_video_id ON publish_logs(video_id);
+CREATE INDEX IF NOT EXISTS idx_publish_logs_video
+  ON publish_logs(video_id, created_at DESC);

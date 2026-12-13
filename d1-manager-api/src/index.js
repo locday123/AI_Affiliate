@@ -1,103 +1,99 @@
-import { CORS_HEADERS, jsonResponse } from "./lib/response.js";
-import { handlePrompts } from "./routes/prompts.js";
-import { listRows, getRowById, createRow, updateRow, deleteRow } from "./lib/crud.js";
-
-// Cấu hình danh sách các bảng và các cột được phép thêm/sửa qua API
-const TABLE_CONFIGS = {
-  products: {
-    table: "products",
-    columns: [
-      "source", "external_id", "source_url", "title", "price", "currency",
-      "sales_count", "rating", "description", "highlights_json",
-      "media_urls_json", "status", "captured_at",
-    ],
-    hasStatus: true,
-    hasUpdatedAt: true,
-  },
-  hashtags: {
-    table: "hashtags",
-    columns: ["tag", "category", "niche", "video_count", "views_count", "growth_score", "is_active"],
-    hasStatus: false,
-    hasUpdatedAt: true,
-  },
-  videos: {
-    table: "videos",
-    columns: [
-      "product_id", "prompt_id", "prompt_version", "title_caption", "hook_text",
-      "script_body", "cta_text", "selected_hashtags_json", "voice_name",
-      "audio_url", "video_url", "thumbnail_url", "duration_sec", "status",
-      "error_message", "scheduled_at", "published_at", "tiktok_publish_id",
-    ],
-    hasStatus: true,
-    hasUpdatedAt: true,
-  },
-  publish_logs: {
-    table: "publish_logs",
-    columns: [
-      "video_id", "attempt_no", "target_platform", "status",
-      "request_payload_json", "response_payload_json", "error_detail",
-    ],
-    hasStatus: false,
-    hasUpdatedAt: false,
-  },
-};
+import {
+  handleCrudCreate,
+  handleCrudDelete,
+  handleCrudGetById,
+  handleCrudList,
+  handleCrudUpdate,
+} from "./lib/crud.js";
+import { handleOptions, jsonError, jsonOk } from "./lib/response.js";
+import {
+  handleCrawlerUpsertProduct,
+  handleGetProductHashtags,
+  handleSyncProductHashtags,
+} from "./routes/products.js";
+import { handleActivePromptByKey } from "./routes/prompts.js";
 
 export default {
   async fetch(request, env) {
-    // Trả về ngay cho request kiểm tra CORS (Preflight OPTIONS) từ trình duyệt
     if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: CORS_HEADERS });
+      return handleOptions();
     }
 
-    // Tách đường dẫn URL theo dạng: /api/<tên_bảng>/<id>/<nhánh_phụ>
     const url = new URL(request.url);
-    const [, apiPrefix, resource, id, subPath] = url.pathname.split("/");
-
-    // Nếu truy cập trang gốc "/" thì trả về thông tin kiểm tra trạng thái API
-    if (apiPrefix !== "api") {
-      return jsonResponse({
-        success: true,
-        database: "ai_affiliate",
-        message: "API quản lý D1 (ai_affiliate) đang hoạt động",
-        resources: ["products", "hashtags", "prompts", "videos", "publish_logs"],
-      });
-    }
+    const path = url.pathname.replace(/\/+$/, "") || "/";
 
     try {
-      // Tài nguyên prompts có logic riêng (/api/prompts/active) nên chuyển sang module riêng
-      if (resource === "prompts") {
-        return await handlePrompts(request, env, url, id, subPath);
+      // Kiểm tra sức khỏe API
+      if (path === "/" || path === "/api/health") {
+        return jsonOk({
+          service: "ai-affiliate-server",
+          database: "ai_affiliate",
+          version: "v13",
+        });
       }
 
-      // Kiểm tra xem tên bảng client gọi có nằm trong danh sách cho phép không
-      const config = TABLE_CONFIGS[resource];
-      if (!config) {
-        return jsonResponse({ success: false, error: `Bảng không tồn tại: ${resource}` }, 404);
+      // Endpoint dành cho bot crawler đẩy dữ liệu Shopee/TikTok (tự UPSERT + lưu snapshot + tính hot_score)
+      if (path === "/api/crawler/products" && request.method === "POST") {
+        const body = await request.json();
+        return handleCrawlerUpsertProduct(env, body);
       }
 
-      // Điều hướng theo phương thức HTTP (GET / POST / PUT / PATCH / DELETE)
-      switch (request.method) {
-        case "GET":
-          return id ? getRowById(env, config.table, id) : listRows(env, url, config);
-        case "POST":
-          return id
-            ? jsonResponse({ success: false, error: "Phương thức không được hỗ trợ" }, 405)
-            : createRow(env, request, config);
-        case "PUT":
-        case "PATCH":
-          return id
-            ? updateRow(env, request, id, config)
-            : jsonResponse({ success: false, error: "Thiếu ID bản ghi cần cập nhật" }, 400);
-        case "DELETE":
-          return id
-            ? deleteRow(env, config.table, id)
-            : jsonResponse({ success: false, error: "Thiếu ID bản ghi cần xóa" }, 400);
-        default:
-          return jsonResponse({ success: false, error: "Phương thức không được hỗ trợ" }, 405);
+      // Lấy prompt đang active theo key
+      const activePromptMatch = path.match(/^\/api\/prompts\/active\/([^/]+)$/);
+      if (activePromptMatch && request.method === "GET") {
+        return handleActivePromptByKey(env, decodeURIComponent(activePromptMatch[1]));
       }
+
+      // Quản lý hashtag gắn theo từng sản phẩm: GET / PUT /api/products/:id/hashtags
+      const productHashtagsMatch = path.match(/^\/api\/products\/(\d+)\/hashtags$/);
+      if (productHashtagsMatch) {
+        const productId = productHashtagsMatch[1];
+        if (request.method === "GET") {
+          return handleGetProductHashtags(env, productId);
+        }
+        if (request.method === "PUT" || request.method === "POST") {
+          const body = await request.json();
+          return handleSyncProductHashtags(env, productId, body);
+        }
+      }
+
+      // Lấy lịch sử snapshot của 1 sản phẩm: GET /api/products/:id/snapshots
+      const productSnapshotsMatch = path.match(/^\/api\/products\/(\d+)\/snapshots$/);
+      if (productSnapshotsMatch && request.method === "GET") {
+        const productId = Number(productSnapshotsMatch[1]);
+        const { results } = await env.DB.prepare(
+          "SELECT * FROM product_snapshots WHERE product_id = ? ORDER BY crawled_at DESC, id DESC LIMIT 60"
+        )
+          .bind(productId)
+          .all();
+        return jsonOk(results || []);
+      }
+
+      // CRUD chuẩn cho /api/:table và /api/:table/:id
+      const itemMatch = path.match(/^\/api\/([a-z_]+)\/(\d+)$/);
+      if (itemMatch) {
+        const [, table, id] = itemMatch;
+        if (request.method === "GET") return handleCrudGetById(env, table, id);
+        if (request.method === "PATCH" || request.method === "PUT") {
+          const body = await request.json();
+          return handleCrudUpdate(env, table, id, body);
+        }
+        if (request.method === "DELETE") return handleCrudDelete(env, table, id);
+      }
+
+      const listMatch = path.match(/^\/api\/([a-z_]+)$/);
+      if (listMatch) {
+        const [, table] = listMatch;
+        if (request.method === "GET") return handleCrudList(env, table, url);
+        if (request.method === "POST") {
+          const body = await request.json();
+          return handleCrudCreate(env, table, body);
+        }
+      }
+
+      return jsonError(`Không tìm thấy endpoint: ${request.method} ${path}`, 404);
     } catch (err) {
-      // Bắt mọi lỗi hệ thống hoặc lỗi SQL và trả về JSON để dễ debug
-      return jsonResponse({ success: false, error: err.message || "Lỗi hệ thống nội bộ" }, 500);
+      return jsonError(err?.message || "Lỗi máy chủ nội bộ", 500);
     }
   },
 };

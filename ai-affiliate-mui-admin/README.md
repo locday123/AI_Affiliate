@@ -1,8 +1,10 @@
-# AI Affiliate Studio (React + Material-UI v12)
+# AI Affiliate Studio — Admin Frontend (v13)
 
-Đổi ô nhập **Product ID** ở tab **Kịch bản & Video** thành dropdown chọn trực tiếp từ danh sách sản phẩm trong D1 (`#ID — Tên sản phẩm`) và hiển thị tên sản phẩm tương ứng trong bảng danh sách.
+Giao diện quản trị đồng bộ với Backend D1 v13:
+- **Sản phẩm:** Nhập/hiển thị đầy đủ chỉ số đánh giá độ hot (`sales_7d`, `sales_30d`, `commission_rate`, `stock`, `rating`, `review_count`, `creator_video_count`, `hot_score`) và gắn trực tiếp bộ Hashtags mặc định cho từng sản phẩm.
+- **Kịch bản & Video:** Chọn sản phẩm từ dropdown, tự động điền bộ Hashtag gắn với sản phẩm đó và lưu kèm `prompt_id`.
 
-## Chạy ứng dụng
+## Chạy giao diện
 ```bash
 npm install
 npm run dev

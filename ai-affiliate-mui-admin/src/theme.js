@@ -1,15 +1,11 @@
 import { createTheme } from "@mui/material/styles";
 
-// Chuyển sáng/tối chậm rãi hơn nữa (~2.2s) như bóng đèn dimmer lên xuống từ tốn
 export const THEME_TRANSITION =
   "background-color 2.2s cubic-bezier(0.37, 0, 0.63, 1), color 2.0s cubic-bezier(0.37, 0, 0.63, 1), border-color 2.2s cubic-bezier(0.37, 0, 0.63, 1), box-shadow 2.2s cubic-bezier(0.37, 0, 0.63, 1)";
 
 export const LAMP_FADE_MS = 2200;
 export const COLOR_MODE_STORAGE_KEY = "ai_affiliate_color_mode";
 
-/**
- * Đọc chế độ sáng/tối đã lưu trong localStorage để giữ nguyên khi F5
- */
 export function getSavedColorMode() {
   try {
     const saved = window.localStorage.getItem(COLOR_MODE_STORAGE_KEY);
@@ -19,20 +15,14 @@ export function getSavedColorMode() {
   }
 }
 
-/**
- * Lưu chế độ sáng/tối vào localStorage
- */
 export function saveColorMode(mode) {
   try {
     window.localStorage.setItem(COLOR_MODE_STORAGE_KEY, mode);
   } catch {
-    // Bỏ qua nếu trình duyệt chặn localStorage
+    // ignore
   }
 }
 
-/**
- * Tạo theme sáng hoặc tối đồng bộ với cỡ chữ gọn gàng, cân đối
- */
 export function createAppTheme(mode = "light") {
   const isDark = mode === "dark";
 
