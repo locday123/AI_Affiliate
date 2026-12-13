@@ -47,7 +47,6 @@ export default function SchedulesTab({
   const safeSchedules = Array.isArray(schedules) ? schedules : [];
   const safePrompts = Array.isArray(prompts) ? prompts : [];
 
-  // Tự động quét & thực thi kịch bản/video đến thời gian định kỳ mà không cần bấm nút
   useEffect(() => {
     if (typeof onAutoTick !== "function") return;
     const timer = window.setInterval(() => {

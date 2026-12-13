@@ -38,10 +38,6 @@ function formatScheduledTime(val) {
   return String(val).replace("T", " ");
 }
 
-/**
- * Tab Kịch bản & Video: chọn Sản phẩm, đặt Thời gian thực thi,
- * và tự động kéo bộ Hashtag mặc định của sản phẩm đó.
- */
 export default function VideosTab({
   items,
   products = [],

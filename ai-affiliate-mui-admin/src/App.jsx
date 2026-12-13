@@ -445,13 +445,11 @@ export default function App() {
                   notify(`Đã xóa lịch #${id}`);
                   await loadAllData();
                 }}
-                onAutoTick={async () => {
-                  const res = await d1Api.runScheduledNow(null);
-                  const updatedCount = res?.data?.total_videos_updated ?? 0;
-                  if (updatedCount > 0) {
-                    notify(`Lịch AI đã tự tạo & cập nhật ${updatedCount} kịch bản tới giờ`);
-                    await loadAllData();
-                  }
+                onRunNow={async (scheduleId) => {
+                  const res = await d1Api.runScheduledNow(scheduleId);
+                  const updatedCount = res?.data?.total_videos_updated ?? res?.data?.total_videos_created ?? 0;
+                  notify(`Đã cập nhật tiến độ ${updatedCount} kịch bản đã lên lịch`);
+                  await loadAllData();
                 }}
               />
             )}
