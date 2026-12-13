@@ -26,16 +26,25 @@ const INITIAL_FORM = {
   prompt_id: "",
   title_caption: "",
   hashtags_used: "",
-  status: "draft",
+  status: "scheduled",
   scheduled_at: "",
   hook_text: "",
   script_body: "",
   cta_text: "",
 };
 
-/**
- * Tab Kịch bản & Video: chọn Sản phẩm từ danh sách và tự động kéo bộ Hashtag mặc định của sản phẩm đó
- */
+function formatScheduleDateTime(raw) {
+  if (!raw) return "Chưa đặt lịch";
+  const d = new Date(
+    raw.includes("T") && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(raw) ? `${raw}+07:00` : raw
+  );
+  if (Number.isNaN(d.getTime())) return raw;
+  return d.toLocaleString("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    hour12: false,
+  });
+}
+
 export default function VideosTab({
   items,
   products = [],
@@ -55,12 +64,20 @@ export default function VideosTab({
   }, [products]);
 
   const handleSelectProduct = async (productIdValue) => {
-    setForm((prev) => ({ ...prev, product_id: productIdValue }));
+    const prod = productMap.get(Number(productIdValue));
+    setForm((prev) => ({
+      ...prev,
+      product_id: productIdValue,
+      title_caption:
+        prev.title_caption || (prod ? `${prod.title} — Demo kịch bản` : ""),
+    }));
     if (!productIdValue || !onFetchProductHashtags) return;
 
     const attached = await onFetchProductHashtags(Number(productIdValue));
     if (Array.isArray(attached) && attached.length > 0) {
-      const joined = attached.map((h) => h.tag).join(" ");
+      const joined = attached
+        .map((h) => (h.tag.startsWith("#") ? h.tag : `#${h.tag}`))
+        .join(" ");
       setForm((prev) => ({ ...prev, hashtags_used: joined }));
     }
   };
@@ -69,12 +86,16 @@ export default function VideosTab({
     e.preventDefault();
     if (!form.product_id) return;
 
+    const normalizedStatus =
+      form.scheduled_at && form.status === "draft" ? "scheduled" : form.status;
+
     await onCreate({
       product_id: Number(form.product_id),
       prompt_id: form.prompt_id ? Number(form.prompt_id) : null,
       title_caption: form.title_caption.trim() || null,
       hashtags_used: form.hashtags_used.trim() || null,
-      status: form.status,
+      scheduled_at: form.scheduled_at ? form.scheduled_at.trim() : null,
+      status: normalizedStatus,
       hook_text: form.hook_text.trim() || null,
       script_body: form.script_body.trim() || null,
       cta_text: form.cta_text.trim() || null,
@@ -87,7 +108,7 @@ export default function VideosTab({
       <Card variant="outlined">
         <CardContent sx={{ p: 3 }}>
           <Typography variant="subtitle1" sx={{ mb: 2.5 }}>
-            Tạo bản nháp Kịch bản / Video
+            Lên lịch &amp; tạo Kịch bản / Video (Luồng Demo)
           </Typography>
           <Box component="form" onSubmit={handleSubmit}>
             <Stack spacing={2.5}>
@@ -96,14 +117,14 @@ export default function VideosTab({
                   display: "grid",
                   gridTemplateColumns: {
                     xs: "1fr",
-                    md: "1.6fr 1.2fr 1fr",
+                    md: "1.5fr 1.2fr 1.2fr 1fr",
                   },
                   gap: 2.5,
                 }}
               >
                 <TextField
                   select
-                  label="Sản phẩm"
+                  label="Sản phẩm *"
                   value={form.product_id}
                   onChange={(e) => handleSelectProduct(e.target.value)}
                   required
@@ -129,12 +150,12 @@ export default function VideosTab({
 
                 <TextField
                   select
-                  label="Prompt AI sử dụng (tùy chọn)"
+                  label="Mẫu kịch bản / Prompt"
                   value={form.prompt_id}
                   onChange={(e) => setForm({ ...form, prompt_id: e.target.value })}
                   fullWidth
                 >
-                  <MenuItem value="">(Nhập thủ công)</MenuItem>
+                  <MenuItem value="">(Dùng mẫu demo mặc định)</MenuItem>
                   {prompts.map((pr) => (
                     <MenuItem key={pr.id} value={String(pr.id)}>
                       #{pr.id} — {pr.name} (v{pr.version})
@@ -143,18 +164,36 @@ export default function VideosTab({
                 </TextField>
 
                 <TextField
+                  type="datetime-local"
+                  label="Ngày & giờ chạy demo"
+                  value={form.scheduled_at}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      scheduled_at: e.target.value,
+                      status:
+                        e.target.value && prev.status === "draft"
+                          ? "scheduled"
+                          : prev.status,
+                    }))
+                  }
+                  InputLabelProps={{ shrink: true }}
+                  fullWidth
+                />
+
+                <TextField
                   select
                   label="Trạng thái"
                   value={form.status}
                   onChange={(e) => setForm({ ...form, status: e.target.value })}
                   fullWidth
                 >
-                  <MenuItem value="draft">draft (Chưa tạo / Nháp)</MenuItem>
-                  <MenuItem value="generating">generating (AI đang tạo)</MenuItem>
-                  <MenuItem value="pending_approval">pending_approval (AI đã tạo xong - Chờ duyệt)</MenuItem>
                   <MenuItem value="scheduled">scheduled (Đã lên lịch)</MenuItem>
+                  <MenuItem value="draft">draft (Nháp)</MenuItem>
+                  <MenuItem value="generating">generating (Đang xử lý)</MenuItem>
+                  <MenuItem value="pending_approval">pending_approval (Xong - Chờ duyệt)</MenuItem>
                   <MenuItem value="published">published (Đã đăng)</MenuItem>
-                  <MenuItem value="failed">failed (Tạo lỗi)</MenuItem>
+                  <MenuItem value="failed">failed (Lỗi)</MenuItem>
                 </TextField>
               </Box>
 
@@ -176,7 +215,7 @@ export default function VideosTab({
                 />
                 <TextField
                   label="Hashtags sử dụng (tự điền từ sản phẩm nếu có)"
-                  placeholder="#xuhuong #giadungthongminh..."
+                  placeholder="#xuhuong #demoaffiliate..."
                   value={form.hashtags_used}
                   onChange={(e) => setForm({ ...form, hashtags_used: e.target.value })}
                   fullWidth
@@ -194,7 +233,7 @@ export default function VideosTab({
                 }}
               >
                 <TextField
-                  label="Hook (3s đầu)"
+                  label="Hook (3s đầu — để trống tự điền mẫu demo)"
                   value={form.hook_text}
                   onChange={(e) => setForm({ ...form, hook_text: e.target.value })}
                   multiline
@@ -202,7 +241,7 @@ export default function VideosTab({
                   fullWidth
                 />
                 <TextField
-                  label="Script Body"
+                  label="Script Body (để trống tự điền mẫu demo)"
                   value={form.script_body}
                   onChange={(e) => setForm({ ...form, script_body: e.target.value })}
                   multiline
@@ -210,7 +249,7 @@ export default function VideosTab({
                   fullWidth
                 />
                 <TextField
-                  label="CTA"
+                  label="CTA (để trống tự điền mẫu demo)"
                   value={form.cta_text}
                   onChange={(e) => setForm({ ...form, cta_text: e.target.value })}
                   multiline
@@ -228,7 +267,7 @@ export default function VideosTab({
                 disabled={!form.product_id}
                 sx={{ px: 2.5, py: 1 }}
               >
-                Lưu Kịch bản / Video
+                Lưu lịch Kịch bản / Video
               </Button>
             </Box>
           </Box>
@@ -241,7 +280,8 @@ export default function VideosTab({
             <TableRow>
               <TableCell>ID</TableCell>
               <TableCell>Sản phẩm</TableCell>
-              <TableCell>Caption, Hook & Hashtags</TableCell>
+              <TableCell>Ngày &amp; giờ chạy</TableCell>
+              <TableCell>Caption, Hook &amp; Hashtags</TableCell>
               <TableCell>Trạng thái</TableCell>
               <TableCell align="right">Thao tác</TableCell>
             </TableRow>
@@ -249,7 +289,7 @@ export default function VideosTab({
           <TableBody>
             {items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} align="center" sx={{ py: 5, color: "text.secondary" }}>
+                <TableCell colSpan={6} align="center" sx={{ py: 5, color: "text.secondary" }}>
                   Chưa có kịch bản/video nào
                 </TableCell>
               </TableRow>
@@ -265,12 +305,36 @@ export default function VideosTab({
                         : `SP #${row.product_id}`}
                     </TableCell>
                     <TableCell>
+                      <Typography variant="body2">
+                        {formatScheduleDateTime(row.scheduled_at)}
+                      </Typography>
+                      {row.video_url && (
+                        <Typography
+                          variant="caption"
+                          color="secondary.main"
+                          sx={{ display: "block", wordBreak: "break-all" }}
+                        >
+                          {row.video_url}
+                        </Typography>
+                      )}
+                    </TableCell>
+                    <TableCell>
                       <Typography variant="body2" fontWeight={600}>
                         {row.title_caption || "(Chưa có caption)"}
                       </Typography>
                       {row.hook_text && (
                         <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-                          {row.hook_text}
+                          Hook: {row.hook_text}
+                        </Typography>
+                      )}
+                      {row.script_body && (
+                        <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                          Body: {row.script_body}
+                        </Typography>
+                      )}
+                      {row.cta_text && (
+                        <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                          CTA: {row.cta_text}
                         </Typography>
                       )}
                       {row.hashtags_used && (
@@ -282,11 +346,12 @@ export default function VideosTab({
                     <TableCell>
                       <Chip
                         label={
-                          row.status === "pending_approval" || row.status === "scheduled" || row.status === "published"
-                            ? `${row.status} · Đã xong`
+                          row.status === "pending_approval" ||
+                          row.status === "published"
+                            ? `${row.status} · Đã tạo`
                             : row.status === "failed"
                             ? `${row.status} · Lỗi`
-                            : `${row.status} · Chưa xong`
+                            : `${row.status} · Chờ chạy`
                         }
                         size="small"
                         color={

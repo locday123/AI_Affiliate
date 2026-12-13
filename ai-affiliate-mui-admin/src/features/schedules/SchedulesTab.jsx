@@ -77,11 +77,10 @@ export default function SchedulesTab({
   return (
     <Stack spacing={3}>
       <Alert severity="info">
-        <strong>Luồng tự động theo thời gian kịch bản:</strong> Bạn lên kịch bản và chọn{" "}
-        <strong>Thời gian thực thi</strong> ở tab <strong>Kịch bản &amp; Video</strong>. Phần{" "}
-        <strong>Lịch AI</strong> sẽ tự động nhận và thực thi các kịch bản khi tới đúng thời gian
-        đã nhập (chuyển <code>draft</code>/<code>scheduled</code> &rarr; <code>generating</code>
-        &rarr; <code>pending_approval</code>, hoặc <code>failed</code> nếu lỗi).
+        <strong>Luồng Demo (chưa gọi AI ngoài):</strong> Bạn lên lịch ở tab{" "}
+        <strong>Kịch bản &amp; Video</strong> với ngày giờ chạy. Khi tới giờ (hoặc bấm chạy thử),
+        hệ thống tự điền nội dung mẫu và cập nhật trạng thái (<code>draft</code>/<code>scheduled</code>{" "}
+        &rarr; <code>generating</code> &rarr; <code>pending_approval</code>) để test luồng hoàn chỉnh.
       </Alert>
 
       <Card variant="outlined">
@@ -94,7 +93,7 @@ export default function SchedulesTab({
             sx={{ mb: 2.5 }}
           >
             <Typography variant="subtitle1">
-              Tạo lịch tự động sinh kịch bản AI
+              Tạo lịch chạy tự động (Demo)
             </Typography>
             <Button
               type="button"
@@ -123,7 +122,7 @@ export default function SchedulesTab({
               <TextField
                 size="small"
                 label="Tên lịch tự động *"
-                placeholder="VD: Tự tạo kịch bản SP Hot mỗi 2h"
+                placeholder="VD: Lịch demo chạy kịch bản"
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 required
@@ -132,7 +131,7 @@ export default function SchedulesTab({
               <TextField
                 size="small"
                 select
-                label="Prompt AI"
+                label="Mẫu kịch bản / Key"
                 value={form.prompt_key}
                 onChange={(e) => setForm({ ...form, prompt_key: e.target.value })}
               >
@@ -200,7 +199,7 @@ export default function SchedulesTab({
             <TableRow>
               <TableCell>ID</TableCell>
               <TableCell>Tên lịch</TableCell>
-              <TableCell>Prompt / Cron</TableCell>
+              <TableCell>Key / Cron</TableCell>
               <TableCell align="right">Hot &gt;= / Lượt</TableCell>
               <TableCell>Trạng thái khi xong</TableCell>
               <TableCell>Lần chạy gần nhất</TableCell>
@@ -212,7 +211,7 @@ export default function SchedulesTab({
             {safeSchedules.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} align="center" sx={{ py: 4, color: "text.secondary" }}>
-                  Chưa có lịch tự động AI nào
+                  Chưa có lịch tự động nào
                 </TableCell>
               </TableRow>
             ) : (
