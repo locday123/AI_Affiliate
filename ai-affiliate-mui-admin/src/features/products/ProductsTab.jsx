@@ -102,6 +102,7 @@ export default function ProductsTab({
 }) {
   const theme = useTheme();
   const isDark = theme.palette.mode === "dark";
+  const headingColor = isDark ? "#f8fafc" : "#0f172a";
   const mutedColor = isDark ? "#94a3b8" : "#475569";
   const mutedTextColor = mutedColor;
   const placeholderColor = isDark ? "#64748b" : "#94a3b8";
@@ -294,6 +295,7 @@ export default function ProductsTab({
       <Card
         sx={{
           bgcolor: "background.paper",
+          border: "1px solid",
           borderColor: "divider",
           borderRadius: 2.5,
         }}
@@ -645,7 +647,8 @@ export default function ProductsTab({
       <Card
         sx={{
           bgcolor: "background.paper",
-    borderColor: "divider",
+          border: "1px solid",
+          borderColor: "divider",
           borderRadius: 2.5,
         }}
       >
