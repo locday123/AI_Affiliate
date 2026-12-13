@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   Alert,
   AppBar,
@@ -13,7 +13,6 @@ import {
   ListItemIcon,
   ListItemText,
   Snackbar,
-  Stack,
   ThemeProvider,
   Toolbar,
   Typography,
@@ -25,12 +24,9 @@ import SmartToyIcon from "@mui/icons-material/SmartToy";
 import VideoLibraryIcon from "@mui/icons-material/VideoLibrary";
 import HistoryIcon from "@mui/icons-material/History";
 import RefreshIcon from "@mui/icons-material/Refresh";
-import LogoutIcon from "@mui/icons-material/Logout";
 
 import { appTheme } from "./theme.js";
-import { ADMIN_ACCOUNTS } from "./services/config.js";
-import { createD1Api } from "./services/d1Api.js";
-import LoginScreen from "./components/LoginScreen.jsx";
+import { d1Api } from "./services/d1Api.js";
 import DashboardTab from "./features/dashboard/DashboardTab.jsx";
 import ProductsTab from "./features/products/ProductsTab.jsx";
 import HashtagsTab from "./features/hashtags/HashtagsTab.jsx";
@@ -38,7 +34,7 @@ import PromptsTab from "./features/prompts/PromptsTab.jsx";
 import VideosTab from "./features/videos/VideosTab.jsx";
 import LogsTab from "./features/logs/LogsTab.jsx";
 
-const DRAWER_WIDTH = 248;
+const DRAWER_WIDTH = 240;
 
 const NAV_ITEMS = [
   { key: "dashboard", label: "Tổng quan", icon: <DashboardIcon fontSize="small" /> },
@@ -50,8 +46,6 @@ const NAV_ITEMS = [
 ];
 
 export default function App() {
-  // Lưu phiên đăng nhập trên RAM (reload trang sẽ trở về null -> bắt đăng nhập lại)
-  const [user, setUser] = useState(null);
   const [activeTab, setActiveTab] = useState("dashboard");
 
   const [products, setProducts] = useState([]);
@@ -66,17 +60,14 @@ export default function App() {
     setToast({ open: true, message, severity });
   }, []);
 
-  const api = useMemo(() => createD1Api(Boolean(user)), [user]);
-
   const loadAllData = useCallback(async () => {
-    if (!user) return;
     try {
       const [pRes, hRes, prRes, vRes, lRes] = await Promise.all([
-        api.list("products"),
-        api.list("hashtags"),
-        api.list("prompts"),
-        api.list("videos"),
-        api.list("publish_logs"),
+        d1Api.list("products"),
+        d1Api.list("hashtags"),
+        d1Api.list("prompts"),
+        d1Api.list("videos"),
+        d1Api.list("publish_logs"),
       ]);
       setProducts(pRes.data || []);
       setHashtags(hRes.data || []);
@@ -86,38 +77,11 @@ export default function App() {
     } catch (err) {
       notify(err.message || "Lỗi tải dữ liệu từ D1", "error");
     }
-  }, [user, api, notify]);
+  }, [notify]);
 
   useEffect(() => {
-    if (user) {
-      loadAllData();
-    }
-  }, [user, loadAllData]);
-
-  const handleLogin = (username, password) => {
-    const matched = ADMIN_ACCOUNTS.find(
-      (acc) => acc.username === username.trim() && acc.password === password
-    );
-    if (!matched) {
-      return { success: false, message: "Sai tài khoản hoặc mật khẩu!" };
-    }
-    setUser({ username: matched.username, displayName: matched.displayName });
-    return { success: true };
-  };
-
-  const handleLogout = () => {
-    setUser(null);
-    setActiveTab("dashboard");
-  };
-
-  if (!user) {
-    return (
-      <ThemeProvider theme={appTheme}>
-        <CssBaseline />
-        <LoginScreen onLogin={handleLogin} />
-      </ThemeProvider>
-    );
-  }
+    loadAllData();
+  }, [loadAllData]);
 
   return (
     <ThemeProvider theme={appTheme}>
@@ -129,6 +93,7 @@ export default function App() {
             width: { sm: `calc(100% - ${DRAWER_WIDTH}px)` },
             ml: { sm: `${DRAWER_WIDTH}px` },
             bgcolor: "background.paper",
+            color: "text.primary",
             borderBottom: 1,
             borderColor: "divider",
           }}
@@ -138,28 +103,17 @@ export default function App() {
             <Typography variant="h6">
               {NAV_ITEMS.find((i) => i.key === activeTab)?.label || "Quản trị"}
             </Typography>
-            <Stack direction="row" spacing={1.5}>
-              <Button
-                startIcon={<RefreshIcon />}
-                size="small"
-                variant="outlined"
-                onClick={() => {
-                  loadAllData();
-                  notify("Đã đồng bộ dữ liệu mới nhất!");
-                }}
-              >
-                Làm mới
-              </Button>
-              <Button
-                startIcon={<LogoutIcon />}
-                size="small"
-                color="error"
-                variant="outlined"
-                onClick={handleLogout}
-              >
-                Đăng xuất
-              </Button>
-            </Stack>
+            <Button
+              startIcon={<RefreshIcon />}
+              size="small"
+              variant="outlined"
+              onClick={() => {
+                loadAllData();
+                notify("Đã đồng bộ dữ liệu mới nhất!");
+              }}
+            >
+              Làm mới
+            </Button>
           </Toolbar>
         </AppBar>
 
@@ -182,7 +136,7 @@ export default function App() {
               <Typography variant="subtitle1" fontWeight={700}>
                 AI Affiliate
               </Typography>
-              <Typography variant="caption" color="secondary.main">
+              <Typography variant="caption" color="secondary.main" fontWeight={600}>
                 D1 · ai_affiliate
               </Typography>
             </Box>
@@ -197,35 +151,31 @@ export default function App() {
                   selected={selected}
                   onClick={() => setActiveTab(item.key)}
                   sx={{
-                    borderRadius: 2.5,
-                    mb: 0.75,
+                    borderRadius: 2,
+                    mb: 0.5,
                     py: 1,
                     "&.Mui-selected": {
-                      bgcolor: "rgba(129, 140, 248, 0.16)",
-                      color: "primary.light",
+                      bgcolor: "#eef2ff",
+                      color: "primary.main",
                       "&:hover": {
-                        bgcolor: "rgba(129, 140, 248, 0.22)",
+                        bgcolor: "#e0e7ff",
                       },
                     },
                   }}
                 >
-                  <ListItemIcon sx={{ minWidth: 36, color: selected ? "primary.light" : "text.secondary" }}>
+                  <ListItemIcon
+                    sx={{ minWidth: 36, color: selected ? "primary.main" : "text.secondary" }}
+                  >
                     {item.icon}
                   </ListItemIcon>
                   <ListItemText
                     primary={item.label}
-                    primaryTypographyProps={{ fontSize: "0.88rem", fontWeight: selected ? 600 : 500 }}
+                    primaryTypographyProps={{ fontSize: "0.875rem", fontWeight: selected ? 600 : 500 }}
                   />
                 </ListItemButton>
               );
             })}
           </List>
-
-          <Box sx={{ mt: "auto", p: 2.5, borderTop: 1, borderColor: "divider" }}>
-            <Typography variant="caption" color="text.secondary" display="block">
-              Tài khoản: <strong>{user.displayName}</strong>
-            </Typography>
-          </Box>
         </Drawer>
 
         <Box component="main" sx={{ flexGrow: 1, py: 3.5 }}>
@@ -246,12 +196,12 @@ export default function App() {
               <ProductsTab
                 items={products}
                 onCreate={async (payload) => {
-                  await api.create("products", payload);
+                  await d1Api.create("products", payload);
                   notify("Đã thêm sản phẩm mới!");
                   await loadAllData();
                 }}
                 onDelete={async (id) => {
-                  await api.remove("products", id);
+                  await d1Api.remove("products", id);
                   notify(`Đã xóa sản phẩm #${id}`);
                   await loadAllData();
                 }}
@@ -262,12 +212,12 @@ export default function App() {
               <HashtagsTab
                 items={hashtags}
                 onCreate={async (payload) => {
-                  await api.create("hashtags", payload);
+                  await d1Api.create("hashtags", payload);
                   notify("Đã thêm hashtag mới!");
                   await loadAllData();
                 }}
                 onDelete={async (id) => {
-                  await api.remove("hashtags", id);
+                  await d1Api.remove("hashtags", id);
                   notify(`Đã xóa hashtag #${id}`);
                   await loadAllData();
                 }}
@@ -279,16 +229,16 @@ export default function App() {
                 items={prompts}
                 onSave={async ({ id, payload }) => {
                   if (id) {
-                    await api.update("prompts", id, payload);
+                    await d1Api.update("prompts", id, payload);
                     notify(`Đã cập nhật Prompt #${id}`);
                   } else {
-                    await api.create("prompts", payload);
+                    await d1Api.create("prompts", payload);
                     notify("Đã tạo Prompt AI mới!");
                   }
                   await loadAllData();
                 }}
                 onDelete={async (id) => {
-                  await api.remove("prompts", id);
+                  await d1Api.remove("prompts", id);
                   notify(`Đã xóa Prompt #${id}`);
                   await loadAllData();
                 }}
@@ -299,12 +249,12 @@ export default function App() {
               <VideosTab
                 items={videos}
                 onCreate={async (payload) => {
-                  await api.create("videos", payload);
+                  await d1Api.create("videos", payload);
                   notify("Đã tạo bản nháp kịch bản/video!");
                   await loadAllData();
                 }}
                 onDelete={async (id) => {
-                  await api.remove("videos", id);
+                  await d1Api.remove("videos", id);
                   notify(`Đã xóa video #${id}`);
                   await loadAllData();
                 }}

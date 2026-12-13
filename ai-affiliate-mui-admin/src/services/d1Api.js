@@ -2,13 +2,8 @@ import { API_BASE_URL } from "./config.js";
 
 /**
  * Hàm gọi API dùng chung tới Cloudflare Worker
- * Chặn mọi thao tác nếu người dùng chưa đăng nhập trong phiên RAM hiện tại
  */
-async function request(path, options = {}, isAuthed = false) {
-  if (!isAuthed) {
-    throw new Error("Bạn chưa đăng nhập hoặc phiên làm việc đã hết hạn.");
-  }
-
+async function request(path, options = {}) {
   const res = await fetch(`${API_BASE_URL}${path}`, {
     headers: {
       "Content-Type": "application/json",
@@ -27,23 +22,21 @@ async function request(path, options = {}, isAuthed = false) {
 /**
  * Bộ phương thức thao tác dữ liệu (CRUD) cho các bảng trong D1
  */
-export function createD1Api(isAuthed) {
-  return {
-    list: (resource, limit = 100) => request(`/api/${resource}?limit=${limit}`, {}, isAuthed),
-    getById: (resource, id) => request(`/api/${resource}/${id}`, {}, isAuthed),
-    create: (resource, payload) =>
-      request(
-        `/api/${resource}`,
-        { method: "POST", body: JSON.stringify(payload) },
-        isAuthed
-      ),
-    update: (resource, id, payload) =>
-      request(
-        `/api/${resource}/${id}`,
-        { method: "PATCH", body: JSON.stringify(payload) },
-        isAuthed
-      ),
-    remove: (resource, id) =>
-      request(`/api/${resource}/${id}`, { method: "DELETE" }, isAuthed),
-  };
-}
+export const d1Api = {
+  list: (resource, limit = 100) => request(`/api/${resource}?limit=${limit}`),
+  getById: (resource, id) => request(`/api/${resource}/${id}`),
+  create: (resource, payload) =>
+    request(`/api/${resource}`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  update: (resource, id, payload) =>
+    request(`/api/${resource}/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  remove: (resource, id) =>
+    request(`/api/${resource}/${id}`, {
+      method: "DELETE",
+    }),
+};

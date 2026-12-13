@@ -1,10 +1,9 @@
-# AI Affiliate Studio (React + Material-UI)
+# AI Affiliate Studio (React + Material-UI v5)
 
-Giao diện quản trị hệ thống TikTok AI Affiliate làm lại layout thoáng, gọn gàng và dễ nhìn hơn với **React + Material-UI**.
+Bản quản trị đã bỏ màn hình đăng nhập để vào thẳng làm việc ngay (có thể gắn thêm lại sau).
 
 ## Chạy ứng dụng
 ```bash
 npm install
 npm run dev
 ```
-Tài khoản mặc định: `admin` / `123456` (đăng nhập lưu trên RAM, tải lại trang sẽ yêu cầu đăng nhập lại).

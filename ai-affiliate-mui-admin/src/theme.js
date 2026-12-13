@@ -1,31 +1,37 @@
 import { createTheme } from "@mui/material/styles";
 
-// Hệ thống theme tối hiện đại, độ tương phản rõ ràng và dễ nhìn cho trang quản trị
+// Theme sáng hiện đại, sạch sẽ, độ tương phản cao và bo góc cân đối
 export const appTheme = createTheme({
   palette: {
-    mode: "dark",
+    mode: "light",
     primary: {
-      main: "#818cf8",
-      light: "#a5b4fc",
-      dark: "#4f46e5",
+      main: "#4f46e5",
+      light: "#6366f1",
+      dark: "#3730a3",
     },
     secondary: {
-      main: "#2dd4bf",
+      main: "#0d9488",
     },
     background: {
-      default: "#070b14",
-      paper: "#0f172a",
+      default: "#f8fafc",
+      paper: "#ffffff",
     },
-    divider: "rgba(148, 163, 184, 0.14)",
+    text: {
+      primary: "#0f172a",
+      secondary: "#64748b",
+    },
+    divider: "#e2e8f0",
   },
   typography: {
     fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
     h6: {
       fontWeight: 700,
-      letterSpacing: "-0.01em",
+      fontSize: "1.125rem",
+      letterSpacing: "-0.015em",
     },
     subtitle1: {
       fontWeight: 600,
+      fontSize: "0.95rem",
     },
     button: {
       textTransform: "none",
@@ -33,15 +39,16 @@ export const appTheme = createTheme({
     },
   },
   shape: {
-    borderRadius: 12,
+    borderRadius: 10,
   },
   components: {
     MuiCard: {
       styleOverrides: {
         root: {
           backgroundImage: "none",
-          backgroundColor: "#0f172a",
-          borderColor: "rgba(148, 163, 184, 0.16)",
+          backgroundColor: "#ffffff",
+          borderColor: "#e2e8f0",
+          boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
         },
       },
     },
@@ -49,47 +56,57 @@ export const appTheme = createTheme({
       styleOverrides: {
         root: {
           backgroundImage: "none",
-          backgroundColor: "#0f172a",
-          borderColor: "rgba(148, 163, 184, 0.16)",
+          backgroundColor: "#ffffff",
+          borderColor: "#e2e8f0",
+          boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
         },
       },
     },
     MuiOutlinedInput: {
       styleOverrides: {
         root: {
-          backgroundColor: "#020617",
+          backgroundColor: "#ffffff",
+          borderRadius: 8,
           "& fieldset": {
-            borderColor: "rgba(148, 163, 184, 0.22)",
+            borderColor: "#cbd5e1",
           },
           "&:hover fieldset": {
-            borderColor: "#818cf8",
+            borderColor: "#4f46e5",
           },
+        },
+      },
+    },
+    MuiInputLabel: {
+      styleOverrides: {
+        root: {
+          fontSize: "0.875rem",
         },
       },
     },
     MuiTableCell: {
       styleOverrides: {
         head: {
-          backgroundColor: "#131c31",
-          color: "#cbd5e1",
+          backgroundColor: "#f1f5f9",
+          color: "#334155",
           fontWeight: 600,
           fontSize: "0.78rem",
+          letterSpacing: "0.02em",
           whiteSpace: "nowrap",
           paddingTop: 12,
           paddingBottom: 12,
         },
         body: {
-          fontSize: "0.84rem",
-          paddingTop: 12,
-          paddingBottom: 12,
-          borderColor: "rgba(148, 163, 184, 0.1)",
+          fontSize: "0.85rem",
+          paddingTop: 13,
+          paddingBottom: 13,
+          borderColor: "#e2e8f0",
         },
       },
     },
     MuiButton: {
       styleOverrides: {
-        contained: {
-          boxShadow: "0 4px 14px rgba(79, 70, 229, 0.28)",
+        root: {
+          borderRadius: 8,
         },
       },
     },

@@ -5,7 +5,6 @@ import {
   Card,
   CardContent,
   Chip,
-  Grid,
   IconButton,
   MenuItem,
   Paper,
@@ -32,7 +31,7 @@ const INITIAL_FORM = {
 };
 
 /**
- * Module quản lý bảng videos (kịch bản & video) bằng Material-UI
+ * Module quản lý bảng videos (kịch bản & video) dùng CSS Grid rõ ràng
  */
 export default function VideosTab({ items, onCreate, onDelete }) {
   const [form, setForm] = useState(INITIAL_FORM);
@@ -52,14 +51,23 @@ export default function VideosTab({ items, onCreate, onDelete }) {
 
   return (
     <Stack spacing={3}>
-      <Card variant="outlined" sx={{ borderRadius: 3 }}>
+      <Card variant="outlined">
         <CardContent sx={{ p: 3 }}>
           <Typography variant="subtitle1" sx={{ mb: 2.5 }}>
             Tạo bản nháp Kịch bản / Video
           </Typography>
           <Box component="form" onSubmit={handleSubmit}>
-            <Grid container spacing={2.5}>
-              <Grid size={{ xs: 12, sm: 4 }}>
+            <Stack spacing={2.5}>
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: {
+                    xs: "1fr",
+                    md: "1fr 2fr 1.2fr",
+                  },
+                  gap: 2.5,
+                }}
+              >
                 <TextField
                   label="Product ID"
                   type="number"
@@ -68,16 +76,12 @@ export default function VideosTab({ items, onCreate, onDelete }) {
                   required
                   fullWidth
                 />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 4 }}>
                 <TextField
                   label="Tiêu đề / Caption"
                   value={form.title_caption}
                   onChange={(e) => setForm({ ...form, title_caption: e.target.value })}
                   fullWidth
                 />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 4 }}>
                 <TextField
                   select
                   label="Trạng thái"
@@ -90,8 +94,18 @@ export default function VideosTab({ items, onCreate, onDelete }) {
                   <MenuItem value="scheduled">scheduled</MenuItem>
                   <MenuItem value="published">published</MenuItem>
                 </TextField>
-              </Grid>
-              <Grid size={{ xs: 12, md: 4 }}>
+              </Box>
+
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: {
+                    xs: "1fr",
+                    md: "repeat(3, 1fr)",
+                  },
+                  gap: 2.5,
+                }}
+              >
                 <TextField
                   label="Hook (3s đầu)"
                   value={form.hook_text}
@@ -100,8 +114,6 @@ export default function VideosTab({ items, onCreate, onDelete }) {
                   rows={2}
                   fullWidth
                 />
-              </Grid>
-              <Grid size={{ xs: 12, md: 4 }}>
                 <TextField
                   label="Script Body"
                   value={form.script_body}
@@ -110,8 +122,6 @@ export default function VideosTab({ items, onCreate, onDelete }) {
                   rows={2}
                   fullWidth
                 />
-              </Grid>
-              <Grid size={{ xs: 12, md: 4 }}>
                 <TextField
                   label="CTA"
                   value={form.cta_text}
@@ -120,8 +130,8 @@ export default function VideosTab({ items, onCreate, onDelete }) {
                   rows={2}
                   fullWidth
                 />
-              </Grid>
-            </Grid>
+              </Box>
+            </Stack>
 
             <Box sx={{ mt: 2.5, display: "flex", justifyContent: "flex-end" }}>
               <Button type="submit" variant="contained" startIcon={<AddIcon />} sx={{ px: 2.5, py: 1 }}>
@@ -132,7 +142,7 @@ export default function VideosTab({ items, onCreate, onDelete }) {
         </CardContent>
       </Card>
 
-      <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 3 }}>
+      <TableContainer component={Paper} variant="outlined">
         <Table>
           <TableHead>
             <TableRow>

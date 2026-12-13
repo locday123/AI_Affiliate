@@ -5,7 +5,6 @@ import {
   Card,
   CardContent,
   Chip,
-  Grid,
   IconButton,
   MenuItem,
   Paper,
@@ -33,7 +32,7 @@ const INITIAL_FORM = {
 };
 
 /**
- * Module quản lý bảng products: form thoáng, nhãn đầy đủ, bảng dữ liệu rõ nét
+ * Module quản lý bảng products: dùng CSS Grid rõ ràng, không bị bóp chiều rộng ô input
  */
 export default function ProductsTab({ items, onCreate, onDelete }) {
   const [form, setForm] = useState(INITIAL_FORM);
@@ -64,88 +63,95 @@ export default function ProductsTab({ items, onCreate, onDelete }) {
 
   return (
     <Stack spacing={3}>
-      <Card variant="outlined" sx={{ borderRadius: 3 }}>
+      <Card variant="outlined">
         <CardContent sx={{ p: 3 }}>
           <Typography variant="subtitle1" sx={{ mb: 2.5 }}>
             Thêm sản phẩm mới
           </Typography>
 
           <Box component="form" onSubmit={handleSubmit}>
-            <Grid container spacing={2.5}>
-              <Grid size={{ xs: 12, md: 6 }}>
-                <TextField
-                  label="Tên sản phẩm"
-                  placeholder="VD: Đèn bàn học chống cận cảm ứng"
-                  value={form.title}
-                  onChange={handleChange("title")}
-                  required
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6, md: 2 }}>
-                <TextField
-                  select
-                  label="Nguồn"
-                  value={form.source}
-                  onChange={handleChange("source")}
-                  fullWidth
-                >
-                  <MenuItem value="manual">manual</MenuItem>
-                  <MenuItem value="shopee">shopee</MenuItem>
-                  <MenuItem value="tiktok">tiktok</MenuItem>
-                </TextField>
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6, md: 2 }}>
-                <TextField
-                  label="Giá bán (VND)"
-                  type="number"
-                  value={form.price}
-                  onChange={handleChange("price")}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6, md: 2 }}>
-                <TextField
-                  label="Lượt bán"
-                  type="number"
-                  value={form.sales_count}
-                  onChange={handleChange("sales_count")}
-                  fullWidth
-                />
-              </Grid>
+            <Box
+              sx={{
+                display: "grid",
+                gridTemplateColumns: {
+                  xs: "1fr",
+                  md: "2fr 1fr 1fr 1fr",
+                },
+                gap: 2.5,
+                mb: 2.5,
+              }}
+            >
+              <TextField
+                label="Tên sản phẩm"
+                placeholder="VD: Đèn bàn học chống cận cảm ứng"
+                value={form.title}
+                onChange={handleChange("title")}
+                required
+                fullWidth
+              />
+              <TextField
+                select
+                label="Nguồn"
+                value={form.source}
+                onChange={handleChange("source")}
+                fullWidth
+              >
+                <MenuItem value="manual">manual</MenuItem>
+                <MenuItem value="shopee">shopee</MenuItem>
+                <MenuItem value="tiktok">tiktok</MenuItem>
+              </TextField>
+              <TextField
+                label="Giá bán (VND)"
+                type="number"
+                value={form.price}
+                onChange={handleChange("price")}
+                fullWidth
+              />
+              <TextField
+                label="Lượt bán"
+                type="number"
+                value={form.sales_count}
+                onChange={handleChange("sales_count")}
+                fullWidth
+              />
+            </Box>
 
-              <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-                <TextField
-                  select
-                  label="Trạng thái"
-                  value={form.status}
-                  onChange={handleChange("status")}
-                  fullWidth
-                >
-                  <MenuItem value="new">new (Mới)</MenuItem>
-                  <MenuItem value="analyzing">analyzing (Đang phân tích)</MenuItem>
-                  <MenuItem value="ready">ready (Sẵn sàng)</MenuItem>
-                </TextField>
-              </Grid>
-              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                <TextField
-                  label="Link sản phẩm"
-                  placeholder="https://..."
-                  value={form.source_url}
-                  onChange={handleChange("source_url")}
-                  fullWidth
-                />
-              </Grid>
-              <Grid size={{ xs: 12, md: 5 }}>
-                <TextField
-                  label="Điểm nổi bật / Mô tả ngắn"
-                  placeholder="Ưu điểm chính để AI viết hook & kịch bản..."
-                  value={form.description}
-                  onChange={handleChange("description")}
-                  fullWidth
-                />
-              </Grid>
-            </Grid>
+            <Box
+              sx={{
+                display: "grid",
+                gridTemplateColumns: {
+                  xs: "1fr",
+                  md: "1fr 1.4fr 1.6fr",
+                },
+                gap: 2.5,
+              }}
+            >
+              <TextField
+                select
+                label="Trạng thái"
+                value={form.status}
+                onChange={handleChange("status")}
+                fullWidth
+              >
+                <MenuItem value="new">new (Mới)</MenuItem>
+                <MenuItem value="analyzing">analyzing (Đang phân tích)</MenuItem>
+                <MenuItem value="ready">ready (Sẵn sàng)</MenuItem>
+              </TextField>
+              <TextField
+                label="Link sản phẩm"
+                placeholder="https://..."
+                value={form.source_url}
+                onChange={handleChange("source_url")}
+                fullWidth
+              />
+              <TextField
+                label="Điểm nổi bật / Mô tả ngắn"
+                placeholder="Ưu điểm chính để AI viết hook & kịch bản..."
+                value={form.description}
+                onChange={handleChange("description")}
+                fullWidth
+              />
+            </Box>
 
             <Box sx={{ mt: 2.5, display: "flex", justifyContent: "flex-end" }}>
               <Button
@@ -162,7 +168,7 @@ export default function ProductsTab({ items, onCreate, onDelete }) {
         </CardContent>
       </Card>
 
-      <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 3 }}>
+      <TableContainer component={Paper} variant="outlined">
         <Table>
           <TableHead>
             <TableRow>
@@ -179,7 +185,7 @@ export default function ProductsTab({ items, onCreate, onDelete }) {
             {items.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} align="center" sx={{ py: 5, color: "text.secondary" }}>
-                  Chưa có sản phẩm nào trong database. Hãy thêm sản phẩm đầu tiên ở form phía trên.
+                  Chưa có sản phẩm nào trong database. Hãy thêm sản phẩm mới ở form phía trên.
                 </TableCell>
               </TableRow>
             ) : (
