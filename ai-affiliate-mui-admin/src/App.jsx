@@ -56,6 +56,23 @@ const NAV_ITEMS = [
   { key: "logs", label: "Nhật ký đăng", icon: <HistoryIcon fontSize="small" /> },
 ];
 
+function getVnDateKeyFromRaw(raw) {
+  if (!raw) return null;
+  const s = String(raw).trim();
+  if (!s) return null;
+  const normalized = s.includes("T") ? s : s.replace(" ", "T");
+  const hasTz = /[zZ]|[+-]\d{2}:?\d{2}$/.test(normalized);
+  const parsed = new Date(hasTz ? normalized : `${normalized}Z`);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" });
+}
+
+function isCreatedVideoRecord(vid) {
+  const status = String(vid?.status || "").toLowerCase();
+  if (status === "pending_approval" || status === "published") return true;
+  return Boolean(vid?.video_url || vid?.script_body || vid?.hook_text);
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [collapsed, setCollapsed] = useState(false);
@@ -65,6 +82,29 @@ export default function App() {
 
   const theme = useMemo(() => createAppTheme(colorMode), [colorMode]);
   const isDark = colorMode === "dark";
+  const dashboardStats = useMemo(() => {
+    const todayKey = new Date().toLocaleDateString("en-CA", {
+      timeZone: "Asia/Ho_Chi_Minh",
+    });
+    const createdVideos = (videos || []).filter(isCreatedVideoRecord);
+    const todayCreatedVideos = createdVideos.filter((vid) => {
+      const dateKey =
+        getVnDateKeyFromRaw(vid.updated_at) ||
+        getVnDateKeyFromRaw(vid.created_at) ||
+        getVnDateKeyFromRaw(vid.scheduled_at);
+      return dateKey === todayKey;
+    });
+
+    return {
+      products: products.length,
+      hashtags: hashtags.length,
+      videos: videos.length,
+      totalCreatedVideos: createdVideos.length,
+      todayCreatedVideos: todayCreatedVideos.length,
+    };
+  }, [products.length, hashtags.length, videos]);
+
+
   const currentDrawerWidth = collapsed ? DRAWER_COLLAPSED_WIDTH : DRAWER_EXPANDED_WIDTH;
 
   const [products, setProducts] = useState([]);
@@ -330,13 +370,7 @@ export default function App() {
           <Toolbar sx={{ minHeight: 58 }} />
           <Container maxWidth="xl">
             {activeTab === "dashboard" && (
-              <DashboardTab
-                stats={{
-                  products: products.length,
-                  hashtags: hashtags.length,
-                  videos: videos.length,
-                }}
-              />
+              <DashboardTab stats={dashboardStats} />
             )}
 
             {activeTab === "products" && (

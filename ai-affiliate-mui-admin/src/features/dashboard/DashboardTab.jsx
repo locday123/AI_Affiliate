@@ -3,6 +3,8 @@ import { Box, Card, CardContent, Paper, Stack, Typography, useTheme } from "@mui
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 import TagOutlinedIcon from "@mui/icons-material/TagOutlined";
 import VideoLibraryOutlinedIcon from "@mui/icons-material/VideoLibraryOutlined";
+import SmartDisplayOutlinedIcon from "@mui/icons-material/SmartDisplayOutlined";
+import TodayOutlinedIcon from "@mui/icons-material/TodayOutlined";
 import { API_BASE_URL } from "../../services/config.js";
 import { THEME_TRANSITION } from "../../theme.js";
 
@@ -13,24 +15,38 @@ export default function DashboardTab({ stats }) {
   const cards = [
     {
       label: "Sản phẩm",
-      value: stats.products,
+      value: stats.products ?? 0,
       color: isDark ? "#818cf8" : "#4f46e5",
       bg: isDark ? "rgba(129, 140, 248, 0.14)" : "#eef2ff",
       icon: <Inventory2OutlinedIcon sx={{ color: isDark ? "#818cf8" : "#4f46e5", fontSize: 18 }} />,
     },
     {
       label: "Hashtags",
-      value: stats.hashtags,
+      value: stats.hashtags ?? 0,
       color: isDark ? "#2dd4bf" : "#0d9488",
       bg: isDark ? "rgba(45, 212, 191, 0.14)" : "#f0fdfa",
       icon: <TagOutlinedIcon sx={{ color: isDark ? "#2dd4bf" : "#0d9488", fontSize: 18 }} />,
     },
     {
       label: "Kịch bản & Video",
-      value: stats.videos,
+      value: stats.videos ?? 0,
       color: isDark ? "#fbbf24" : "#d97706",
       bg: isDark ? "rgba(251, 191, 36, 0.14)" : "#fffbeb",
       icon: <VideoLibraryOutlinedIcon sx={{ color: isDark ? "#fbbf24" : "#d97706", fontSize: 18 }} />,
+    },
+    {
+      label: "Tổng video đã tạo (toàn bộ)",
+      value: stats.totalCreatedVideos ?? 0,
+      color: isDark ? "#38bdf8" : "#0284c7",
+      bg: isDark ? "rgba(56, 189, 248, 0.14)" : "#f0f9ff",
+      icon: <SmartDisplayOutlinedIcon sx={{ color: isDark ? "#38bdf8" : "#0284c7", fontSize: 18 }} />,
+    },
+    {
+      label: "Tổng video đã tạo / ngày hiện tại",
+      value: stats.todayCreatedVideos ?? 0,
+      color: isDark ? "#4ade80" : "#16a34a",
+      bg: isDark ? "rgba(74, 222, 128, 0.14)" : "#f0fdf4",
+      icon: <TodayOutlinedIcon sx={{ color: isDark ? "#4ade80" : "#16a34a", fontSize: 18 }} />,
     },
   ];
 
@@ -41,7 +57,9 @@ export default function DashboardTab({ stats }) {
           display: "grid",
           gridTemplateColumns: {
             xs: "1fr",
-            sm: "repeat(3, 1fr)",
+            sm: "repeat(2, 1fr)",
+            md: "repeat(3, 1fr)",
+            lg: "repeat(5, 1fr)",
           },
           gap: 2.5,
         }}
@@ -49,7 +67,7 @@ export default function DashboardTab({ stats }) {
         {cards.map((item) => (
           <Card key={item.label} variant="outlined">
             <CardContent sx={{ p: 2.25, "&:last-child": { pb: 2.25 } }}>
-              <Stack direction="row" justifyContent="space-between" alignItems="center">
+              <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
                 <Typography variant="body2" color="text.secondary" fontWeight={500}>
                   {item.label}
                 </Typography>
@@ -59,6 +77,7 @@ export default function DashboardTab({ stats }) {
                     height: 34,
                     borderRadius: 2,
                     bgcolor: item.bg,
+                    flexShrink: 0,
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
