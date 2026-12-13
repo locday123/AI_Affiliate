@@ -1,6 +1,16 @@
 import { ensureSchema } from "../lib/ensureSchema.js";
 import { jsonError, jsonOk } from "../lib/response.js";
 
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export const AUTO_24H_DEFAULTS = {
+  enabled: true,
+  dailyVideoLimit: 6,
+  slots: ["08:30", "11:30", "14:30", "17:30", "20:00", "21:30"],
+  minGapMinutes: 90,
+};
+
 function parseScheduledTimeMs(raw) {
   if (!raw || typeof raw !== "string") return null;
   const s = raw.trim();
@@ -22,36 +32,317 @@ function parseScheduledTimeMs(raw) {
   return Number.isNaN(fallback) ? null : fallback;
 }
 
-function buildDemoScriptAndVideo(videoRow, product, promptRow, prodTags) {
+function getVnDateString(ms) {
+  const vnDate = new Date(ms + VN_OFFSET_MS);
+  const y = vnDate.getUTCFullYear();
+  const m = String(vnDate.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(vnDate.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function getVnDayStartMs(ms) {
+  const dateStr = getVnDateString(ms);
+  return Date.parse(`${dateStr}T00:00:00+07:00`);
+}
+
+function formatVnIsoLocal(ms) {
+  const vnDate = new Date(ms + VN_OFFSET_MS);
+  const y = vnDate.getUTCFullYear();
+  const m = String(vnDate.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(vnDate.getUTCDate()).padStart(2, "0");
+  const hh = String(vnDate.getUTCFullYear() ? vnDate.getUTCHours() : 0).padStart(2, "0");
+  const mm = String(vnDate.getUTCMinutes()).padStart(2, "0");
+  return `${y}-${m}-${d}T${hh}:${mm}:00+07:00`;
+}
+
+function parseSlots(rawSlots) {
+  const sourceList = Array.isArray(rawSlots)
+    ? rawSlots
+    : typeof rawSlots === "string"
+    ? rawSlots.split(/[\n,;|]+/)
+    : AUTO_24H_DEFAULTS.slots;
+
+  const valid = [];
+  for (const item of sourceList) {
+    const cleaned = String(item || "").trim();
+    const match = cleaned.match(/^(\d{1,2}):(\d{2})$/);
+    if (!match) continue;
+    const hour = Number(match[1]);
+    const minute = Number(match[2]);
+    if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+      valid.push(`${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`);
+    }
+  }
+  return valid.length > 0 ? valid : [...AUTO_24H_DEFAULTS.slots];
+}
+
+function getAuto24hConfig(env, overrides = {}) {
+  const enabledRaw =
+    overrides.auto_24h_enabled ??
+    overrides.enabled ??
+    env?.AUTO_24H_ENABLED ??
+    "true";
+  const enabled =
+    typeof enabledRaw === "boolean"
+      ? enabledRaw
+      : !["0", "false", "off", "no"].includes(String(enabledRaw).trim().toLowerCase());
+
+  const limitRaw = Number(
+    overrides.daily_video_limit ??
+      overrides.dailyVideoLimit ??
+      env?.AUTO_24H_DAILY_LIMIT ??
+      AUTO_24H_DEFAULTS.dailyVideoLimit
+  );
+  const dailyVideoLimit = Number.isFinite(limitRaw)
+    ? Math.min(50, Math.max(1, Math.floor(limitRaw)))
+    : AUTO_24H_DEFAULTS.dailyVideoLimit;
+
+  const gapRaw = Number(
+    overrides.min_gap_minutes ??
+      overrides.minGapMinutes ??
+      env?.AUTO_24H_MIN_GAP_MINUTES ??
+      AUTO_24H_DEFAULTS.minGapMinutes
+  );
+  const minGapMinutes = Number.isFinite(gapRaw)
+    ? Math.min(720, Math.max(15, Math.floor(gapRaw)))
+    : AUTO_24H_DEFAULTS.minGapMinutes;
+
+  const slots = parseSlots(
+    overrides.schedule_slots ?? overrides.slots ?? env?.AUTO_24H_SLOTS
+  );
+
+  return {
+    enabled,
+    dailyVideoLimit,
+    slots,
+    minGapMinutes,
+  };
+}
+
+function buildSlotCandidateTimes(dayStartMs, slots, minGapMs, nowMs) {
+  const candidates = [];
+  let lastAcceptedMs = null;
+
+  for (const slotStr of slots) {
+    const [hh, mm] = slotStr.split(":").map(Number);
+    const slotMs = dayStartMs + (hh * 60 + mm) * 60 * 1000;
+    // Bỏ qua các mốc giờ trong ngày đã trôi qua quá 1 phút để không tạo lịch quá khứ
+    if (slotMs < nowMs - 60 * 1000) continue;
+    if (lastAcceptedMs !== null && slotMs - lastAcceptedMs < minGapMs) continue;
+    candidates.push({ slot: slotStr, ms: slotMs });
+    lastAcceptedMs = slotMs;
+  }
+
+  return candidates;
+}
+
+function buildQueuedSchedulePayload(product, prodTags, slotMs, slotStr, dayStr) {
+  const tagText =
+    Array.isArray(prodTags) && prodTags.length > 0
+      ? prodTags.map((h) => (h.tag.startsWith("#") ? h.tag : `#${h.tag}`)).join(" ")
+      : "#xuhuong #banhang";
+
+  const priceText = `${Number(product?.price || 0).toLocaleString("vi-VN")} VND`;
+  const titleText = product?.title || `Sản phẩm #${product.id}`;
+
+  return {
+    product_id: Number(product.id),
+    title_caption: `[Auto 24h · ${dayStr} ${slotStr}] ${titleText} (${priceText})`,
+    hook_text: `Khung ${slotStr}: Góc nhìn nhanh về ${titleText}`,
+    script_body:
+      product?.description ||
+      `Lịch bán hàng tự động trong ngày cho ${titleText} (giá tham khảo: ${priceText}).`,
+    cta_text: "Xem chi tiết sản phẩm và chốt đơn theo khung giờ.",
+    hashtags_used: tagText,
+    scheduled_at: formatVnIsoLocal(slotMs),
+    thumbnail_url: product?.thumbnail_url || null,
+    affiliate_link: product?.source_url || null,
+    status: "scheduled",
+  };
+}
+
+export async function planDailySchedulesForEnabledProducts(env, options = {}) {
+  await ensureSchema(env);
+  const config = getAuto24hConfig(env, options);
+  const nowMs = Number(options?.nowMs || Date.now());
+
+  if (!config.enabled) {
+    return {
+      enabled: false,
+      created_count: 0,
+      created_videos: [],
+      config,
+      summary: "Tự động lên lịch 24h đang tắt",
+    };
+  }
+
+  const dayStr = getVnDateString(nowMs);
+  const dayStartMs = getVnDayStartMs(nowMs);
+  const dayEndMs = dayStartMs + DAY_MS;
+
+  const { results: enabledProducts } = await env.DB.prepare(
+    `SELECT * FROM products
+     WHERE COALESCE(ai_enabled, 0) = 1
+     ORDER BY COALESCE(hot_score, 0) DESC, id ASC`
+  ).all();
+
+  if (!enabledProducts || enabledProducts.length === 0) {
+    return {
+      enabled: true,
+      date: dayStr,
+      created_count: 0,
+      created_videos: [],
+      config,
+      summary: `Không có sản phẩm nào bật công tắc tự động (ai_enabled = 1) cho ngày ${dayStr}`,
+    };
+  }
+
+  const { results: existingVideos } = await env.DB.prepare(
+    `SELECT id, product_id, scheduled_at, status FROM videos`
+  ).all();
+
+  const todayScheduledTimes = [];
+  const productHasActiveToday = new Set();
+
+  for (const vid of existingVideos || []) {
+    if (vid.status === "failed") continue;
+    const schedMs = parseScheduledTimeMs(vid.scheduled_at);
+    if (schedMs !== null && schedMs >= dayStartMs && schedMs < dayEndMs) {
+      todayScheduledTimes.push(schedMs);
+      if (vid.product_id != null) {
+        productHasActiveToday.add(Number(vid.product_id));
+      }
+    }
+  }
+
+  const remainingQuota = Math.max(0, config.dailyVideoLimit - todayScheduledTimes.length);
+  if (remainingQuota <= 0) {
+    return {
+      enabled: true,
+      date: dayStr,
+      created_count: 0,
+      created_videos: [],
+      config,
+      summary: `Ngày ${dayStr} đã đủ giới hạn ${config.dailyVideoLimit} lịch tự động`,
+    };
+  }
+
+  const minGapMs = config.minGapMinutes * 60 * 1000;
+  const rawSlots = buildSlotCandidateTimes(dayStartMs, config.slots, minGapMs, nowMs);
+  const availableSlots = rawSlots.filter(
+    (slotObj) =>
+      !todayScheduledTimes.some((existingMs) => Math.abs(existingMs - slotObj.ms) < minGapMs)
+  );
+
+  if (availableSlots.length === 0) {
+    return {
+      enabled: true,
+      date: dayStr,
+      created_count: 0,
+      created_videos: [],
+      config,
+      summary: `Không còn khung giờ trống phù hợp trong ngày ${dayStr}`,
+    };
+  }
+
+  // Ưu tiên sản phẩm bật AI chưa có lịch hôm nay trước, sau đó mới xoay vòng tiếp nếu còn slot
+  const freshProducts = enabledProducts.filter(
+    (p) => !productHasActiveToday.has(Number(p.id))
+  );
+  const orderedPool =
+    freshProducts.length > 0 ? [...freshProducts, ...enabledProducts] : [...enabledProducts];
+
+  const targetCount = Math.min(remainingQuota, availableSlots.length);
+  const createdVideos = [];
+
+  for (let i = 0; i < targetCount; i += 1) {
+    const prod = orderedPool[i % orderedPool.length];
+    const slotObj = availableSlots[i];
+
+    const { results: prodTags } = await env.DB.prepare(
+      `SELECT h.tag FROM product_hashtags ph
+       INNER JOIN hashtags h ON h.id = ph.hashtag_id
+       WHERE ph.product_id = ?
+       ORDER BY ph.is_default DESC, h.id DESC`
+    )
+      .bind(Number(prod.id))
+      .all();
+
+    const payload = buildQueuedSchedulePayload(prod, prodTags || [], slotObj.ms, slotObj.slot, dayStr);
+
+    const insertRes = await env.DB.prepare(
+      `INSERT INTO videos (
+        product_id, title_caption, hook_text, script_body, cta_text,
+        hashtags_used, thumbnail_url, affiliate_link, scheduled_at, status,
+        created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
+    )
+      .bind(
+        payload.product_id,
+        payload.title_caption,
+        payload.hook_text,
+        payload.script_body,
+        payload.cta_text,
+        payload.hashtags_used,
+        payload.thumbnail_url,
+        payload.affiliate_link,
+        payload.scheduled_at,
+        payload.status
+      )
+      .run();
+
+    createdVideos.push({
+      id: insertRes?.meta?.last_row_id ?? null,
+      product_id: payload.product_id,
+      scheduled_at: payload.scheduled_at,
+      slot: slotObj.slot,
+    });
+    todayScheduledTimes.push(slotObj.ms);
+  }
+
+  return {
+    enabled: true,
+    date: dayStr,
+    created_count: createdVideos.length,
+    created_videos: createdVideos,
+    config,
+    summary:
+      createdVideos.length > 0
+        ? `Đã tự động lên ${createdVideos.length} lịch cho ngày ${dayStr} (tối đa ${config.dailyVideoLimit}/ngày)`
+        : `Không tạo thêm lịch mới cho ngày ${dayStr}`,
+  };
+}
+
+function buildScheduledExecutionOutput(videoRow, product, promptRow, prodTags) {
   const tagText =
     videoRow.hashtags_used ||
     (Array.isArray(prodTags) && prodTags.length > 0
       ? prodTags.map((h) => (h.tag.startsWith("#") ? h.tag : `#${h.tag}`)).join(" ")
-      : "#xuhuong #demoaffiliate");
+      : "#xuhuong #banhang");
 
   const highlights =
-    product?.description || "Bản demo kịch bản & video mẫu phục vụ luồng kiểm thử tự động.";
+    product?.description || "Bản chuẩn bị chạy tự động theo lịch sản phẩm.";
   const priceText = `${Number(product?.price || 0).toLocaleString("vi-VN")} VND`;
   const titleText =
     product?.title || videoRow.title_caption || `Sản phẩm #${videoRow.product_id}`;
 
   return {
     title_caption:
-      videoRow.title_caption || `[DEMO] ${titleText} (${priceText}) — Kịch bản tự động`,
+      videoRow.title_caption || `${titleText} (${priceText}) — Đã tới giờ chạy`,
     hook_text:
-      videoRow.hook_text || `[Hook 3s] Xem nhanh ${titleText} trước khi chốt đơn!`,
+      videoRow.hook_text || `Xem nhanh ${titleText} trước khi chốt đơn!`,
     script_body:
       videoRow.script_body ||
-      `[Body] ${highlights} Giá tham khảo: ${priceText}.${
-        promptRow?.name ? ` (Áp dụng mẫu: ${promptRow.name})` : ""
+      `${highlights} Giá tham khảo: ${priceText}.${
+        promptRow?.name ? ` (Mẫu: ${promptRow.name})` : ""
       }`,
     cta_text:
       videoRow.cta_text ||
-      "[CTA] Bấm xem chi tiết sản phẩm và kiểm tra trạng thái duyệt.",
+      "Kiểm tra thông tin sản phẩm và duyệt trạng thái đăng.",
     hashtags_used: tagText,
     video_url:
       videoRow.video_url ||
-      `demo-video://local/video-${videoRow.id}-product-${videoRow.product_id}.mp4`,
+      `scheduled-output://local/video-${videoRow.id}-product-${videoRow.product_id}.mp4`,
     thumbnail_url: videoRow.thumbnail_url || product?.thumbnail_url || null,
     affiliate_link: videoRow.affiliate_link || product?.source_url || null,
   };
@@ -59,10 +350,15 @@ function buildDemoScriptAndVideo(videoRow, product, promptRow, prodTags) {
 
 export async function runScheduledAiScripts(env, options = {}) {
   await ensureSchema(env);
+  const nowMs = Number(options?.nowMs || Date.now());
+  const autoPlan =
+    options?.skipAutoPlan === true
+      ? { enabled: false, created_count: 0, created_videos: [], summary: "Bỏ qua auto-plan" }
+      : await planDailySchedulesForEnabledProducts(env, { ...options, nowMs });
+
   const ignoreScheduleTime = Boolean(options?.ignoreScheduleTime);
   const targetStatus = options?.targetStatus || "pending_approval";
   const batchSize = Math.min(200, Math.max(1, Number(options?.batchSize || 100)));
-  const nowMs = Date.now();
 
   const { results: candidates } = await env.DB.prepare(
     `SELECT v.*, p.title AS product_title, p.price, p.description, p.hot_score,
@@ -126,7 +422,7 @@ export async function runScheduledAiScripts(env, options = {}) {
       category: vid.product_category,
     };
 
-    const built = buildDemoScriptAndVideo(vid, productInfo, promptRow, prodTags || []);
+    const built = buildScheduledExecutionOutput(vid, productInfo, promptRow, prodTags || []);
 
     await env.DB.prepare(
       `UPDATE videos SET
@@ -162,15 +458,21 @@ export async function runScheduledAiScripts(env, options = {}) {
     processedIds.push(Number(vid.id));
   }
 
+  const parts = [];
+  if (autoPlan.created_count > 0) parts.push(autoPlan.summary);
+  if (updatedCount > 0) {
+    parts.push(`Đã xử lý ${updatedCount} mục tới giờ -> '${targetStatus}'`);
+  } else if (autoPlan.created_count === 0) {
+    parts.push("Chưa có mục nào tới ngày & giờ chạy");
+  }
+
   return {
-    mode: "direct_video_schedule_no_ai_schedules",
+    mode: "auto_24h_enabled_products_plus_due_runner",
+    auto_plan: autoPlan,
     due_videos_found: dueVideos.length,
     total_videos_updated: updatedCount,
     updated_video_ids: processedIds,
-    summary:
-      updatedCount > 0
-        ? `Đã tự động chạy ${updatedCount} kịch bản/video tới giờ -> '${targetStatus}'`
-        : "Chưa có kịch bản/video nào tới ngày & giờ chạy",
+    summary: parts.join(" | "),
   };
 }
 
@@ -179,20 +481,27 @@ export async function handleRunSchedulesNow(env, body = {}) {
     ignoreScheduleTime: Boolean(body?.force),
     targetStatus: body?.target_status || "pending_approval",
     batchSize: body?.batch_size || 100,
+    daily_video_limit: body?.daily_video_limit,
+    schedule_slots: body?.schedule_slots,
+    min_gap_minutes: body?.min_gap_minutes,
+    auto_24h_enabled: body?.auto_24h_enabled,
   });
   return jsonOk(result);
 }
 
-export async function handleSchedulesList() {
-  return jsonOk([]);
+export async function handleSchedulesList(env) {
+  const config = getAuto24hConfig(env);
+  return jsonOk([{ id: 1, ...config }]);
 }
 
-export async function handleCreateSchedule() {
-  return jsonOk({ disabled: true, message: "Không cần bảng lịch riêng; dùng scheduled_at trực tiếp ở Kịch bản & Video." });
+export async function handleCreateSchedule(env, body = {}) {
+  const config = getAuto24hConfig(env, body);
+  const result = await planDailySchedulesForEnabledProducts(env, body);
+  return jsonOk({ config, plan: result });
 }
 
 export async function handleUpdateSchedule() {
-  return jsonOk({ disabled: true });
+  return jsonOk({ ok: true });
 }
 
 export async function handleDeleteSchedule() {

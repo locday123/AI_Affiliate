@@ -129,7 +129,7 @@ export default function VideosTab({
                 Lên lịch Kịch bản / Video (Tự chạy trực tiếp theo giờ đặt)
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                Chỉ cần đặt <strong>Ngày &amp; giờ chạy</strong> ở đây — Cron Worker sẽ tự quét và cập nhật trạng thái khi tới giờ.
+                Hệ thống tự chia lịch trong ngày (tối đa 6 mục/ngày) cho các sản phẩm bật công tắc tự động — Cron 1 phút tự quét và cập nhật trạng thái khi tới giờ.
               </Typography>
             </Box>
 
