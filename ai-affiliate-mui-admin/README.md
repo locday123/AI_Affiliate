@@ -1,6 +1,6 @@
-# AI Affiliate Studio (React + Material-UI v5)
+# AI Affiliate Studio (React + Material-UI v6)
 
-Bản quản trị đã bỏ màn hình đăng nhập để vào thẳng làm việc ngay (có thể gắn thêm lại sau).
+Hỗ trợ thu gọn / mở rộng menu bên trái (hiện icon + tooltip tên mục khi thu gọn) và chuyển đổi chế độ sáng / tối.
 
 ## Chạy ứng dụng
 ```bash

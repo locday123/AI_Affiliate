@@ -1,5 +1,5 @@
 import React from "react";
-import { Box, Card, CardContent, Paper, Stack, Typography } from "@mui/material";
+import { Box, Card, CardContent, Paper, Stack, Typography, useTheme } from "@mui/material";
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 import TagOutlinedIcon from "@mui/icons-material/TagOutlined";
 import SmartToyOutlinedIcon from "@mui/icons-material/SmartToyOutlined";
@@ -7,37 +7,56 @@ import VideoLibraryOutlinedIcon from "@mui/icons-material/VideoLibraryOutlined";
 import { API_BASE_URL } from "../../services/config.js";
 
 /**
- * Tab Tổng quan dùng CSS Grid 4 cột cân đối, khoảng cách thoáng
+ * Tab Tổng quan dùng CSS Grid 4 cột cân đối, tương thích cả chế độ sáng và tối
  */
 export default function DashboardTab({ stats }) {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === "dark";
+
   const cards = [
     {
       label: "Sản phẩm",
       value: stats.products,
-      color: "#4f46e5",
-      bg: "#eef2ff",
-      icon: <Inventory2OutlinedIcon sx={{ color: "#4f46e5", fontSize: 20 }} />,
+      color: isDark ? "#818cf8" : "#4f46e5",
+      bg: isDark ? "rgba(129, 140, 248, 0.14)" : "#eef2ff",
+      icon: (
+        <Inventory2OutlinedIcon
+          sx={{ color: isDark ? "#818cf8" : "#4f46e5", fontSize: 20 }}
+        />
+      ),
     },
     {
       label: "Hashtags",
       value: stats.hashtags,
-      color: "#0d9488",
-      bg: "#f0fdfa",
-      icon: <TagOutlinedIcon sx={{ color: "#0d9488", fontSize: 20 }} />,
+      color: isDark ? "#2dd4bf" : "#0d9488",
+      bg: isDark ? "rgba(45, 212, 191, 0.14)" : "#f0fdfa",
+      icon: (
+        <TagOutlinedIcon
+          sx={{ color: isDark ? "#2dd4bf" : "#0d9488", fontSize: 20 }}
+        />
+      ),
     },
     {
       label: "Prompts AI",
       value: stats.prompts,
-      color: "#16a34a",
-      bg: "#f0fdf4",
-      icon: <SmartToyOutlinedIcon sx={{ color: "#16a34a", fontSize: 20 }} />,
+      color: isDark ? "#4ade80" : "#16a34a",
+      bg: isDark ? "rgba(74, 222, 128, 0.14)" : "#f0fdf4",
+      icon: (
+        <SmartToyOutlinedIcon
+          sx={{ color: isDark ? "#4ade80" : "#16a34a", fontSize: 20 }}
+        />
+      ),
     },
     {
       label: "Kịch bản & Video",
       value: stats.videos,
-      color: "#d97706",
-      bg: "#fffbeb",
-      icon: <VideoLibraryOutlinedIcon sx={{ color: "#d97706", fontSize: 20 }} />,
+      color: isDark ? "#fbbf24" : "#d97706",
+      bg: isDark ? "rgba(251, 191, 36, 0.14)" : "#fffbeb",
+      icon: (
+        <VideoLibraryOutlinedIcon
+          sx={{ color: isDark ? "#fbbf24" : "#d97706", fontSize: 20 }}
+        />
+      ),
     },
   ];
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
   AppBar,
@@ -8,13 +8,16 @@ import {
   CssBaseline,
   Divider,
   Drawer,
+  IconButton,
   List,
   ListItemButton,
   ListItemIcon,
   ListItemText,
   Snackbar,
+  Stack,
   ThemeProvider,
   Toolbar,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import DashboardIcon from "@mui/icons-material/Dashboard";
@@ -24,8 +27,12 @@ import SmartToyIcon from "@mui/icons-material/SmartToy";
 import VideoLibraryIcon from "@mui/icons-material/VideoLibrary";
 import HistoryIcon from "@mui/icons-material/History";
 import RefreshIcon from "@mui/icons-material/Refresh";
+import DarkModeOutlinedIcon from "@mui/icons-material/DarkModeOutlined";
+import LightModeOutlinedIcon from "@mui/icons-material/LightModeOutlined";
+import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 
-import { appTheme } from "./theme.js";
+import { createAppTheme } from "./theme.js";
 import { d1Api } from "./services/d1Api.js";
 import DashboardTab from "./features/dashboard/DashboardTab.jsx";
 import ProductsTab from "./features/products/ProductsTab.jsx";
@@ -34,7 +41,8 @@ import PromptsTab from "./features/prompts/PromptsTab.jsx";
 import VideosTab from "./features/videos/VideosTab.jsx";
 import LogsTab from "./features/logs/LogsTab.jsx";
 
-const DRAWER_WIDTH = 240;
+const DRAWER_EXPANDED_WIDTH = 240;
+const DRAWER_COLLAPSED_WIDTH = 72;
 
 const NAV_ITEMS = [
   { key: "dashboard", label: "Tổng quan", icon: <DashboardIcon fontSize="small" /> },
@@ -47,6 +55,14 @@ const NAV_ITEMS = [
 
 export default function App() {
   const [activeTab, setActiveTab] = useState("dashboard");
+  // Menu bên trái thụt ra / thụt vào
+  const [collapsed, setCollapsed] = useState(false);
+  // Chế độ sáng / tối
+  const [colorMode, setColorMode] = useState("light");
+
+  const theme = useMemo(() => createAppTheme(colorMode), [colorMode]);
+  const isDark = colorMode === "dark";
+  const currentDrawerWidth = collapsed ? DRAWER_COLLAPSED_WIDTH : DRAWER_EXPANDED_WIDTH;
 
   const [products, setProducts] = useState([]);
   const [hashtags, setHashtags] = useState([]);
@@ -84,14 +100,19 @@ export default function App() {
   }, [loadAllData]);
 
   return (
-    <ThemeProvider theme={appTheme}>
+    <ThemeProvider theme={theme}>
       <CssBaseline />
       <Box sx={{ display: "flex", minHeight: "100vh", bgcolor: "background.default" }}>
         <AppBar
           position="fixed"
           sx={{
-            width: { sm: `calc(100% - ${DRAWER_WIDTH}px)` },
-            ml: { sm: `${DRAWER_WIDTH}px` },
+            width: `calc(100% - ${currentDrawerWidth}px)`,
+            ml: `${currentDrawerWidth}px`,
+            transition: (t) =>
+              t.transitions.create(["width", "margin"], {
+                easing: t.transitions.easing.sharp,
+                duration: t.transitions.duration.standard,
+              }),
             bgcolor: "background.paper",
             color: "text.primary",
             borderBottom: 1,
@@ -103,49 +124,106 @@ export default function App() {
             <Typography variant="h6">
               {NAV_ITEMS.find((i) => i.key === activeTab)?.label || "Quản trị"}
             </Typography>
-            <Button
-              startIcon={<RefreshIcon />}
-              size="small"
-              variant="outlined"
-              onClick={() => {
-                loadAllData();
-                notify("Đã đồng bộ dữ liệu mới nhất!");
-              }}
-            >
-              Làm mới
-            </Button>
+
+            <Stack direction="row" spacing={1} alignItems="center">
+              <Tooltip title={isDark ? "Chuyển sang chế độ sáng" : "Chuyển sang chế độ tối"}>
+                <IconButton
+                  onClick={() => setColorMode((prev) => (prev === "light" ? "dark" : "light"))}
+                  size="small"
+                  sx={{
+                    border: 1,
+                    borderColor: "divider",
+                    borderRadius: 2,
+                    p: 0.85,
+                  }}
+                >
+                  {isDark ? (
+                    <LightModeOutlinedIcon fontSize="small" />
+                  ) : (
+                    <DarkModeOutlinedIcon fontSize="small" />
+                  )}
+                </IconButton>
+              </Tooltip>
+
+              <Button
+                startIcon={<RefreshIcon />}
+                size="small"
+                variant="outlined"
+                onClick={() => {
+                  loadAllData();
+                  notify("Đã đồng bộ dữ liệu mới nhất!");
+                }}
+              >
+                Làm mới
+              </Button>
+            </Stack>
           </Toolbar>
         </AppBar>
 
         <Drawer
           variant="permanent"
           sx={{
-            width: DRAWER_WIDTH,
+            width: currentDrawerWidth,
             flexShrink: 0,
+            transition: (t) =>
+              t.transitions.create("width", {
+                easing: t.transitions.easing.sharp,
+                duration: t.transitions.duration.standard,
+              }),
             "& .MuiDrawer-paper": {
-              width: DRAWER_WIDTH,
+              width: currentDrawerWidth,
+              overflowX: "hidden",
               boxSizing: "border-box",
               borderRight: 1,
               borderColor: "divider",
               bgcolor: "background.paper",
+              transition: (t) =>
+                t.transitions.create("width", {
+                  easing: t.transitions.easing.sharp,
+                  duration: t.transitions.duration.standard,
+                }),
             },
           }}
         >
-          <Toolbar sx={{ minHeight: 64 }}>
-            <Box>
-              <Typography variant="subtitle1" fontWeight={700}>
-                AI Affiliate
-              </Typography>
-              <Typography variant="caption" color="secondary.main" fontWeight={600}>
-                D1 · ai_affiliate
-              </Typography>
-            </Box>
+          <Toolbar
+            sx={{
+              minHeight: 64,
+              px: collapsed ? 1 : 2,
+              justifyContent: collapsed ? "center" : "space-between",
+            }}
+          >
+            {!collapsed && (
+              <Box sx={{ overflow: "hidden", whiteSpace: "nowrap" }}>
+                <Typography variant="subtitle1" fontWeight={700}>
+                  AI Affiliate
+                </Typography>
+                <Typography variant="caption" color="secondary.main" fontWeight={600}>
+                  D1 · ai_affiliate
+                </Typography>
+              </Box>
+            )}
+
+            <Tooltip title={collapsed ? "Mở rộng menu" : "Thu gọn menu"} placement="right">
+              <IconButton
+                size="small"
+                onClick={() => setCollapsed((prev) => !prev)}
+                sx={{
+                  border: 1,
+                  borderColor: "divider",
+                  borderRadius: 1.5,
+                }}
+              >
+                {collapsed ? <ChevronRightIcon fontSize="small" /> : <ChevronLeftIcon fontSize="small" />}
+              </IconButton>
+            </Tooltip>
           </Toolbar>
+
           <Divider />
-          <List sx={{ px: 1.5, pt: 1.5 }}>
+
+          <List sx={{ px: 1, pt: 1.5 }}>
             {NAV_ITEMS.map((item) => {
               const selected = activeTab === item.key;
-              return (
+              const buttonContent = (
                 <ListItemButton
                   key={item.key}
                   selected={selected}
@@ -154,25 +232,45 @@ export default function App() {
                     borderRadius: 2,
                     mb: 0.5,
                     py: 1,
+                    px: collapsed ? 1.5 : 1.5,
+                    justifyContent: collapsed ? "center" : "flex-start",
                     "&.Mui-selected": {
-                      bgcolor: "#eef2ff",
+                      bgcolor: isDark ? "rgba(129, 140, 248, 0.16)" : "#eef2ff",
                       color: "primary.main",
                       "&:hover": {
-                        bgcolor: "#e0e7ff",
+                        bgcolor: isDark ? "rgba(129, 140, 248, 0.24)" : "#e0e7ff",
                       },
                     },
                   }}
                 >
                   <ListItemIcon
-                    sx={{ minWidth: 36, color: selected ? "primary.main" : "text.secondary" }}
+                    sx={{
+                      minWidth: collapsed ? 0 : 36,
+                      justifyContent: "center",
+                      color: selected ? "primary.main" : "text.secondary",
+                    }}
                   >
                     {item.icon}
                   </ListItemIcon>
-                  <ListItemText
-                    primary={item.label}
-                    primaryTypographyProps={{ fontSize: "0.875rem", fontWeight: selected ? 600 : 500 }}
-                  />
+                  {!collapsed && (
+                    <ListItemText
+                      primary={item.label}
+                      primaryTypographyProps={{
+                        fontSize: "0.875rem",
+                        fontWeight: selected ? 600 : 500,
+                        noWrap: true,
+                      }}
+                    />
+                  )}
                 </ListItemButton>
+              );
+
+              return collapsed ? (
+                <Tooltip key={item.key} title={item.label} placement="right" arrow>
+                  <Box>{buttonContent}</Box>
+                </Tooltip>
+              ) : (
+                buttonContent
               );
             })}
           </List>
