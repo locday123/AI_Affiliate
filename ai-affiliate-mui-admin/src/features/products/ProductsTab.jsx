@@ -105,16 +105,19 @@ export default function ProductsTab({
     setForm((prev) => ({
       ...prev,
       hashtag_ids: prev.hashtag_ids.filter((id) =>
-        hashtags.some((h) => Number(h.id) === Number(id))
+        safeHashtags.some((h) => Number(h.id) === Number(id))
       ),
     }));
-  }, [hashtags]);
+  }, [safeHashtags]);
+
+  const safeHashtags = Array.isArray(hashtags) ? hashtags : [];
+  const safeProducts = Array.isArray(products) ? products : [];
 
   const hashtagById = useMemo(() => {
     const map = new Map();
-    hashtags.forEach((h) => map.set(Number(h.id), h));
+    safeHashtags.forEach((h) => map.set(Number(h.id), h));
     return map;
-  }, [hashtags]);
+  }, [safeHashtags]);
 
   const previewHotScore = useMemo(() => estimateHotScore(form), [form]);
 
@@ -375,22 +378,32 @@ export default function ProductsTab({
                     e.target.value.map((v) => Number(v))
                   )
                 }
-                renderValue={(selected) => (
-                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-                    {selected.map((id) => {
-                      const h = hashtagById.get(Number(id));
-                      return (
-                        <Chip
-                          key={id}
-                          size="small"
-                          label={h ? `#${h.tag}` : `#${id}`}
-                        />
-                      );
-                    })}
-                  </Box>
-                )}
+                renderValue={(selected) => {
+                  const list = Array.isArray(selected) ? selected : [];
+                  if (list.length === 0) {
+                    return (
+                      <Typography variant="body2" color="#64748b">
+                        Chọn hashtags đi chung...
+                      </Typography>
+                    );
+                  }
+                  return (
+                    <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
+                      {list.map((id) => {
+                        const h = hashtagById.get(Number(id));
+                        return (
+                          <Chip
+                            key={id}
+                            size="small"
+                            label={h ? `#${h.tag}` : `#${id}`}
+                          />
+                        );
+                      })}
+                    </Box>
+                  );
+                }}
               >
-                {hashtags.map((h) => (
+                {safeHashtags.map((h) => (
                   <MenuItem key={h.id} value={Number(h.id)}>
                     #{h.tag} {h.category ? `(${h.category})` : ""}
                   </MenuItem>
@@ -595,7 +608,7 @@ export default function ProductsTab({
               </TableRow>
             </TableHead>
             <TableBody>
-              {products.length === 0 ? (
+              {safeProducts.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={9} align="center" sx={{ py: 4, color: "#94a3b8" }}>
                     Chưa có sản phẩm nào trong D1.
@@ -742,7 +755,7 @@ export default function ProductsTab({
                 </Box>
               )}
             >
-              {hashtags.map((h) => (
+              {safeHashtags.map((h) => (
                 <MenuItem key={h.id} value={Number(h.id)}>
                   #{h.tag} {h.category ? `(${h.category})` : ""}
                 </MenuItem>
