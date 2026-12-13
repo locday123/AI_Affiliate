@@ -2,7 +2,6 @@ import React from "react";
 import { Box, Card, CardContent, Paper, Stack, Typography, useTheme } from "@mui/material";
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 import TagOutlinedIcon from "@mui/icons-material/TagOutlined";
-import SmartToyOutlinedIcon from "@mui/icons-material/SmartToyOutlined";
 import VideoLibraryOutlinedIcon from "@mui/icons-material/VideoLibraryOutlined";
 import { API_BASE_URL } from "../../services/config.js";
 import { THEME_TRANSITION } from "../../theme.js";
@@ -27,13 +26,6 @@ export default function DashboardTab({ stats }) {
       icon: <TagOutlinedIcon sx={{ color: isDark ? "#2dd4bf" : "#0d9488", fontSize: 18 }} />,
     },
     {
-      label: "Prompts AI",
-      value: stats.prompts,
-      color: isDark ? "#4ade80" : "#16a34a",
-      bg: isDark ? "rgba(74, 222, 128, 0.14)" : "#f0fdf4",
-      icon: <SmartToyOutlinedIcon sx={{ color: isDark ? "#4ade80" : "#16a34a", fontSize: 18 }} />,
-    },
-    {
       label: "Kịch bản & Video",
       value: stats.videos,
       color: isDark ? "#fbbf24" : "#d97706",
@@ -49,8 +41,7 @@ export default function DashboardTab({ stats }) {
           display: "grid",
           gridTemplateColumns: {
             xs: "1fr",
-            sm: "repeat(2, 1fr)",
-            lg: "repeat(4, 1fr)",
+            sm: "repeat(3, 1fr)",
           },
           gap: 2.5,
         }}

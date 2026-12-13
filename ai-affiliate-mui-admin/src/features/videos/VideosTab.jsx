@@ -20,10 +20,10 @@ import {
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 
 const INITIAL_FORM = {
   product_id: "",
-  prompt_id: "",
   title_caption: "",
   hashtags_used: "",
   status: "scheduled",
@@ -48,12 +48,13 @@ function formatScheduleDateTime(raw) {
 export default function VideosTab({
   items,
   products = [],
-  prompts = [],
   onFetchProductHashtags,
   onCreate,
   onDelete,
+  onRunDueNow,
 }) {
   const [form, setForm] = useState(INITIAL_FORM);
+  const [runningDue, setRunningDue] = useState(false);
 
   const productMap = useMemo(() => {
     const map = new Map();
@@ -91,7 +92,6 @@ export default function VideosTab({
 
     await onCreate({
       product_id: Number(form.product_id),
-      prompt_id: form.prompt_id ? Number(form.prompt_id) : null,
       title_caption: form.title_caption.trim() || null,
       hashtags_used: form.hashtags_used.trim() || null,
       scheduled_at: form.scheduled_at ? form.scheduled_at.trim() : null,
@@ -103,13 +103,48 @@ export default function VideosTab({
     setForm(INITIAL_FORM);
   };
 
+  const handleRunDue = async () => {
+    if (!onRunDueNow) return;
+    setRunningDue(true);
+    try {
+      await onRunDueNow();
+    } finally {
+      setRunningDue(false);
+    }
+  };
+
   return (
     <Stack spacing={3}>
       <Card variant="outlined">
         <CardContent sx={{ p: 3 }}>
-          <Typography variant="subtitle1" sx={{ mb: 2.5 }}>
-            Lên lịch &amp; tạo Kịch bản / Video (Luồng Demo)
-          </Typography>
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            justifyContent="space-between"
+            alignItems={{ xs: "flex-start", sm: "center" }}
+            spacing={1.5}
+            sx={{ mb: 2.5 }}
+          >
+            <Box>
+              <Typography variant="subtitle1">
+                Lên lịch Kịch bản / Video (Tự chạy trực tiếp theo giờ đặt)
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Chỉ cần đặt <strong>Ngày &amp; giờ chạy</strong> ở đây — Cron Worker sẽ tự quét và cập nhật trạng thái khi tới giờ.
+              </Typography>
+            </Box>
+
+            <Button
+              type="button"
+              size="small"
+              variant="outlined"
+              startIcon={<PlayArrowIcon fontSize="small" />}
+              disabled={runningDue}
+              onClick={handleRunDue}
+            >
+              {runningDue ? "Đang quét..." : "Quét các mục tới giờ ngay"}
+            </Button>
+          </Stack>
+
           <Box component="form" onSubmit={handleSubmit}>
             <Stack spacing={2.5}>
               <Box
@@ -117,7 +152,7 @@ export default function VideosTab({
                   display: "grid",
                   gridTemplateColumns: {
                     xs: "1fr",
-                    md: "1.5fr 1.2fr 1.2fr 1fr",
+                    md: "1.6fr 1.2fr 1fr",
                   },
                   gap: 2.5,
                 }}
@@ -149,23 +184,8 @@ export default function VideosTab({
                 </TextField>
 
                 <TextField
-                  select
-                  label="Mẫu kịch bản / Prompt"
-                  value={form.prompt_id}
-                  onChange={(e) => setForm({ ...form, prompt_id: e.target.value })}
-                  fullWidth
-                >
-                  <MenuItem value="">(Dùng mẫu demo mặc định)</MenuItem>
-                  {prompts.map((pr) => (
-                    <MenuItem key={pr.id} value={String(pr.id)}>
-                      #{pr.id} — {pr.name} (v{pr.version})
-                    </MenuItem>
-                  ))}
-                </TextField>
-
-                <TextField
                   type="datetime-local"
-                  label="Ngày & giờ chạy demo"
+                  label="Ngày & giờ chạy"
                   value={form.scheduled_at}
                   onChange={(e) =>
                     setForm((prev) => ({
@@ -348,10 +368,10 @@ export default function VideosTab({
                         label={
                           row.status === "pending_approval" ||
                           row.status === "published"
-                            ? `${row.status} · Đã tạo`
+                            ? `${row.status} · Đã chạy`
                             : row.status === "failed"
                             ? `${row.status} · Lỗi`
-                            : `${row.status} · Chờ chạy`
+                            : `${row.status} · Chờ tới giờ`
                         }
                         size="small"
                         color={
