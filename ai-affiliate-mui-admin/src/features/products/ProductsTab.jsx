@@ -293,8 +293,8 @@ export default function ProductsTab({
     <Stack spacing={2.5}>
       <Card
         sx={{
-          bgcolor: surfaceBg,
-          border: surfaceBorder,
+          bgcolor: "background.paper",
+          borderColor: "divider",
           borderRadius: 2.5,
         }}
       >
@@ -644,8 +644,8 @@ export default function ProductsTab({
 
       <Card
         sx={{
-          bgcolor: surfaceBg,
-          border: surfaceBorder,
+          bgcolor: "background.paper",
+    borderColor: "divider",
           borderRadius: 2.5,
         }}
       >
