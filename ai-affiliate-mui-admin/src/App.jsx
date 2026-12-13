@@ -4,6 +4,7 @@ import {
   AppBar,
   Box,
   Button,
+  Container,
   CssBaseline,
   Divider,
   Drawer,
@@ -16,7 +17,6 @@ import {
   ThemeProvider,
   Toolbar,
   Typography,
-  createTheme,
 } from "@mui/material";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import Inventory2Icon from "@mui/icons-material/Inventory2";
@@ -27,29 +27,18 @@ import HistoryIcon from "@mui/icons-material/History";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import LogoutIcon from "@mui/icons-material/Logout";
 
+import { appTheme } from "./theme.js";
 import { ADMIN_ACCOUNTS } from "./services/config.js";
 import { createD1Api } from "./services/d1Api.js";
 import LoginScreen from "./components/LoginScreen.jsx";
-import DashboardTab from "./features/products/DashboardTab.jsx";
+import DashboardTab from "./features/dashboard/DashboardTab.jsx";
 import ProductsTab from "./features/products/ProductsTab.jsx";
 import HashtagsTab from "./features/hashtags/HashtagsTab.jsx";
 import PromptsTab from "./features/prompts/PromptsTab.jsx";
 import VideosTab from "./features/videos/VideosTab.jsx";
 import LogsTab from "./features/logs/LogsTab.jsx";
 
-const DRAWER_WIDTH = 240;
-
-const darkTheme = createTheme({
-  palette: {
-    mode: "dark",
-    primary: { main: "#6366f1" },
-    secondary: { main: "#22d3ee" },
-    background: {
-      default: "#090d16",
-      paper: "#111827",
-    },
-  },
-});
+const DRAWER_WIDTH = 248;
 
 const NAV_ITEMS = [
   { key: "dashboard", label: "Tổng quan", icon: <DashboardIcon fontSize="small" /> },
@@ -123,7 +112,7 @@ export default function App() {
 
   if (!user) {
     return (
-      <ThemeProvider theme={darkTheme}>
+      <ThemeProvider theme={appTheme}>
         <CssBaseline />
         <LoginScreen onLogin={handleLogin} />
       </ThemeProvider>
@@ -131,9 +120,9 @@ export default function App() {
   }
 
   return (
-    <ThemeProvider theme={darkTheme}>
+    <ThemeProvider theme={appTheme}>
       <CssBaseline />
-      <Box sx={{ display: "flex", minHeight: "100vh" }}>
+      <Box sx={{ display: "flex", minHeight: "100vh", bgcolor: "background.default" }}>
         <AppBar
           position="fixed"
           sx={{
@@ -145,8 +134,8 @@ export default function App() {
           }}
           elevation={0}
         >
-          <Toolbar sx={{ justifyContent: "space-between" }}>
-            <Typography variant="h6" fontWeight={600}>
+          <Toolbar sx={{ justifyContent: "space-between", minHeight: 64 }}>
+            <Typography variant="h6">
               {NAV_ITEMS.find((i) => i.key === activeTab)?.label || "Quản trị"}
             </Typography>
             <Stack direction="row" spacing={1.5}>
@@ -184,124 +173,146 @@ export default function App() {
               boxSizing: "border-box",
               borderRight: 1,
               borderColor: "divider",
+              bgcolor: "background.paper",
             },
           }}
         >
-          <Toolbar>
+          <Toolbar sx={{ minHeight: 64 }}>
             <Box>
               <Typography variant="subtitle1" fontWeight={700}>
                 AI Affiliate
               </Typography>
-              <Typography variant="caption" color="success.main">
-                D1: ai_affiliate
+              <Typography variant="caption" color="secondary.main">
+                D1 · ai_affiliate
               </Typography>
             </Box>
           </Toolbar>
           <Divider />
-          <List sx={{ px: 1, pt: 1 }}>
-            {NAV_ITEMS.map((item) => (
-              <ListItemButton
-                key={item.key}
-                selected={activeTab === item.key}
-                onClick={() => setActiveTab(item.key)}
-                sx={{ borderRadius: 2, mb: 0.5 }}
-              >
-                <ListItemIcon sx={{ minWidth: 36 }}>{item.icon}</ListItemIcon>
-                <ListItemText primary={item.label} />
-              </ListItemButton>
-            ))}
+          <List sx={{ px: 1.5, pt: 1.5 }}>
+            {NAV_ITEMS.map((item) => {
+              const selected = activeTab === item.key;
+              return (
+                <ListItemButton
+                  key={item.key}
+                  selected={selected}
+                  onClick={() => setActiveTab(item.key)}
+                  sx={{
+                    borderRadius: 2.5,
+                    mb: 0.75,
+                    py: 1,
+                    "&.Mui-selected": {
+                      bgcolor: "rgba(129, 140, 248, 0.16)",
+                      color: "primary.light",
+                      "&:hover": {
+                        bgcolor: "rgba(129, 140, 248, 0.22)",
+                      },
+                    },
+                  }}
+                >
+                  <ListItemIcon sx={{ minWidth: 36, color: selected ? "primary.light" : "text.secondary" }}>
+                    {item.icon}
+                  </ListItemIcon>
+                  <ListItemText
+                    primary={item.label}
+                    primaryTypographyProps={{ fontSize: "0.88rem", fontWeight: selected ? 600 : 500 }}
+                  />
+                </ListItemButton>
+              );
+            })}
           </List>
-          <Box sx={{ mt: "auto", p: 2 }}>
+
+          <Box sx={{ mt: "auto", p: 2.5, borderTop: 1, borderColor: "divider" }}>
             <Typography variant="caption" color="text.secondary" display="block">
-              Đang đăng nhập: <strong>{user.displayName}</strong>
+              Tài khoản: <strong>{user.displayName}</strong>
             </Typography>
           </Box>
         </Drawer>
 
-        <Box component="main" sx={{ flexGrow: 1, p: 3 }}>
-          <Toolbar />
+        <Box component="main" sx={{ flexGrow: 1, py: 3.5 }}>
+          <Toolbar sx={{ minHeight: 64 }} />
+          <Container maxWidth="xl">
+            {activeTab === "dashboard" && (
+              <DashboardTab
+                stats={{
+                  products: products.length,
+                  hashtags: hashtags.length,
+                  prompts: prompts.length,
+                  videos: videos.length,
+                }}
+              />
+            )}
 
-          {activeTab === "dashboard" && (
-            <DashboardTab
-              stats={{
-                products: products.length,
-                hashtags: hashtags.length,
-                prompts: prompts.length,
-                videos: videos.length,
-              }}
-            />
-          )}
+            {activeTab === "products" && (
+              <ProductsTab
+                items={products}
+                onCreate={async (payload) => {
+                  await api.create("products", payload);
+                  notify("Đã thêm sản phẩm mới!");
+                  await loadAllData();
+                }}
+                onDelete={async (id) => {
+                  await api.remove("products", id);
+                  notify(`Đã xóa sản phẩm #${id}`);
+                  await loadAllData();
+                }}
+              />
+            )}
 
-          {activeTab === "products" && (
-            <ProductsTab
-              items={products}
-              onCreate={async (payload) => {
-                await api.create("products", payload);
-                notify("Đã thêm sản phẩm mới!");
-                await loadAllData();
-              }}
-              onDelete={async (id) => {
-                await api.remove("products", id);
-                notify(`Đã xóa sản phẩm #${id}`);
-                await loadAllData();
-              }}
-            />
-          )}
+            {activeTab === "hashtags" && (
+              <HashtagsTab
+                items={hashtags}
+                onCreate={async (payload) => {
+                  await api.create("hashtags", payload);
+                  notify("Đã thêm hashtag mới!");
+                  await loadAllData();
+                }}
+                onDelete={async (id) => {
+                  await api.remove("hashtags", id);
+                  notify(`Đã xóa hashtag #${id}`);
+                  await loadAllData();
+                }}
+              />
+            )}
 
-          {activeTab === "hashtags" && (
-            <HashtagsTab
-              items={hashtags}
-              onCreate={async (payload) => {
-                await api.create("hashtags", payload);
-                notify("Đã thêm hashtag mới!");
-                await loadAllData();
-              }}
-              onDelete={async (id) => {
-                await api.remove("hashtags", id);
-                notify(`Đã xóa hashtag #${id}`);
-                await loadAllData();
-              }}
-            />
-          )}
+            {activeTab === "prompts" && (
+              <PromptsTab
+                items={prompts}
+                onSave={async ({ id, payload }) => {
+                  if (id) {
+                    await api.update("prompts", id, payload);
+                    notify(`Đã cập nhật Prompt #${id}`);
+                  } else {
+                    await api.create("prompts", payload);
+                    notify("Đã tạo Prompt AI mới!");
+                  }
+                  await loadAllData();
+                }}
+                onDelete={async (id) => {
+                  await api.remove("prompts", id);
+                  notify(`Đã xóa Prompt #${id}`);
+                  await loadAllData();
+                }}
+              />
+            )}
 
-          {activeTab === "prompts" && (
-            <PromptsTab
-              items={prompts}
-              onSave={async ({ id, payload }) => {
-                if (id) {
-                  await api.update("prompts", id, payload);
-                  notify(`Đã cập nhật Prompt #${id}`);
-                } else {
-                  await api.create("prompts", payload);
-                  notify("Đã tạo Prompt AI mới!");
-                }
-                await loadAllData();
-              }}
-              onDelete={async (id) => {
-                await api.remove("prompts", id);
-                notify(`Đã xóa Prompt #${id}`);
-                await loadAllData();
-              }}
-            />
-          )}
+            {activeTab === "videos" && (
+              <VideosTab
+                items={videos}
+                onCreate={async (payload) => {
+                  await api.create("videos", payload);
+                  notify("Đã tạo bản nháp kịch bản/video!");
+                  await loadAllData();
+                }}
+                onDelete={async (id) => {
+                  await api.remove("videos", id);
+                  notify(`Đã xóa video #${id}`);
+                  await loadAllData();
+                }}
+              />
+            )}
 
-          {activeTab === "videos" && (
-            <VideosTab
-              items={videos}
-              onCreate={async (payload) => {
-                await api.create("videos", payload);
-                notify("Đã tạo bản nháp kịch bản/video!");
-                await loadAllData();
-              }}
-              onDelete={async (id) => {
-                await api.remove("videos", id);
-                notify(`Đã xóa video #${id}`);
-                await loadAllData();
-              }}
-            />
-          )}
-
-          {activeTab === "logs" && <LogsTab items={logs} />}
+            {activeTab === "logs" && <LogsTab items={logs} />}
+          </Container>
         </Box>
 
         <Snackbar

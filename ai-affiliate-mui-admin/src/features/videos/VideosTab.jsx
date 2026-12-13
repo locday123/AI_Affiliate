@@ -9,6 +9,7 @@ import {
   IconButton,
   MenuItem,
   Paper,
+  Stack,
   Table,
   TableBody,
   TableCell,
@@ -18,6 +19,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 
 const INITIAL_FORM = {
@@ -49,14 +51,14 @@ export default function VideosTab({ items, onCreate, onDelete }) {
   };
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
-      <Card variant="outlined" sx={{ borderRadius: 2.5 }}>
-        <CardContent>
-          <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+    <Stack spacing={3}>
+      <Card variant="outlined" sx={{ borderRadius: 3 }}>
+        <CardContent sx={{ p: 3 }}>
+          <Typography variant="subtitle1" sx={{ mb: 2.5 }}>
             Tạo bản nháp Kịch bản / Video
           </Typography>
           <Box component="form" onSubmit={handleSubmit}>
-            <Grid container spacing={2}>
+            <Grid container spacing={2.5}>
               <Grid size={{ xs: 12, sm: 4 }}>
                 <TextField
                   label="Product ID"
@@ -65,7 +67,6 @@ export default function VideosTab({ items, onCreate, onDelete }) {
                   onChange={(e) => setForm({ ...form, product_id: e.target.value })}
                   required
                   fullWidth
-                  size="small"
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 4 }}>
@@ -74,7 +75,6 @@ export default function VideosTab({ items, onCreate, onDelete }) {
                   value={form.title_caption}
                   onChange={(e) => setForm({ ...form, title_caption: e.target.value })}
                   fullWidth
-                  size="small"
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 4 }}>
@@ -84,7 +84,6 @@ export default function VideosTab({ items, onCreate, onDelete }) {
                   value={form.status}
                   onChange={(e) => setForm({ ...form, status: e.target.value })}
                   fullWidth
-                  size="small"
                 >
                   <MenuItem value="draft">draft</MenuItem>
                   <MenuItem value="pending_approval">pending_approval</MenuItem>
@@ -100,7 +99,6 @@ export default function VideosTab({ items, onCreate, onDelete }) {
                   multiline
                   rows={2}
                   fullWidth
-                  size="small"
                 />
               </Grid>
               <Grid size={{ xs: 12, md: 4 }}>
@@ -111,7 +109,6 @@ export default function VideosTab({ items, onCreate, onDelete }) {
                   multiline
                   rows={2}
                   fullWidth
-                  size="small"
                 />
               </Grid>
               <Grid size={{ xs: 12, md: 4 }}>
@@ -122,42 +119,44 @@ export default function VideosTab({ items, onCreate, onDelete }) {
                   multiline
                   rows={2}
                   fullWidth
-                  size="small"
                 />
               </Grid>
             </Grid>
-            <Button type="submit" variant="contained" sx={{ mt: 2 }}>
-              Lưu Kịch bản / Video
-            </Button>
+
+            <Box sx={{ mt: 2.5, display: "flex", justifyContent: "flex-end" }}>
+              <Button type="submit" variant="contained" startIcon={<AddIcon />} sx={{ px: 2.5, py: 1 }}>
+                Lưu Kịch bản / Video
+              </Button>
+            </Box>
           </Box>
         </CardContent>
       </Card>
 
-      <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 2.5 }}>
-        <Table size="small">
+      <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 3 }}>
+        <Table>
           <TableHead>
             <TableRow>
               <TableCell>ID</TableCell>
               <TableCell>Product ID</TableCell>
               <TableCell>Caption & Hook</TableCell>
               <TableCell>Trạng thái</TableCell>
-              <TableCell align="right">Xóa</TableCell>
+              <TableCell align="right">Thao tác</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} align="center" sx={{ py: 4, color: "text.secondary" }}>
+                <TableCell colSpan={5} align="center" sx={{ py: 5, color: "text.secondary" }}>
                   Chưa có kịch bản/video nào
                 </TableCell>
               </TableRow>
             ) : (
               items.map((row) => (
                 <TableRow key={row.id} hover>
-                  <TableCell>#{row.id}</TableCell>
+                  <TableCell sx={{ color: "text.secondary" }}>#{row.id}</TableCell>
                   <TableCell>SP #{row.product_id}</TableCell>
                   <TableCell>
-                    <Typography variant="body2" fontWeight={500}>
+                    <Typography variant="body2" fontWeight={600}>
                       {row.title_caption || "(Chưa có caption)"}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
@@ -178,6 +177,6 @@ export default function VideosTab({ items, onCreate, onDelete }) {
           </TableBody>
         </Table>
       </TableContainer>
-    </Box>
+    </Stack>
   );
 }

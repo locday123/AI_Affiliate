@@ -8,6 +8,7 @@ import {
   IconButton,
   MenuItem,
   Paper,
+  Stack,
   Table,
   TableBody,
   TableCell,
@@ -17,6 +18,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 
 const INITIAL_FORM = {
@@ -48,14 +50,14 @@ export default function HashtagsTab({ items, onCreate, onDelete }) {
   };
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
-      <Card variant="outlined" sx={{ borderRadius: 2.5 }}>
-        <CardContent>
-          <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+    <Stack spacing={3}>
+      <Card variant="outlined" sx={{ borderRadius: 3 }}>
+        <CardContent sx={{ p: 3 }}>
+          <Typography variant="subtitle1" sx={{ mb: 2.5 }}>
             Thêm Hashtag mới
           </Typography>
           <Box component="form" onSubmit={handleSubmit}>
-            <Grid container spacing={2}>
+            <Grid container spacing={2.5}>
               <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                 <TextField
                   label="Hashtag"
@@ -64,7 +66,6 @@ export default function HashtagsTab({ items, onCreate, onDelete }) {
                   placeholder="#reviewcongnghe"
                   required
                   fullWidth
-                  size="small"
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 6, md: 3 }}>
@@ -74,7 +75,6 @@ export default function HashtagsTab({ items, onCreate, onDelete }) {
                   value={form.category}
                   onChange={(e) => setForm({ ...form, category: e.target.value })}
                   fullWidth
-                  size="small"
                 >
                   <MenuItem value="trend">trend (Xu hướng)</MenuItem>
                   <MenuItem value="niche">niche (Ngách)</MenuItem>
@@ -88,7 +88,6 @@ export default function HashtagsTab({ items, onCreate, onDelete }) {
                   onChange={(e) => setForm({ ...form, niche: e.target.value })}
                   placeholder="Gia dụng, Công nghệ..."
                   fullWidth
-                  size="small"
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 6, md: 3 }}>
@@ -99,41 +98,43 @@ export default function HashtagsTab({ items, onCreate, onDelete }) {
                   value={form.growth_score}
                   onChange={(e) => setForm({ ...form, growth_score: e.target.value })}
                   fullWidth
-                  size="small"
                 />
               </Grid>
             </Grid>
-            <Button type="submit" variant="contained" sx={{ mt: 2 }}>
-              Lưu Hashtag
-            </Button>
+
+            <Box sx={{ mt: 2.5, display: "flex", justifyContent: "flex-end" }}>
+              <Button type="submit" variant="contained" startIcon={<AddIcon />} sx={{ px: 2.5, py: 1 }}>
+                Lưu Hashtag
+              </Button>
+            </Box>
           </Box>
         </CardContent>
       </Card>
 
-      <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 2.5 }}>
-        <Table size="small">
+      <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 3 }}>
+        <Table>
           <TableHead>
             <TableRow>
               <TableCell>ID</TableCell>
-              <TableCell>Tag</TableCell>
+              <TableCell>Hashtag</TableCell>
               <TableCell>Phân loại</TableCell>
               <TableCell>Ngách</TableCell>
               <TableCell align="right">Điểm</TableCell>
-              <TableCell align="right">Xóa</TableCell>
+              <TableCell align="right">Thao tác</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} align="center" sx={{ py: 4, color: "text.secondary" }}>
-                  Chưa có hashtag nào
+                <TableCell colSpan={6} align="center" sx={{ py: 5, color: "text.secondary" }}>
+                  Chưa có hashtag nào trong kho
                 </TableCell>
               </TableRow>
             ) : (
               items.map((row) => (
                 <TableRow key={row.id} hover>
-                  <TableCell>#{row.id}</TableCell>
-                  <TableCell sx={{ fontWeight: 600, color: "primary.main" }}>{row.tag}</TableCell>
+                  <TableCell sx={{ color: "text.secondary" }}>#{row.id}</TableCell>
+                  <TableCell sx={{ fontWeight: 600, color: "primary.light" }}>{row.tag}</TableCell>
                   <TableCell>{row.category}</TableCell>
                   <TableCell>{row.niche || "-"}</TableCell>
                   <TableCell align="right">{row.growth_score ?? 0}</TableCell>
@@ -148,6 +149,6 @@ export default function HashtagsTab({ items, onCreate, onDelete }) {
           </TableBody>
         </Table>
       </TableContainer>
-    </Box>
+    </Stack>
   );
 }

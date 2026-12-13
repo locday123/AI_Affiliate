@@ -15,8 +15,8 @@ import {
  */
 export default function LogsTab({ items }) {
   return (
-    <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 2.5 }}>
-      <Table size="small">
+    <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 3 }}>
+      <Table>
         <TableHead>
           <TableRow>
             <TableCell>ID</TableCell>
@@ -31,14 +31,14 @@ export default function LogsTab({ items }) {
         <TableBody>
           {items.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={7} align="center" sx={{ py: 4, color: "text.secondary" }}>
+              <TableCell colSpan={7} align="center" sx={{ py: 5, color: "text.secondary" }}>
                 Chưa có nhật ký đăng nào
               </TableCell>
             </TableRow>
           ) : (
             items.map((row) => (
               <TableRow key={row.id} hover>
-                <TableCell>#{row.id}</TableCell>
+                <TableCell sx={{ color: "text.secondary" }}>#{row.id}</TableCell>
                 <TableCell>Video #{row.video_id}</TableCell>
                 <TableCell>{row.target_platform}</TableCell>
                 <TableCell align="right">{row.attempt_no}</TableCell>

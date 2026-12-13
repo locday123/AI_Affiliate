@@ -19,6 +19,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import SaveIcon from "@mui/icons-material/Save";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 
@@ -70,11 +71,11 @@ export default function PromptsTab({ items, onSave, onDelete }) {
   };
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
-      <Card variant="outlined" sx={{ borderRadius: 2.5 }}>
-        <CardContent>
-          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
-            <Typography variant="subtitle1" fontWeight={600}>
+    <Stack spacing={3}>
+      <Card variant="outlined" sx={{ borderRadius: 3 }}>
+        <CardContent sx={{ p: 3 }}>
+          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2.5 }}>
+            <Typography variant="subtitle1">
               {form.id ? `Chỉnh sửa Prompt #${form.id}` : "Tạo Prompt AI mới"}
             </Typography>
             {form.id && (
@@ -85,7 +86,7 @@ export default function PromptsTab({ items, onSave, onDelete }) {
           </Stack>
 
           <Box component="form" onSubmit={handleSubmit}>
-            <Grid container spacing={2}>
+            <Grid container spacing={2.5}>
               <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                 <TextField
                   label="Prompt Key"
@@ -93,7 +94,6 @@ export default function PromptsTab({ items, onSave, onDelete }) {
                   onChange={(e) => setForm({ ...form, prompt_key: e.target.value })}
                   required
                   fullWidth
-                  size="small"
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 6, md: 4 }}>
@@ -103,16 +103,14 @@ export default function PromptsTab({ items, onSave, onDelete }) {
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   required
                   fullWidth
-                  size="small"
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 4, md: 2 }}>
                 <TextField
-                  label="Model"
+                  label="Model AI"
                   value={form.model_name}
                   onChange={(e) => setForm({ ...form, model_name: e.target.value })}
                   fullWidth
-                  size="small"
                 />
               </Grid>
               <Grid size={{ xs: 6, sm: 4, md: 1.5 }}>
@@ -122,17 +120,15 @@ export default function PromptsTab({ items, onSave, onDelete }) {
                   value={form.version}
                   onChange={(e) => setForm({ ...form, version: e.target.value })}
                   fullWidth
-                  size="small"
                 />
               </Grid>
               <Grid size={{ xs: 6, sm: 4, md: 1.5 }}>
                 <TextField
                   select
-                  label="Active"
+                  label="Trạng thái"
                   value={form.is_active}
                   onChange={(e) => setForm({ ...form, is_active: Number(e.target.value) })}
                   fullWidth
-                  size="small"
                 >
                   <MenuItem value={1}>Bật (1)</MenuItem>
                   <MenuItem value={0}>Tắt (0)</MenuItem>
@@ -147,32 +143,32 @@ export default function PromptsTab({ items, onSave, onDelete }) {
                   rows={2}
                   required
                   fullWidth
-                  size="small"
                 />
               </Grid>
               <Grid size={{ xs: 12 }}>
                 <TextField
-                  label="User Template ({{title}}, {{price}}, {{highlights}}, {{hashtags}})"
+                  label="User Template (Biến: {{title}}, {{price}}, {{highlights}}, {{hashtags}})"
                   value={form.user_template}
                   onChange={(e) => setForm({ ...form, user_template: e.target.value })}
                   multiline
                   rows={3}
                   required
                   fullWidth
-                  size="small"
                 />
               </Grid>
             </Grid>
 
-            <Button type="submit" variant="contained" sx={{ mt: 2 }}>
-              {form.id ? "Cập nhật Prompt" : "Lưu Prompt"}
-            </Button>
+            <Box sx={{ mt: 2.5, display: "flex", justifyContent: "flex-end" }}>
+              <Button type="submit" variant="contained" startIcon={<SaveIcon />} sx={{ px: 2.5, py: 1 }}>
+                {form.id ? "Cập nhật Prompt" : "Lưu Prompt"}
+              </Button>
+            </Box>
           </Box>
         </CardContent>
       </Card>
 
-      <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 2.5 }}>
-        <Table size="small">
+      <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 3 }}>
+        <Table>
           <TableHead>
             <TableRow>
               <TableCell>ID</TableCell>
@@ -187,16 +183,16 @@ export default function PromptsTab({ items, onSave, onDelete }) {
           <TableBody>
             {items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} align="center" sx={{ py: 4, color: "text.secondary" }}>
+                <TableCell colSpan={7} align="center" sx={{ py: 5, color: "text.secondary" }}>
                   Chưa có prompt nào
                 </TableCell>
               </TableRow>
             ) : (
               items.map((row) => (
                 <TableRow key={row.id} hover>
-                  <TableCell>#{row.id}</TableCell>
-                  <TableCell>{row.prompt_key}</TableCell>
-                  <TableCell sx={{ fontWeight: 500 }}>{row.name}</TableCell>
+                  <TableCell sx={{ color: "text.secondary" }}>#{row.id}</TableCell>
+                  <TableCell sx={{ fontFamily: "monospace" }}>{row.prompt_key}</TableCell>
+                  <TableCell sx={{ fontWeight: 600 }}>{row.name}</TableCell>
                   <TableCell>{row.model_name}</TableCell>
                   <TableCell>v{row.version}</TableCell>
                   <TableCell>
@@ -220,6 +216,6 @@ export default function PromptsTab({ items, onSave, onDelete }) {
           </TableBody>
         </Table>
       </TableContainer>
-    </Box>
+    </Stack>
   );
 }

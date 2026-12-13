@@ -13,9 +13,8 @@ import {
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 
 /**
- * Màn hình đăng nhập bằng Material-UI.
- * Phiên đăng nhập được giữ trên React state (RAM) của App,
- * nên mở trang mới hoặc tải lại trang (F5) sẽ yêu cầu đăng nhập lại.
+ * Màn hình đăng nhập bắt buộc mỗi lần mở hoặc tải lại trang.
+ * State đăng nhập nằm trong RAM của App nên reload trang sẽ quay về đây.
  */
 export default function LoginScreen({ onLogin }) {
   const [username, setUsername] = useState("");
@@ -42,19 +41,20 @@ export default function LoginScreen({ onLogin }) {
         alignItems: "center",
         justifyContent: "center",
         p: 2,
-        background: "linear-gradient(135deg, #0b1120 0%, #172554 100%)",
+        background:
+          "radial-gradient(circle at 20% 20%, rgba(99, 102, 241, 0.22), transparent 45%), radial-gradient(circle at 80% 80%, rgba(45, 212, 191, 0.14), transparent 45%), #070b14",
       }}
     >
-      <Card sx={{ width: "100%", maxWidth: 420, borderRadius: 3, boxShadow: 8 }}>
+      <Card variant="outlined" sx={{ width: "100%", maxWidth: 420, borderRadius: 3 }}>
         <CardContent sx={{ p: 4 }}>
           <Stack spacing={2} alignItems="center" sx={{ mb: 3 }}>
             <Box
               sx={{
-                width: 48,
-                height: 48,
-                borderRadius: 2,
-                bgcolor: "primary.main",
-                color: "primary.contrastText",
+                width: 52,
+                height: 52,
+                borderRadius: 2.5,
+                bgcolor: "primary.dark",
+                color: "#fff",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -66,8 +66,8 @@ export default function LoginScreen({ onLogin }) {
               <Typography variant="h5" fontWeight={700}>
                 AI Affiliate Admin
               </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Đăng nhập để quản lý database D1 (ai_affiliate)
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                Đăng nhập để kết nối database D1 (ai_affiliate)
               </Typography>
             </Box>
           </Stack>
@@ -91,18 +91,18 @@ export default function LoginScreen({ onLogin }) {
                 fullWidth
               />
               {error && <Alert severity="error">{error}</Alert>}
-              <Button type="submit" variant="contained" size="large" fullWidth>
-                Đăng nhập
+              <Button type="submit" variant="contained" size="large" fullWidth sx={{ py: 1.25 }}>
+                Đăng nhập vào hệ thống
               </Button>
             </Stack>
           </Box>
 
           <Divider sx={{ my: 2.5 }} />
           <Typography variant="caption" color="text.secondary" display="block">
-            Tài khoản mặc định: <strong>admin</strong> / <strong>123456</strong>
+            Mặc định: <strong>admin</strong> / <strong>123456</strong>
           </Typography>
-          <Typography variant="caption" color="text.secondary" display="block">
-            * Tải lại trang sẽ tự động đăng xuất để bảo vệ phiên làm việc.
+          <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+            Phiên làm việc lưu trên RAM — tải lại trang sẽ yêu cầu đăng nhập lại.
           </Typography>
         </CardContent>
       </Card>

@@ -9,6 +9,7 @@ import {
   IconButton,
   MenuItem,
   Paper,
+  Stack,
   Table,
   TableBody,
   TableCell,
@@ -18,6 +19,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 
 const INITIAL_FORM = {
@@ -31,7 +33,7 @@ const INITIAL_FORM = {
 };
 
 /**
- * Module quản lý bảng products bằng Material-UI
+ * Module quản lý bảng products: form thoáng, nhãn đầy đủ, bảng dữ liệu rõ nét
  */
 export default function ProductsTab({ items, onCreate, onDelete }) {
   const [form, setForm] = useState(INITIAL_FORM);
@@ -61,22 +63,23 @@ export default function ProductsTab({ items, onCreate, onDelete }) {
   };
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
-      <Card variant="outlined" sx={{ borderRadius: 2.5 }}>
-        <CardContent>
-          <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+    <Stack spacing={3}>
+      <Card variant="outlined" sx={{ borderRadius: 3 }}>
+        <CardContent sx={{ p: 3 }}>
+          <Typography variant="subtitle1" sx={{ mb: 2.5 }}>
             Thêm sản phẩm mới
           </Typography>
+
           <Box component="form" onSubmit={handleSubmit}>
-            <Grid container spacing={2}>
-              <Grid size={{ xs: 12, md: 4 }}>
+            <Grid container spacing={2.5}>
+              <Grid size={{ xs: 12, md: 6 }}>
                 <TextField
                   label="Tên sản phẩm"
+                  placeholder="VD: Đèn bàn học chống cận cảm ứng"
                   value={form.title}
                   onChange={handleChange("title")}
                   required
                   fullWidth
-                  size="small"
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 6, md: 2 }}>
@@ -86,7 +89,6 @@ export default function ProductsTab({ items, onCreate, onDelete }) {
                   value={form.source}
                   onChange={handleChange("source")}
                   fullWidth
-                  size="small"
                 >
                   <MenuItem value="manual">manual</MenuItem>
                   <MenuItem value="shopee">shopee</MenuItem>
@@ -100,7 +102,6 @@ export default function ProductsTab({ items, onCreate, onDelete }) {
                   value={form.price}
                   onChange={handleChange("price")}
                   fullWidth
-                  size="small"
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 6, md: 2 }}>
@@ -110,93 +111,92 @@ export default function ProductsTab({ items, onCreate, onDelete }) {
                   value={form.sales_count}
                   onChange={handleChange("sales_count")}
                   fullWidth
-                  size="small"
                 />
               </Grid>
-              <Grid size={{ xs: 12, sm: 6, md: 2 }}>
+
+              <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                 <TextField
                   select
                   label="Trạng thái"
                   value={form.status}
                   onChange={handleChange("status")}
                   fullWidth
-                  size="small"
                 >
-                  <MenuItem value="new">new</MenuItem>
-                  <MenuItem value="analyzing">analyzing</MenuItem>
-                  <MenuItem value="ready">ready</MenuItem>
+                  <MenuItem value="new">new (Mới)</MenuItem>
+                  <MenuItem value="analyzing">analyzing (Đang phân tích)</MenuItem>
+                  <MenuItem value="ready">ready (Sẵn sàng)</MenuItem>
                 </TextField>
               </Grid>
-              <Grid size={{ xs: 12, md: 6 }}>
+              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
                 <TextField
                   label="Link sản phẩm"
+                  placeholder="https://..."
                   value={form.source_url}
                   onChange={handleChange("source_url")}
                   fullWidth
-                  size="small"
                 />
               </Grid>
-              <Grid size={{ xs: 12, md: 6 }}>
+              <Grid size={{ xs: 12, md: 5 }}>
                 <TextField
-                  label="Điểm nổi bật / Mô tả"
+                  label="Điểm nổi bật / Mô tả ngắn"
+                  placeholder="Ưu điểm chính để AI viết hook & kịch bản..."
                   value={form.description}
                   onChange={handleChange("description")}
                   fullWidth
-                  size="small"
                 />
               </Grid>
             </Grid>
-            <Button
-              type="submit"
-              variant="contained"
-              disabled={submitting}
-              sx={{ mt: 2 }}
-            >
-              {submitting ? "Đang lưu..." : "Lưu sản phẩm"}
-            </Button>
+
+            <Box sx={{ mt: 2.5, display: "flex", justifyContent: "flex-end" }}>
+              <Button
+                type="submit"
+                variant="contained"
+                startIcon={<AddIcon />}
+                disabled={submitting}
+                sx={{ px: 2.5, py: 1 }}
+              >
+                {submitting ? "Đang lưu..." : "Lưu sản phẩm"}
+              </Button>
+            </Box>
           </Box>
         </CardContent>
       </Card>
 
-      <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 2.5 }}>
-        <Table size="small">
+      <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 3 }}>
+        <Table>
           <TableHead>
             <TableRow>
               <TableCell>ID</TableCell>
               <TableCell>Tên sản phẩm</TableCell>
               <TableCell>Nguồn</TableCell>
-              <TableCell align="right">Giá</TableCell>
+              <TableCell align="right">Giá bán</TableCell>
               <TableCell align="right">Lượt bán</TableCell>
               <TableCell>Trạng thái</TableCell>
-              <TableCell align="right">Xóa</TableCell>
+              <TableCell align="right">Thao tác</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} align="center" sx={{ py: 4, color: "text.secondary" }}>
-                  Chưa có sản phẩm nào
+                <TableCell colSpan={7} align="center" sx={{ py: 5, color: "text.secondary" }}>
+                  Chưa có sản phẩm nào trong database. Hãy thêm sản phẩm đầu tiên ở form phía trên.
                 </TableCell>
               </TableRow>
             ) : (
               items.map((row) => (
                 <TableRow key={row.id} hover>
-                  <TableCell>#{row.id}</TableCell>
-                  <TableCell sx={{ fontWeight: 500 }}>{row.title}</TableCell>
+                  <TableCell sx={{ color: "text.secondary" }}>#{row.id}</TableCell>
+                  <TableCell sx={{ fontWeight: 600 }}>{row.title}</TableCell>
                   <TableCell>{row.source}</TableCell>
                   <TableCell align="right">
                     {Number(row.price || 0).toLocaleString("vi-VN")} đ
                   </TableCell>
-                  <TableCell align="right">{row.sales_count || 0}</TableCell>
+                  <TableCell align="right">{Number(row.sales_count || 0).toLocaleString("vi-VN")}</TableCell>
                   <TableCell>
                     <Chip label={row.status} size="small" color="primary" variant="outlined" />
                   </TableCell>
                   <TableCell align="right">
-                    <IconButton
-                      size="small"
-                      color="error"
-                      onClick={() => onDelete(row.id)}
-                    >
+                    <IconButton size="small" color="error" onClick={() => onDelete(row.id)}>
                       <DeleteOutlineIcon fontSize="small" />
                     </IconButton>
                   </TableCell>
@@ -206,6 +206,6 @@ export default function ProductsTab({ items, onCreate, onDelete }) {
           </TableBody>
         </Table>
       </TableContainer>
-    </Box>
+    </Stack>
   );
 }

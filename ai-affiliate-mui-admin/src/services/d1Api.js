@@ -2,9 +2,7 @@ import { API_BASE_URL } from "./config.js";
 
 /**
  * Hàm gọi API dùng chung tới Cloudflare Worker
- * @param {string} path - Đường dẫn endpoint (ví dụ: /api/products?limit=100)
- * @param {object} options - Tùy chọn fetch (method, body, headers...)
- * @param {boolean} isAuthed - Bắt buộc đã đăng nhập trong phiên RAM hiện tại
+ * Chặn mọi thao tác nếu người dùng chưa đăng nhập trong phiên RAM hiện tại
  */
 async function request(path, options = {}, isAuthed = false) {
   if (!isAuthed) {
