@@ -28,6 +28,7 @@ import {
   TextField,
   Tooltip,
   Typography,
+  useTheme,
 } from "@mui/material";
 import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
@@ -99,6 +100,25 @@ export default function ProductsTab({
   onFetchProductHashtags,
   onSyncProductHashtags,
 }) {
+  const theme = useTheme();
+  const isDark = theme.palette.mode === "dark";
+  const surfaceBg = isDark ? "#111622" : "#ffffff";
+  const surfaceBorder = isDark ? "1px solid rgba(148,163,184,0.16)" : "1px solid #e2e8f0";
+  const headingColor = isDark ? "#f8fafc" : "#0f172a";
+  const mutedTextColor = isDark ? "#94a3b8" : "#475569";
+  const placeholderColor = isDark ? "#64748b" : "#94a3b8";
+  const dashedBorderColor = isDark ? "1px dashed rgba(148,163,184,0.22)" : "1px dashed #cbd5e1";
+  const hotButtonBorder = isDark ? "rgba(148,163,184,0.28)" : (isDark ? "#cbd5e1" : "#334155");
+  const hotButtonColor = showHotFields ? "#ffffff" : (isDark ? "#e2e8f0" : "#1e293b");
+  const hotSectionLabelColor = isDark ? "#a5b4fc" : "#4f46e5";
+  const salesPosColor = isDark ? "#86efac" : "#15803d";
+
+  const theme = useTheme();
+  const isDark = theme.palette.mode === "dark";
+  const mutedColor = isDark ? "#94a3b8" : "#475569";
+  const placeholderColor = isDark ? "#64748b" : "#94a3b8";
+  const salesPosColor = isDark ? "#86efac" : "#15803d";
+
   const [form, setForm] = useState(INITIAL_FORM);
   const [showHotFields, setShowHotFields] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -285,8 +305,8 @@ export default function ProductsTab({
     <Stack spacing={2.5}>
       <Card
         sx={{
-          bgcolor: "#111622",
-          border: "1px solid rgba(148,163,184,0.16)",
+          bgcolor: surfaceBg,
+          border: surfaceBorder,
           borderRadius: 2.5,
         }}
       >
@@ -299,10 +319,10 @@ export default function ProductsTab({
             sx={{ mb: 2 }}
           >
             <Box>
-              <Typography variant="subtitle1" fontWeight={700} color="#f8fafc">
+              <Typography variant="subtitle1" fontWeight={700} color={headingColor}>
                 Thêm sản phẩm nhanh
               </Typography>
-              <Typography variant="caption" color="#94a3b8">
+              <Typography variant="caption" color={mutedTextColor}>
                 Nhập thông tin cơ bản để lưu ngay; bấm <strong>Chỉ số Hot</strong> khi cần chấm điểm chi tiết.
               </Typography>
             </Box>
@@ -318,13 +338,13 @@ export default function ProductsTab({
                       ? "rgba(239,68,68,0.16)"
                       : previewHotScore >= 40
                       ? "rgba(245,158,11,0.16)"
-                      : "rgba(148,163,184,0.14)",
+                      : (isDark ? "rgba(148,163,184,0.14)" : "#f1f5f9"),
                   color:
                     previewHotScore >= 70
                       ? "#fca5a5"
                       : previewHotScore >= 40
                       ? "#fcd34d"
-                      : "#cbd5e1",
+                      : (isDark ? "#cbd5e1" : "#334155"),
                   fontWeight: 700,
                 }}
               />
@@ -339,8 +359,8 @@ export default function ProductsTab({
                 sx={{
                   textTransform: "none",
                   borderRadius: 2,
-                  borderColor: "rgba(148,163,184,0.28)",
-                  color: showHotFields ? "#ffffff" : "#e2e8f0",
+                  borderColor: hotButtonBorder,
+                  color: hotButtonColor,
                   bgcolor: showHotFields ? "#4f46e5" : "transparent",
                 }}
               >
@@ -432,7 +452,7 @@ export default function ProductsTab({
                   const list = Array.isArray(selected) ? selected : [];
                   if (list.length === 0) {
                     return (
-                      <Typography variant="body2" color="#64748b">
+                      <Typography variant="body2" color={placeholderColor}>
                         Chọn hashtags đi chung...
                       </Typography>
                     );
@@ -485,13 +505,13 @@ export default function ProductsTab({
               sx={{
                 mt: 2,
                 pt: 2,
-                borderTop: "1px dashed rgba(148,163,184,0.22)",
+                borderTop: dashedBorderColor,
               }}
             >
               <Typography
                 variant="caption"
                 fontWeight={700}
-                color="#a5b4fc"
+                color={hotSectionLabelColor}
                 sx={{ display: "block", mb: 1.5 }}
               >
                 CHỈ SỐ ĐÁNH GIÁ ĐỘ HOT & THÔNG TIN MỞ RỘNG
@@ -636,8 +656,8 @@ export default function ProductsTab({
 
       <Card
         sx={{
-          bgcolor: "#111622",
-          border: "1px solid rgba(148,163,184,0.16)",
+          bgcolor: surfaceBg,
+          border: surfaceBorder,
           borderRadius: 2.5,
         }}
       >
@@ -660,7 +680,7 @@ export default function ProductsTab({
             <TableBody>
               {safeProducts.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={10} align="center" sx={{ py: 4, color: "#94a3b8" }}>
+                  <TableCell colSpan={10} align="center" sx={{ py: 4, color: mutedColor }}>
                     Chưa có sản phẩm nào trong D1.
                   </TableCell>
                 </TableRow>
@@ -672,7 +692,7 @@ export default function ProductsTab({
                     <TableRow key={p.id} hover>
                       <TableCell>#{p.id}</TableCell>
                       <TableCell>
-                        <Typography variant="body2" fontWeight={600} color="#f8fafc">
+                        <Typography variant="body2" fontWeight={600} color={headingColor}>
                           {p.title}
                         </Typography>
                         {attached.length > 0 && (
@@ -690,7 +710,7 @@ export default function ProductsTab({
                       </TableCell>
                       <TableCell>
                         <Typography variant="body2">{p.source}</Typography>
-                        <Typography variant="caption" color="#94a3b8">
+                        <Typography variant="caption" color={mutedTextColor}>
                           {p.category || "-"}
                         </Typography>
                       </TableCell>
@@ -703,16 +723,16 @@ export default function ProductsTab({
                         />
                       </TableCell>
                       <TableCell align="right">
-                        <Typography variant="body2" fontWeight={600} color="#86efac">
+                        <Typography variant="body2" fontWeight={600} color={salesPosColor}>
                           +{Number(p.sales_7d || 0)}
                         </Typography>
-                        <Typography variant="caption" color="#94a3b8">
+                        <Typography variant="caption" color={mutedTextColor}>
                           Tổng: {Number(p.sales_count || 0)}
                         </Typography>
                       </TableCell>
                       <TableCell align="right">
                         <Typography variant="body2">Kho: {Number(p.stock || 0)}</Typography>
-                        <Typography variant="caption" color="#94a3b8">
+                        <Typography variant="caption" color={mutedTextColor}>
                           {Number(p.rating || 0).toFixed(1)}★ ({Number(p.review_count || 0)})
                         </Typography>
                       </TableCell>
@@ -728,13 +748,13 @@ export default function ProductsTab({
                                 ? "rgba(239,68,68,0.18)"
                                 : score >= 40
                                 ? "rgba(245,158,11,0.18)"
-                                : "rgba(100,116,139,0.2)",
+                                : (isDark ? "rgba(100,116,139,0.2)" : "#e2e8f0"),
                             color:
                               score >= 70
                                 ? "#fca5a5"
                                 : score >= 40
                                 ? "#fcd34d"
-                                : "#cbd5e1",
+                                : (isDark ? "#cbd5e1" : "#334155"),
                           }}
                         />
                       </TableCell>
