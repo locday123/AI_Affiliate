@@ -1,5 +1,21 @@
 let schemaEnsured = false;
 
+const REQUIRED_VIDEO_COLUMNS = [
+  { name: "prompt_id", definition: "INTEGER" },
+  { name: "title_caption", definition: "TEXT" },
+  { name: "hook_text", definition: "TEXT" },
+  { name: "script_body", definition: "TEXT" },
+  { name: "cta_text", definition: "TEXT" },
+  { name: "hashtags_used", definition: "TEXT" },
+  { name: "video_url", definition: "TEXT" },
+  { name: "thumbnail_url", definition: "TEXT" },
+  { name: "affiliate_link", definition: "TEXT" },
+  { name: "scheduled_at", definition: "TEXT" },
+  { name: "status", definition: "TEXT NOT NULL DEFAULT 'draft'" },
+  { name: "created_at", definition: "TEXT NOT NULL DEFAULT (datetime('now'))" },
+  { name: "updated_at", definition: "TEXT NOT NULL DEFAULT (datetime('now'))" },
+];
+
 export async function ensureSchema(env) {
   if (schemaEnsured || !env?.DB) return;
 
@@ -42,6 +58,22 @@ export async function ensureSchema(env) {
       'Chờ lịch chạy tự động hoặc chạy thủ công'
     )`
   ).run();
+
+  // Tự kiểm tra cột thực tế của bảng videos trên D1 (tránh lỗi thiếu cột khi bảng tạo từ phiên bản cũ)
+  try {
+    const { results: cols } = await env.DB.prepare("PRAGMA table_info(videos)").all();
+    const existingNames = new Set((cols || []).map((c) => c.name));
+
+    for (const col of REQUIRED_VIDEO_COLUMNS) {
+      if (!existingNames.has(col.name)) {
+        await env.DB.prepare(
+          `ALTER TABLE videos ADD COLUMN ${col.name} ${col.definition}`
+        ).run();
+      }
+    }
+  } catch {
+    // Bỏ qua nếu bảng videos chưa tồn tại hoặc cột đã được thêm đồng thời
+  }
 
   schemaEnsured = true;
 }

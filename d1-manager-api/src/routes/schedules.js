@@ -1,3 +1,4 @@
+import { ensureSchema } from "../lib/ensureSchema.js";
 import { jsonError, jsonOk } from "../lib/response.js";
 
 /**
@@ -86,6 +87,7 @@ async function buildScriptForProduct(env, product, promptRow, hashtagsList) {
  * - Lỗi: 'failed'
  */
 export async function runScheduledAiScripts(env, options = {}) {
+  await ensureSchema(env);
   const scheduleId = options?.scheduleId ? Number(options.scheduleId) : null;
 
   const { results: schedules } = scheduleId
