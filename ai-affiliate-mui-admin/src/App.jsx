@@ -400,6 +400,7 @@ export default function App() {
             {activeTab === "videos" && (
               <VideosTab
                 items={videos}
+                products={products}
                 onCreate={async (payload) => {
                   await d1Api.create("videos", payload);
                   notify("Đã tạo bản nháp kịch bản/video!");

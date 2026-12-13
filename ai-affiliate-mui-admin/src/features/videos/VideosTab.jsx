@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Box,
   Button,
@@ -31,13 +31,23 @@ const INITIAL_FORM = {
 };
 
 /**
- * Module quản lý bảng videos (kịch bản & video) dùng CSS Grid rõ ràng
+ * Module quản lý bảng videos (kịch bản & video): chọn sản phẩm từ danh sách hiện có
  */
-export default function VideosTab({ items, onCreate, onDelete }) {
+export default function VideosTab({ items, products = [], onCreate, onDelete }) {
   const [form, setForm] = useState(INITIAL_FORM);
+
+  const productMap = useMemo(() => {
+    const map = new Map();
+    products.forEach((p) => {
+      map.set(Number(p.id), p);
+    });
+    return map;
+  }, [products]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!form.product_id) return;
+
     await onCreate({
       product_id: Number(form.product_id),
       title_caption: form.title_caption.trim() || null,
@@ -63,19 +73,36 @@ export default function VideosTab({ items, onCreate, onDelete }) {
                   display: "grid",
                   gridTemplateColumns: {
                     xs: "1fr",
-                    md: "1fr 2fr 1.2fr",
+                    md: "1.4fr 1.8fr 1.1fr",
                   },
                   gap: 2.5,
                 }}
               >
                 <TextField
-                  label="Product ID"
-                  type="number"
+                  select
+                  label="Sản phẩm"
                   value={form.product_id}
                   onChange={(e) => setForm({ ...form, product_id: e.target.value })}
                   required
                   fullWidth
-                />
+                  helperText={
+                    products.length === 0
+                      ? "Chưa có sản phẩm nào — hãy thêm ở tab Sản phẩm trước"
+                      : undefined
+                  }
+                >
+                  {products.length === 0 ? (
+                    <MenuItem value="" disabled>
+                      Không có sản phẩm nào
+                    </MenuItem>
+                  ) : (
+                    products.map((product) => (
+                      <MenuItem key={product.id} value={String(product.id)}>
+                        #{product.id} — {product.title}
+                      </MenuItem>
+                    ))
+                  )}
+                </TextField>
                 <TextField
                   label="Tiêu đề / Caption"
                   value={form.title_caption}
@@ -134,7 +161,13 @@ export default function VideosTab({ items, onCreate, onDelete }) {
             </Stack>
 
             <Box sx={{ mt: 2.5, display: "flex", justifyContent: "flex-end" }}>
-              <Button type="submit" variant="contained" startIcon={<AddIcon />} sx={{ px: 2.5, py: 1 }}>
+              <Button
+                type="submit"
+                variant="contained"
+                startIcon={<AddIcon />}
+                disabled={!form.product_id}
+                sx={{ px: 2.5, py: 1 }}
+              >
                 Lưu Kịch bản / Video
               </Button>
             </Box>
@@ -147,7 +180,7 @@ export default function VideosTab({ items, onCreate, onDelete }) {
           <TableHead>
             <TableRow>
               <TableCell>ID</TableCell>
-              <TableCell>Product ID</TableCell>
+              <TableCell>Sản phẩm</TableCell>
               <TableCell>Caption & Hook</TableCell>
               <TableCell>Trạng thái</TableCell>
               <TableCell align="right">Thao tác</TableCell>
@@ -161,28 +194,35 @@ export default function VideosTab({ items, onCreate, onDelete }) {
                 </TableCell>
               </TableRow>
             ) : (
-              items.map((row) => (
-                <TableRow key={row.id} hover>
-                  <TableCell sx={{ color: "text.secondary" }}>#{row.id}</TableCell>
-                  <TableCell>SP #{row.product_id}</TableCell>
-                  <TableCell>
-                    <Typography variant="body2" fontWeight={600}>
-                      {row.title_caption || "(Chưa có caption)"}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {row.hook_text || ""}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Chip label={row.status} size="small" color="warning" variant="outlined" />
-                  </TableCell>
-                  <TableCell align="right">
-                    <IconButton size="small" color="error" onClick={() => onDelete(row.id)}>
-                      <DeleteOutlineIcon fontSize="small" />
-                    </IconButton>
-                  </TableCell>
-                </TableRow>
-              ))
+              items.map((row) => {
+                const matchedProduct = productMap.get(Number(row.product_id));
+                return (
+                  <TableRow key={row.id} hover>
+                    <TableCell sx={{ color: "text.secondary" }}>#{row.id}</TableCell>
+                    <TableCell sx={{ fontWeight: 500 }}>
+                      {matchedProduct
+                        ? `#${matchedProduct.id} — ${matchedProduct.title}`
+                        : `SP #${row.product_id}`}
+                    </TableCell>
+                    <TableCell>
+                      <Typography variant="body2" fontWeight={600}>
+                        {row.title_caption || "(Chưa có caption)"}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {row.hook_text || ""}
+                      </Typography>
+                    </TableCell>
+                    <TableCell>
+                      <Chip label={row.status} size="small" color="warning" variant="outlined" />
+                    </TableCell>
+                    <TableCell align="right">
+                      <IconButton size="small" color="error" onClick={() => onDelete(row.id)}>
+                        <DeleteOutlineIcon fontSize="small" />
+                      </IconButton>
+                    </TableCell>
+                  </TableRow>
+                );
+              })
             )}
           </TableBody>
         </Table>
