@@ -6,3 +6,7 @@ compatibility_date = "2026-03-01"
 binding = "DB"
 database_name = "ai_affiliate"
 database_id = "ed424e0c-6595-4f74-bc50-5c0b27c37f36"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["0 */2 * * *"]

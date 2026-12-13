@@ -42,4 +42,25 @@ export const d1Api = {
     }),
   // Xem lịch sử snapshot crawl của sản phẩm
   getProductSnapshots: (productId) => request(`/api/products/${productId}/snapshots`),
+  // Quản lý lịch tự động tạo kịch bản AI
+  listSchedules: () => request("/api/ai/schedules"),
+  createSchedule: (payload) =>
+    request("/api/ai/schedules", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateSchedule: (id, payload) =>
+    request(`/api/ai/schedules/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteSchedule: (id) =>
+    request(`/api/ai/schedules/${id}`, {
+      method: "DELETE",
+    }),
+  runScheduledNow: (scheduleId = null) =>
+    request("/api/ai/run-scheduled", {
+      method: "POST",
+      body: JSON.stringify(scheduleId ? { schedule_id: scheduleId } : {}),
+    }),
 };

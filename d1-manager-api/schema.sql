@@ -138,3 +138,23 @@ CREATE TABLE IF NOT EXISTS publish_logs (
 
 CREATE INDEX IF NOT EXISTS idx_publish_logs_video
   ON publish_logs(video_id, created_at DESC);
+
+-- 8. Bảng lịch tự động sinh kịch bản AI theo định kỳ
+CREATE TABLE IF NOT EXISTS ai_schedules (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  prompt_key TEXT NOT NULL DEFAULT 'script_hook_cta',
+  cron_expr TEXT NOT NULL DEFAULT '0 */2 * * *',
+  min_hot_score REAL NOT NULL DEFAULT 0,
+  batch_size INTEGER NOT NULL DEFAULT 3,
+  target_status TEXT NOT NULL DEFAULT 'pending_approval',
+  is_active INTEGER NOT NULL DEFAULT 1,
+  last_run_at TEXT,
+  last_run_status TEXT,
+  last_run_summary TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_schedules_active
+  ON ai_schedules(is_active, id DESC);

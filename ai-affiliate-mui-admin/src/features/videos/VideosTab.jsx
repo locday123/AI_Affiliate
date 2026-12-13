@@ -148,10 +148,12 @@ export default function VideosTab({
                   onChange={(e) => setForm({ ...form, status: e.target.value })}
                   fullWidth
                 >
-                  <MenuItem value="draft">draft</MenuItem>
-                  <MenuItem value="pending_approval">pending_approval</MenuItem>
-                  <MenuItem value="scheduled">scheduled</MenuItem>
-                  <MenuItem value="published">published</MenuItem>
+                  <MenuItem value="draft">draft (Chưa tạo / Nháp)</MenuItem>
+                  <MenuItem value="generating">generating (AI đang tạo)</MenuItem>
+                  <MenuItem value="pending_approval">pending_approval (AI đã tạo xong - Chờ duyệt)</MenuItem>
+                  <MenuItem value="scheduled">scheduled (Đã lên lịch)</MenuItem>
+                  <MenuItem value="published">published (Đã đăng)</MenuItem>
+                  <MenuItem value="failed">failed (Tạo lỗi)</MenuItem>
                 </TextField>
               </Box>
 
@@ -277,7 +279,24 @@ export default function VideosTab({
                       )}
                     </TableCell>
                     <TableCell>
-                      <Chip label={row.status} size="small" color="warning" variant="outlined" />
+                      <Chip
+                        label={
+                          row.status === "pending_approval" || row.status === "scheduled" || row.status === "published"
+                            ? `${row.status} · Đã xong`
+                            : row.status === "failed"
+                            ? `${row.status} · Lỗi`
+                            : `${row.status} · Chưa xong`
+                        }
+                        size="small"
+                        color={
+                          row.status === "pending_approval" || row.status === "published"
+                            ? "success"
+                            : row.status === "failed"
+                            ? "error"
+                            : "warning"
+                        }
+                        variant="outlined"
+                      />
                     </TableCell>
                     <TableCell align="right">
                       <IconButton size="small" color="error" onClick={() => onDelete(row.id)}>

@@ -5,6 +5,7 @@ import {
   handleCrudList,
   handleCrudUpdate,
 } from "./lib/crud.js";
+import { ensureSchema } from "./lib/ensureSchema.js";
 import { handleOptions, jsonError, jsonOk } from "./lib/response.js";
 import {
   handleCrawlerUpsertProduct,
@@ -12,13 +13,26 @@ import {
   handleSyncProductHashtags,
 } from "./routes/products.js";
 import { handleActivePromptByKey } from "./routes/prompts.js";
+import {
+  handleCreateSchedule,
+  handleDeleteSchedule,
+  handleRunSchedulesNow,
+  handleSchedulesList,
+  handleUpdateSchedule,
+  runScheduledAiScripts,
+} from "./routes/schedules.js";
 
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil((async () => { await ensureSchema(env); await runScheduledAiScripts(env); })());
+  },
+
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
       return handleOptions();
     }
 
+    await ensureSchema(env);
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
 
@@ -28,8 +42,41 @@ export default {
         return jsonOk({
           service: "ai-affiliate-server",
           database: "ai_affiliate",
-          version: "v13",
+          version: "v14",
         });
+      }
+
+      // Chạy ngay các lịch tự động tạo kịch bản AI
+      if (path === "/api/ai/run-scheduled" && request.method === "POST") {
+        let body = {};
+        try {
+          body = await request.json();
+        } catch {
+          body = {};
+        }
+        return handleRunSchedulesNow(env, body);
+      }
+
+      // Quản lý lịch tự động tạo kịch bản AI: GET / POST /api/ai/schedules
+      if (path === "/api/ai/schedules") {
+        if (request.method === "GET") return handleSchedulesList(env);
+        if (request.method === "POST") {
+          const body = await request.json();
+          return handleCreateSchedule(env, body);
+        }
+      }
+
+      // Cập nhật / bật tắt / xóa lịch AI: PATCH / PUT / DELETE /api/ai/schedules/:id
+      const scheduleItemMatch = path.match(/^\/api\/ai\/schedules\/(\d+)$/);
+      if (scheduleItemMatch) {
+        const scheduleId = scheduleItemMatch[1];
+        if (request.method === "PATCH" || request.method === "PUT") {
+          const body = await request.json();
+          return handleUpdateSchedule(env, scheduleId, body);
+        }
+        if (request.method === "DELETE") {
+          return handleDeleteSchedule(env, scheduleId);
+        }
       }
 
       // Endpoint dành cho bot crawler đẩy dữ liệu Shopee/TikTok (tự UPSERT + lưu snapshot + tính hot_score)

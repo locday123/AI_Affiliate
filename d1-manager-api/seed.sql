@@ -21,3 +21,6 @@ Hashtags gợi ý: {{hashtags}}
 Hãy viết JSON gồm: title_caption, hook_text, script_body, cta_text.',
     1
   );
+
+INSERT OR IGNORE INTO ai_schedules (id, name, prompt_key, cron_expr, min_hot_score, batch_size, target_status, is_active, last_run_status, last_run_summary) VALUES
+  (1, 'Tự động tạo kịch bản SP nổi bật mỗi 2 giờ', 'script_hook_cta', '0 */2 * * *', 0, 3, 'pending_approval', 1, 'idle', 'Chờ lịch chạy tự động hoặc chạy thủ công');

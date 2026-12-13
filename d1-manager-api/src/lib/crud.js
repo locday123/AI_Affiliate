@@ -88,6 +88,23 @@ export const TABLE_SCHEMAS = {
     orderBy: "id DESC",
     hasUpdatedAt: true,
   },
+  ai_schedules: {
+    columns: [
+      "name",
+      "prompt_key",
+      "cron_expr",
+      "min_hot_score",
+      "batch_size",
+      "target_status",
+      "is_active",
+      "last_run_at",
+      "last_run_status",
+      "last_run_summary",
+    ],
+    required: ["name", "prompt_key"],
+    orderBy: "is_active DESC, id DESC",
+    hasUpdatedAt: true,
+  },
   publish_logs: {
     columns: [
       "video_id",

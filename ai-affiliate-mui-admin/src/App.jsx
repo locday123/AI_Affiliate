@@ -24,6 +24,7 @@ import DashboardIcon from "@mui/icons-material/Dashboard";
 import Inventory2Icon from "@mui/icons-material/Inventory2";
 import TagIcon from "@mui/icons-material/Tag";
 import SmartToyIcon from "@mui/icons-material/SmartToy";
+import ScheduleIcon from "@mui/icons-material/Schedule";
 import VideoLibraryIcon from "@mui/icons-material/VideoLibrary";
 import HistoryIcon from "@mui/icons-material/History";
 import RefreshIcon from "@mui/icons-material/Refresh";
@@ -44,6 +45,7 @@ import DashboardTab from "./features/dashboard/DashboardTab.jsx";
 import ProductsTab from "./features/products/ProductsTab.jsx";
 import HashtagsTab from "./features/hashtags/HashtagsTab.jsx";
 import PromptsTab from "./features/prompts/PromptsTab.jsx";
+import SchedulesTab from "./features/schedules/SchedulesTab.jsx";
 import VideosTab from "./features/videos/VideosTab.jsx";
 import LogsTab from "./features/logs/LogsTab.jsx";
 
@@ -55,6 +57,7 @@ const NAV_ITEMS = [
   { key: "products", label: "Sản phẩm", icon: <Inventory2Icon fontSize="small" /> },
   { key: "hashtags", label: "Hashtags", icon: <TagIcon fontSize="small" /> },
   { key: "prompts", label: "Prompts AI", icon: <SmartToyIcon fontSize="small" /> },
+  { key: "schedules", label: "Lịch AI", icon: <ScheduleIcon fontSize="small" /> },
   { key: "videos", label: "Kịch bản & Video", icon: <VideoLibraryIcon fontSize="small" /> },
   { key: "logs", label: "Nhật ký đăng", icon: <HistoryIcon fontSize="small" /> },
 ];
@@ -73,6 +76,7 @@ export default function App() {
   const [products, setProducts] = useState([]);
   const [hashtags, setHashtags] = useState([]);
   const [prompts, setPrompts] = useState([]);
+  const [schedules, setSchedules] = useState([]);
   const [videos, setVideos] = useState([]);
   const [logs, setLogs] = useState([]);
 
@@ -119,6 +123,13 @@ export default function App() {
       setPrompts(prRes.data || []);
       setVideos(vRes.data || []);
       setLogs(lRes.data || []);
+
+      try {
+        const scRes = await d1Api.listSchedules();
+        setSchedules(scRes.data || []);
+      } catch {
+        // Nếu bảng ai_schedules chưa chạy migration trên D1 thì vẫn giữ các tab khác hoạt động
+      }
     } catch (err) {
       notify(err.message || "Lỗi tải dữ liệu từ D1", "error");
     }
@@ -399,6 +410,35 @@ export default function App() {
                 onDelete={async (id) => {
                   await d1Api.remove("prompts", id);
                   notify(`Đã xóa Prompt #${id}`);
+                  await loadAllData();
+                }}
+              />
+            )}
+
+            {activeTab === "schedules" && (
+              <SchedulesTab
+                schedules={schedules}
+                prompts={prompts}
+                onCreate={async (payload) => {
+                  await d1Api.createSchedule(payload);
+                  notify("Đã lưu lịch tự động AI!");
+                  await loadAllData();
+                }}
+                onToggleActive={async (sch) => {
+                  const nextActive = Number(sch.is_active) === 1 ? 0 : 1;
+                  await d1Api.updateSchedule(sch.id, { is_active: nextActive });
+                  notify(nextActive === 1 ? `Đã bật lịch #${sch.id}` : `Đã tắt lịch #${sch.id}`);
+                  await loadAllData();
+                }}
+                onDelete={async (id) => {
+                  await d1Api.deleteSchedule(id);
+                  notify(`Đã xóa lịch #${id}`);
+                  await loadAllData();
+                }}
+                onRunNow={async (scheduleId) => {
+                  const res = await d1Api.runScheduledNow(scheduleId);
+                  const createdCount = res?.data?.total_videos_created ?? 0;
+                  notify(`Lịch AI chạy xong: tạo mới ${createdCount} kịch bản`);
                   await loadAllData();
                 }}
               />
