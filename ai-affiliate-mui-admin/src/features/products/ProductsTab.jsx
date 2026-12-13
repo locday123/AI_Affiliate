@@ -102,20 +102,8 @@ export default function ProductsTab({
 }) {
   const theme = useTheme();
   const isDark = theme.palette.mode === "dark";
-  const surfaceBg = isDark ? "#111622" : "#ffffff";
-  const surfaceBorder = isDark ? "1px solid rgba(148,163,184,0.16)" : "1px solid #e2e8f0";
-  const headingColor = isDark ? "#f8fafc" : "#0f172a";
-  const mutedTextColor = isDark ? "#94a3b8" : "#475569";
-  const placeholderColor = isDark ? "#64748b" : "#94a3b8";
-  const dashedBorderColor = isDark ? "1px dashed rgba(148,163,184,0.22)" : "1px dashed #cbd5e1";
-  const hotButtonBorder = isDark ? "rgba(148,163,184,0.28)" : (isDark ? "#cbd5e1" : "#334155");
-  const hotButtonColor = showHotFields ? "#ffffff" : (isDark ? "#e2e8f0" : "#1e293b");
-  const hotSectionLabelColor = isDark ? "#a5b4fc" : "#4f46e5";
-  const salesPosColor = isDark ? "#86efac" : "#15803d";
-
-  const theme = useTheme();
-  const isDark = theme.palette.mode === "dark";
   const mutedColor = isDark ? "#94a3b8" : "#475569";
+  const mutedTextColor = mutedColor;
   const placeholderColor = isDark ? "#64748b" : "#94a3b8";
   const salesPosColor = isDark ? "#86efac" : "#15803d";
 
