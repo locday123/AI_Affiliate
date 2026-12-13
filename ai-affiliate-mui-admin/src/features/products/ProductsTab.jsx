@@ -6,6 +6,7 @@ import {
   CardContent,
   Chip,
   IconButton,
+  InputAdornment,
   MenuItem,
   Paper,
   Stack,
@@ -24,15 +25,33 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 const INITIAL_FORM = {
   title: "",
   source: "manual",
-  price: 0,
-  sales_count: 0,
+  price: "0",
+  sales_count: "0",
   source_url: "",
   status: "new",
   description: "",
 };
 
 /**
- * Module quản lý bảng products: dùng CSS Grid rõ ràng, không bị bóp chiều rộng ô input
+ * Chuẩn hóa chuỗi chỉ giữ chữ số và định dạng dấu chấm phân cách hàng nghìn kiểu VND (vd: 432.234.324)
+ */
+function formatVndDigits(rawValue) {
+  const digitsOnly = String(rawValue ?? "").replace(/\D/g, "");
+  if (!digitsOnly) return "";
+  const normalized = digitsOnly.replace(/^0+(?=\d)/, "");
+  return Number(normalized).toLocaleString("vi-VN");
+}
+
+/**
+ * Chuyển chuỗi đã định dạng dấu chấm (vd: "432.234.324") về số nguyên sạch để lưu vào database
+ */
+function parseFormattedNumber(formattedValue) {
+  const digitsOnly = String(formattedValue ?? "").replace(/\D/g, "");
+  return digitsOnly ? Number(digitsOnly) : 0;
+}
+
+/**
+ * Module quản lý bảng products: định dạng dấu chấm hàng nghìn theo chuẩn VND khi nhập
  */
 export default function ProductsTab({ items, onCreate, onDelete }) {
   const [form, setForm] = useState(INITIAL_FORM);
@@ -42,6 +61,11 @@ export default function ProductsTab({ items, onCreate, onDelete }) {
     setForm((prev) => ({ ...prev, [field]: e.target.value }));
   };
 
+  const handleFormattedNumberChange = (field) => (e) => {
+    const formatted = formatVndDigits(e.target.value);
+    setForm((prev) => ({ ...prev, [field]: formatted }));
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
@@ -49,8 +73,8 @@ export default function ProductsTab({ items, onCreate, onDelete }) {
       await onCreate({
         title: form.title.trim(),
         source: form.source,
-        price: Number(form.price || 0),
-        sales_count: Number(form.sales_count || 0),
+        price: parseFormattedNumber(form.price),
+        sales_count: parseFormattedNumber(form.sales_count),
         source_url: form.source_url.trim() || null,
         status: form.status,
         description: form.description.trim() || null,
@@ -102,16 +126,25 @@ export default function ProductsTab({ items, onCreate, onDelete }) {
               </TextField>
               <TextField
                 label="Giá bán (VND)"
-                type="number"
+                type="text"
+                inputMode="numeric"
+                placeholder="0"
                 value={form.price}
-                onChange={handleChange("price")}
+                onChange={handleFormattedNumberChange("price")}
+                slotProps={{
+                  input: {
+                    endAdornment: <InputAdornment position="end">₫</InputAdornment>,
+                  },
+                }}
                 fullWidth
               />
               <TextField
                 label="Lượt bán"
-                type="number"
+                type="text"
+                inputMode="numeric"
+                placeholder="0"
                 value={form.sales_count}
-                onChange={handleChange("sales_count")}
+                onChange={handleFormattedNumberChange("sales_count")}
                 fullWidth
               />
             </Box>
@@ -195,9 +228,11 @@ export default function ProductsTab({ items, onCreate, onDelete }) {
                   <TableCell sx={{ fontWeight: 600 }}>{row.title}</TableCell>
                   <TableCell>{row.source}</TableCell>
                   <TableCell align="right">
-                    {Number(row.price || 0).toLocaleString("vi-VN")} đ
+                    {Number(row.price || 0).toLocaleString("vi-VN")} ₫
                   </TableCell>
-                  <TableCell align="right">{Number(row.sales_count || 0).toLocaleString("vi-VN")}</TableCell>
+                  <TableCell align="right">
+                    {Number(row.sales_count || 0).toLocaleString("vi-VN")}
+                  </TableCell>
                   <TableCell>
                     <Chip label={row.status} size="small" color="primary" variant="outlined" />
                   </TableCell>

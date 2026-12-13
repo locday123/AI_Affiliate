@@ -1,6 +1,6 @@
-# AI Affiliate Studio (React + Material-UI v10)
+# AI Affiliate Studio (React + Material-UI v11)
 
-Lưu chế độ sáng/tối vào `localStorage` để khi F5 trang vẫn giữ nguyên chế độ đang chọn, kèm hiệu ứng chuyển chậm kiểu bóng đèn và cỡ chữ gọn gàng.
+Tự động định dạng dấu chấm phân cách hàng nghìn theo chuẩn VND (`432.234.324`) khi nhập **Giá bán (VND)** và **Lượt bán**, đồng thời tách lại thành số nguyên chuẩn khi gửi lên D1.
 
 ## Chạy ứng dụng
 ```bash
