@@ -1,13 +1,13 @@
 import { createTheme } from "@mui/material/styles";
 
-// Hiệu ứng chuyển sáng/tối chậm rãi kiểu bóng đèn dimmer (~1.15s)
+// Chuyển sáng/tối chậm rãi hơn nữa (~2.2s) như bóng đèn dimmer lên xuống từ tốn
 export const THEME_TRANSITION =
-  "background-color 1.15s cubic-bezier(0.37, 0, 0.63, 1), color 1.05s cubic-bezier(0.37, 0, 0.63, 1), border-color 1.15s cubic-bezier(0.37, 0, 0.63, 1), box-shadow 1.15s cubic-bezier(0.37, 0, 0.63, 1)";
+  "background-color 2.2s cubic-bezier(0.37, 0, 0.63, 1), color 2.0s cubic-bezier(0.37, 0, 0.63, 1), border-color 2.2s cubic-bezier(0.37, 0, 0.63, 1), box-shadow 2.2s cubic-bezier(0.37, 0, 0.63, 1)";
 
-export const LAMP_FADE_MS = 1150;
+export const LAMP_FADE_MS = 2200;
 
 /**
- * Tạo theme sáng hoặc tối đồng bộ cho toàn bộ ứng dụng
+ * Tạo theme sáng hoặc tối đồng bộ với cỡ chữ gọn gàng, cân đối
  */
 export function createAppTheme(mode = "light") {
   const isDark = mode === "dark";
@@ -35,18 +35,31 @@ export function createAppTheme(mode = "light") {
     },
     typography: {
       fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+      fontSize: 13,
+      h4: {
+        fontWeight: 700,
+        fontSize: "1.45rem",
+        lineHeight: 1.25,
+      },
       h6: {
         fontWeight: 700,
-        fontSize: "1.125rem",
-        letterSpacing: "-0.015em",
+        fontSize: "1rem",
+        letterSpacing: "-0.01em",
       },
       subtitle1: {
         fontWeight: 600,
-        fontSize: "0.95rem",
+        fontSize: "0.875rem",
+      },
+      body2: {
+        fontSize: "0.8125rem",
+      },
+      caption: {
+        fontSize: "0.75rem",
       },
       button: {
         textTransform: "none",
         fontWeight: 600,
+        fontSize: "0.8125rem",
       },
     },
     shape: {
@@ -56,7 +69,11 @@ export function createAppTheme(mode = "light") {
       MuiCssBaseline: {
         styleOverrides: {
           body: {
+            fontSize: "0.8125rem",
             transition: THEME_TRANSITION,
+          },
+          code: {
+            fontSize: "0.78rem",
           },
         },
       },
@@ -91,6 +108,7 @@ export function createAppTheme(mode = "light") {
           root: ({ theme }) => ({
             backgroundColor: isDark ? "#0f172a" : "#ffffff",
             borderRadius: 8,
+            fontSize: "0.8125rem",
             transition: THEME_TRANSITION,
             "& fieldset": {
               borderColor: isDark ? "#334155" : "#cbd5e1",
@@ -105,8 +123,8 @@ export function createAppTheme(mode = "light") {
       MuiInputLabel: {
         styleOverrides: {
           root: {
-            fontSize: "0.875rem",
-            transition: "color 1.05s cubic-bezier(0.37, 0, 0.63, 1)",
+            fontSize: "0.8125rem",
+            transition: "color 2.0s cubic-bezier(0.37, 0, 0.63, 1)",
           },
         },
       },
@@ -116,18 +134,18 @@ export function createAppTheme(mode = "light") {
             backgroundColor: isDark ? "#1e293b" : "#f1f5f9",
             color: isDark ? "#e2e8f0" : "#334155",
             fontWeight: 600,
-            fontSize: "0.78rem",
+            fontSize: "0.75rem",
             letterSpacing: "0.02em",
             whiteSpace: "nowrap",
-            paddingTop: 12,
-            paddingBottom: 12,
+            paddingTop: 10,
+            paddingBottom: 10,
             borderColor: theme.palette.divider,
             transition: THEME_TRANSITION,
           }),
           body: ({ theme }) => ({
-            fontSize: "0.85rem",
-            paddingTop: 13,
-            paddingBottom: 13,
+            fontSize: "0.8125rem",
+            paddingTop: 11,
+            paddingBottom: 11,
             borderColor: theme.palette.divider,
             transition: THEME_TRANSITION,
           }),
@@ -137,8 +155,9 @@ export function createAppTheme(mode = "light") {
         styleOverrides: {
           root: {
             borderRadius: 8,
+            fontSize: "0.8125rem",
             transition:
-              "background-color 1s cubic-bezier(0.37, 0, 0.63, 1), color 1s cubic-bezier(0.37, 0, 0.63, 1), border-color 1s cubic-bezier(0.37, 0, 0.63, 1), transform 0.2s ease",
+              "background-color 2.0s cubic-bezier(0.37, 0, 0.63, 1), color 2.0s cubic-bezier(0.37, 0, 0.63, 1), border-color 2.0s cubic-bezier(0.37, 0, 0.63, 1), transform 0.2s ease",
           },
         },
       },

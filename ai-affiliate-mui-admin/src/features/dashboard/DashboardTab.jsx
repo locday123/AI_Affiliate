@@ -8,7 +8,7 @@ import { API_BASE_URL } from "../../services/config.js";
 import { THEME_TRANSITION } from "../../theme.js";
 
 /**
- * Tab Tổng quan dùng CSS Grid 4 cột cân đối, chuyển màu từ từ kiểu bóng đèn
+ * Tab Tổng quan dùng CSS Grid 4 cột cân đối, cỡ chữ gọn và chuyển màu chậm
  */
 export default function DashboardTab({ stats }) {
   const theme = useTheme();
@@ -24,8 +24,8 @@ export default function DashboardTab({ stats }) {
         <Inventory2OutlinedIcon
           sx={{
             color: isDark ? "#818cf8" : "#4f46e5",
-            fontSize: 20,
-            transition: "color 1.05s cubic-bezier(0.37, 0, 0.63, 1)",
+            fontSize: 18,
+            transition: "color 2.0s cubic-bezier(0.37, 0, 0.63, 1)",
           }}
         />
       ),
@@ -39,8 +39,8 @@ export default function DashboardTab({ stats }) {
         <TagOutlinedIcon
           sx={{
             color: isDark ? "#2dd4bf" : "#0d9488",
-            fontSize: 20,
-            transition: "color 1.05s cubic-bezier(0.37, 0, 0.63, 1)",
+            fontSize: 18,
+            transition: "color 2.0s cubic-bezier(0.37, 0, 0.63, 1)",
           }}
         />
       ),
@@ -54,8 +54,8 @@ export default function DashboardTab({ stats }) {
         <SmartToyOutlinedIcon
           sx={{
             color: isDark ? "#4ade80" : "#16a34a",
-            fontSize: 20,
-            transition: "color 1.05s cubic-bezier(0.37, 0, 0.63, 1)",
+            fontSize: 18,
+            transition: "color 2.0s cubic-bezier(0.37, 0, 0.63, 1)",
           }}
         />
       ),
@@ -69,8 +69,8 @@ export default function DashboardTab({ stats }) {
         <VideoLibraryOutlinedIcon
           sx={{
             color: isDark ? "#fbbf24" : "#d97706",
-            fontSize: 20,
-            transition: "color 1.05s cubic-bezier(0.37, 0, 0.63, 1)",
+            fontSize: 18,
+            transition: "color 2.0s cubic-bezier(0.37, 0, 0.63, 1)",
           }}
         />
       ),
@@ -78,7 +78,7 @@ export default function DashboardTab({ stats }) {
   ];
 
   return (
-    <Stack spacing={3}>
+    <Stack spacing={2.5}>
       <Box
         sx={{
           display: "grid",
@@ -92,20 +92,20 @@ export default function DashboardTab({ stats }) {
       >
         {cards.map((item) => (
           <Card key={item.label} variant="outlined">
-            <CardContent sx={{ p: 2.5 }}>
+            <CardContent sx={{ p: 2.25, "&:last-child": { pb: 2.25 } }}>
               <Stack direction="row" justifyContent="space-between" alignItems="center">
                 <Typography
                   variant="body2"
                   color="text.secondary"
                   fontWeight={500}
-                  sx={{ transition: "color 1.05s cubic-bezier(0.37, 0, 0.63, 1)" }}
+                  sx={{ transition: "color 2.0s cubic-bezier(0.37, 0, 0.63, 1)" }}
                 >
                   {item.label}
                 </Typography>
                 <Box
                   sx={{
-                    width: 36,
-                    height: 36,
+                    width: 34,
+                    height: 34,
                     borderRadius: 2,
                     bgcolor: item.bg,
                     display: "flex",
@@ -119,11 +119,10 @@ export default function DashboardTab({ stats }) {
               </Stack>
               <Typography
                 variant="h4"
-                fontWeight={700}
                 sx={{
-                  mt: 1.5,
+                  mt: 1.25,
                   color: item.color,
-                  transition: "color 1.05s cubic-bezier(0.37, 0, 0.63, 1)",
+                  transition: "color 2.0s cubic-bezier(0.37, 0, 0.63, 1)",
                 }}
               >
                 {item.value}
@@ -133,18 +132,18 @@ export default function DashboardTab({ stats }) {
         ))}
       </Box>
 
-      <Paper variant="outlined" sx={{ p: 3 }}>
+      <Paper variant="outlined" sx={{ p: 2.5 }}>
         <Typography
           variant="subtitle1"
           gutterBottom
-          sx={{ transition: "color 1.05s cubic-bezier(0.37, 0, 0.63, 1)" }}
+          sx={{ transition: "color 2.0s cubic-bezier(0.37, 0, 0.63, 1)" }}
         >
           Thông tin kết nối Backend
         </Typography>
         <Typography
           variant="body2"
           color="text.secondary"
-          sx={{ transition: "color 1.05s cubic-bezier(0.37, 0, 0.63, 1)" }}
+          sx={{ transition: "color 2.0s cubic-bezier(0.37, 0, 0.63, 1)" }}
         >
           Database: <strong>ai_affiliate</strong> · Worker API: <code>{API_BASE_URL}</code>
         </Typography>

@@ -41,8 +41,8 @@ import PromptsTab from "./features/prompts/PromptsTab.jsx";
 import VideosTab from "./features/videos/VideosTab.jsx";
 import LogsTab from "./features/logs/LogsTab.jsx";
 
-const DRAWER_EXPANDED_WIDTH = 240;
-const DRAWER_COLLAPSED_WIDTH = 72;
+const DRAWER_EXPANDED_WIDTH = 224;
+const DRAWER_COLLAPSED_WIDTH = 68;
 
 const NAV_ITEMS = [
   { key: "dashboard", label: "Tổng quan", icon: <DashboardIcon fontSize="small" /> },
@@ -59,7 +59,7 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(false);
   // Chế độ sáng / tối
   const [colorMode, setColorMode] = useState("light");
-  // Lớp phủ dimmer mô phỏng bóng đèn tắt/sáng từ từ
+  // Lớp phủ dimmer chuyển chậm rãi kiểu bóng đèn (~2.2s)
   const [lampDimming, setLampDimming] = useState(false);
   const fadeTimerRef = useRef(null);
 
@@ -85,10 +85,9 @@ export default function App() {
     }
     setColorMode((prev) => (prev === "light" ? "dark" : "light"));
     setLampDimming(true);
-    // Giữ trạng thái mờ nhẹ qua nửa đầu chu kỳ rồi nhả dần như bóng đèn dimmer
     fadeTimerRef.current = window.setTimeout(() => {
       setLampDimming(false);
-    }, 220);
+    }, 450);
   }, []);
 
   useEffect(() => {
@@ -134,14 +133,14 @@ export default function App() {
           position: "relative",
         }}
       >
-        {/* Lớp phủ dimmer từ từ tối xuống / sáng lên kiểu bóng đèn */}
+        {/* Lớp phủ dimmer chuyển từ từ kiểu bóng đèn */}
         <Box
           sx={{
             pointerEvents: "none",
             position: "fixed",
             inset: 0,
             zIndex: (t) => t.zIndex.modal + 1,
-            bgcolor: isDark ? "rgba(3, 7, 18, 0.32)" : "rgba(255, 251, 235, 0.34)",
+            bgcolor: isDark ? "rgba(3, 7, 18, 0.34)" : "rgba(255, 251, 235, 0.36)",
             opacity: lampDimming ? 1 : 0,
             transition: `opacity ${LAMP_FADE_MS}ms cubic-bezier(0.37, 0, 0.63, 1)`,
           }}
@@ -161,10 +160,10 @@ export default function App() {
           }}
           elevation={0}
         >
-          <Toolbar sx={{ justifyContent: "space-between", minHeight: 64 }}>
+          <Toolbar sx={{ justifyContent: "space-between", minHeight: 58 }}>
             <Typography
               variant="h6"
-              sx={{ transition: "color 1.05s cubic-bezier(0.37, 0, 0.63, 1)" }}
+              sx={{ transition: "color 2.0s cubic-bezier(0.37, 0, 0.63, 1)" }}
             >
               {NAV_ITEMS.find((i) => i.key === activeTab)?.label || "Quản trị"}
             </Typography>
@@ -178,7 +177,7 @@ export default function App() {
                     border: 1,
                     borderColor: "divider",
                     borderRadius: 2,
-                    p: 0.85,
+                    p: 0.75,
                     transition: THEME_TRANSITION,
                   }}
                 >
@@ -191,7 +190,7 @@ export default function App() {
               </Tooltip>
 
               <Button
-                startIcon={<RefreshIcon />}
+                startIcon={<RefreshIcon fontSize="small" />}
                 size="small"
                 variant="outlined"
                 onClick={() => {
@@ -229,7 +228,7 @@ export default function App() {
         >
           <Toolbar
             sx={{
-              minHeight: 64,
+              minHeight: 58,
               px: collapsed ? 1 : 2,
               justifyContent: collapsed ? "center" : "space-between",
             }}
@@ -263,7 +262,7 @@ export default function App() {
 
           <Divider sx={{ transition: THEME_TRANSITION }} />
 
-          <List sx={{ px: 1, pt: 1.5 }}>
+          <List sx={{ px: 1, pt: 1.25 }}>
             {NAV_ITEMS.map((item) => {
               const selected = activeTab === item.key;
               const buttonContent = (
@@ -274,8 +273,8 @@ export default function App() {
                   sx={{
                     borderRadius: 2,
                     mb: 0.5,
-                    py: 1,
-                    px: 1.5,
+                    py: 0.85,
+                    px: 1.25,
                     justifyContent: collapsed ? "center" : "flex-start",
                     transition: THEME_TRANSITION,
                     "&.Mui-selected": {
@@ -289,10 +288,10 @@ export default function App() {
                 >
                   <ListItemIcon
                     sx={{
-                      minWidth: collapsed ? 0 : 36,
+                      minWidth: collapsed ? 0 : 32,
                       justifyContent: "center",
                       color: selected ? "primary.main" : "text.secondary",
-                      transition: "color 1.05s cubic-bezier(0.37, 0, 0.63, 1), min-width 0.25s ease",
+                      transition: "color 2.0s cubic-bezier(0.37, 0, 0.63, 1), min-width 0.25s ease",
                     }}
                   >
                     {item.icon}
@@ -301,7 +300,7 @@ export default function App() {
                     <ListItemText
                       primary={item.label}
                       primaryTypographyProps={{
-                        fontSize: "0.875rem",
+                        fontSize: "0.8125rem",
                         fontWeight: selected ? 600 : 500,
                         noWrap: true,
                       }}
@@ -321,8 +320,8 @@ export default function App() {
           </List>
         </Drawer>
 
-        <Box component="main" sx={{ flexGrow: 1, py: 3.5 }}>
-          <Toolbar sx={{ minHeight: 64 }} />
+        <Box component="main" sx={{ flexGrow: 1, py: 3 }}>
+          <Toolbar sx={{ minHeight: 58 }} />
           <Container maxWidth="xl">
             {activeTab === "dashboard" && (
               <DashboardTab

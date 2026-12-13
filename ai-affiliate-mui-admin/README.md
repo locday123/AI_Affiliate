@@ -1,6 +1,6 @@
-# AI Affiliate Studio (React + Material-UI v8)
+# AI Affiliate Studio (React + Material-UI v9)
 
-Hiệu ứng chuyển sáng/tối chậm rãi (`1.15s` ease-in-out) mô phỏng bóng đèn dimmer bật/tắt từ từ.
+Chuyển sáng/tối chậm rãi hơn (~2.2s) như bóng đèn dimmer và thu gọn cỡ chữ toàn trang cho dễ nhìn, cân đối.
 
 ## Chạy ứng dụng
 ```bash
