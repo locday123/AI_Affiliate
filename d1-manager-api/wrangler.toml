@@ -5,4 +5,4 @@ compatibility_date = "2026-03-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "ai_affiliate"
-database_id = "YOUR_D1_DATABASE_ID"
+database_id = "ed424e0c-6595-4f74-bc50-5c0b27c37f36"
