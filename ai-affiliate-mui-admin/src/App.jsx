@@ -71,6 +71,12 @@ export default function App() {
   const [hashtags, setHashtags] = useState([]);
   const [videos, setVideos] = useState([]);
   const [logs, setLogs] = useState([]);
+  const [auto24hConfig, setAuto24hConfig] = useState({
+    enabled: true,
+    daily_video_limit: 6,
+    slots_text: "08:30,11:30,14:30,17:30,20:00,21:30",
+    min_gap_minutes: 90,
+  });
 
   const [toast, setToast] = useState({ open: false, message: "", severity: "success" });
 
@@ -103,16 +109,20 @@ export default function App() {
 
   const loadAllData = useCallback(async () => {
     try {
-      const [pRes, hRes, vRes, lRes] = await Promise.all([
+      const [pRes, hRes, vRes, lRes, cfgRes] = await Promise.all([
         d1Api.list("products"),
         d1Api.list("hashtags"),
         d1Api.list("videos"),
         d1Api.list("publish_logs"),
+        d1Api.getAuto24hConfig().catch(() => null),
       ]);
       setProducts(pRes.data || []);
       setHashtags(hRes.data || []);
       setVideos(vRes.data || []);
       setLogs(lRes.data || []);
+      if (cfgRes?.data) {
+        setAuto24hConfig(cfgRes.data);
+      }
     } catch (err) {
       notify(err.message || "Lỗi tải dữ liệu từ D1", "error");
     }
@@ -390,6 +400,15 @@ export default function App() {
               <VideosTab
                 items={videos}
                 products={products}
+                auto24hConfig={auto24hConfig}
+                onSaveAuto24hConfig={async (cfgPayload) => {
+                  const res = await d1Api.updateAuto24hConfig(cfgPayload);
+                  if (res?.data) {
+                    setAuto24hConfig(res.data);
+                  }
+                  notify("Đã lưu cấu hình tự động 24h lên database D1!");
+                  await loadAllData();
+                }}
                 onFetchProductHashtags={async (productId) => {
                   const res = await d1Api.getProductHashtags(productId);
                   return res.data || [];
@@ -407,9 +426,10 @@ export default function App() {
                 onRunDueNow={async () => {
                   const res = await d1Api.runScheduledNow(null);
                   const count = res?.data?.total_videos_updated ?? 0;
+                  const created = res?.data?.auto_plan?.created_count ?? 0;
                   notify(
-                    count > 0
-                      ? `Đã chạy tự động ${count} mục tới giờ!`
+                    count > 0 || created > 0
+                      ? `Đã tạo ${created} lịch mới & chạy ${count} mục tới giờ!`
                       : "Chưa có mục nào tới ngày & giờ chạy"
                   );
                   await loadAllData();

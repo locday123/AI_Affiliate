@@ -16,8 +16,10 @@ import { handleActivePromptByKey } from "./routes/prompts.js";
 import {
   handleCreateSchedule,
   handleDeleteSchedule,
+  handleGetAuto24hConfig,
   handleRunSchedulesNow,
   handleSchedulesList,
+  handleUpdateAuto24hConfig,
   handleUpdateSchedule,
   runScheduledAiScripts,
 } from "./routes/schedules.js";
@@ -44,6 +46,17 @@ export default {
           database: "ai_affiliate",
           version: "v14",
         });
+      }
+
+      // Cấu hình tự động lên lịch 24h lưu trong D1: GET / PUT / PATCH /api/auto-24h/config
+      if (path === "/api/auto-24h/config") {
+        if (request.method === "GET") {
+          return handleGetAuto24hConfig(env);
+        }
+        if (request.method === "PUT" || request.method === "PATCH") {
+          const body = await request.json();
+          return handleUpdateAuto24hConfig(env, body);
+        }
       }
 
       // Chạy ngay các lịch tự động tạo kịch bản AI
@@ -91,7 +104,7 @@ export default {
         return handleActivePromptByKey(env, decodeURIComponent(activePromptMatch[1]));
       }
 
-      // Quản lý hashtag gắn theo từng sản phẩm: GET / PUT /api/products/:id/hashtags
+      // Quản lý hashtag gắn theo từng sản phẩm: GET / PUT / api/products/:id/hashtags
       const productHashtagsMatch = path.match(/^\/api\/products\/(\d+)\/hashtags$/);
       if (productHashtagsMatch) {
         const productId = productHashtagsMatch[1];

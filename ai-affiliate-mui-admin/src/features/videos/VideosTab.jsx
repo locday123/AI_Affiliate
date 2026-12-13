@@ -1,14 +1,16 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Box,
   Button,
   Card,
   CardContent,
   Chip,
+  FormControlLabel,
   IconButton,
   MenuItem,
   Paper,
   Stack,
+  Switch,
   Table,
   TableBody,
   TableCell,
@@ -21,6 +23,7 @@ import {
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
+import SaveIcon from "@mui/icons-material/Save";
 
 const INITIAL_FORM = {
   product_id: "",
@@ -31,6 +34,13 @@ const INITIAL_FORM = {
   hook_text: "",
   script_body: "",
   cta_text: "",
+};
+
+const INITIAL_CONFIG_FORM = {
+  enabled: true,
+  daily_video_limit: 6,
+  slots_text: "08:30,11:30,14:30,17:30,20:00,21:30",
+  min_gap_minutes: 90,
 };
 
 function formatScheduleDateTime(raw) {
@@ -48,6 +58,8 @@ function formatScheduleDateTime(raw) {
 export default function VideosTab({
   items,
   products = [],
+  auto24hConfig,
+  onSaveAuto24hConfig,
   onFetchProductHashtags,
   onCreate,
   onDelete,
@@ -55,6 +67,22 @@ export default function VideosTab({
 }) {
   const [form, setForm] = useState(INITIAL_FORM);
   const [runningDue, setRunningDue] = useState(false);
+  const [savingConfig, setSavingConfig] = useState(false);
+  const [cfgForm, setCfgForm] = useState(INITIAL_CONFIG_FORM);
+
+  useEffect(() => {
+    if (!auto24hConfig) return;
+    setCfgForm({
+      enabled: Boolean(auto24hConfig.enabled ?? true),
+      daily_video_limit: Number(auto24hConfig.daily_video_limit ?? auto24hConfig.dailyVideoLimit ?? 6),
+      slots_text:
+        auto24hConfig.slots_text ||
+        (Array.isArray(auto24hConfig.slots)
+          ? auto24hConfig.slots.join(",")
+          : INITIAL_CONFIG_FORM.slots_text),
+      min_gap_minutes: Number(auto24hConfig.min_gap_minutes ?? auto24hConfig.minGapMinutes ?? 90),
+    });
+  }, [auto24hConfig]);
 
   const productMap = useMemo(() => {
     const map = new Map();
@@ -113,8 +141,122 @@ export default function VideosTab({
     }
   };
 
+  const handleSaveConfig = async (e) => {
+    e.preventDefault();
+    if (!onSaveAuto24hConfig) return;
+    setSavingConfig(true);
+    try {
+      await onSaveAuto24hConfig({
+        enabled: cfgForm.enabled,
+        daily_video_limit: Number(cfgForm.daily_video_limit || 6),
+        slots_text: cfgForm.slots_text,
+        min_gap_minutes: Number(cfgForm.min_gap_minutes || 90),
+      });
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
   return (
     <Stack spacing={3}>
+      <Card variant="outlined">
+        <CardContent sx={{ p: 3 }}>
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            justifyContent="space-between"
+            alignItems={{ xs: "flex-start", sm: "center" }}
+            spacing={1.5}
+            sx={{ mb: 2 }}
+          >
+            <Box>
+              <Typography variant="subtitle1">
+                Cấu hình tự động lên lịch trong ngày (Lưu trên D1)
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Áp dụng cho các sản phẩm bật công tắc tự động — lưu trực tiếp vào bảng <code>auto_24h_config</code> trên database D1.
+              </Typography>
+            </Box>
+
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={cfgForm.enabled}
+                  onChange={(e) =>
+                    setCfgForm((prev) => ({ ...prev, enabled: e.target.checked }))
+                  }
+                />
+              }
+              label={cfgForm.enabled ? "Đang bật tự động 24h" : "Đang tắt tự động 24h"}
+            />
+          </Stack>
+
+          <Box component="form" onSubmit={handleSaveConfig}>
+            <Box
+              sx={{
+                display: "grid",
+                gridTemplateColumns: {
+                  xs: "1fr",
+                  sm: "repeat(2, 1fr)",
+                  md: "1fr 2.2fr 1fr auto",
+                },
+                gap: 2,
+                alignItems: "center",
+              }}
+            >
+              <TextField
+                type="number"
+                size="small"
+                label="Số lượng / ngày"
+                inputProps={{ min: 1, max: 50 }}
+                value={cfgForm.daily_video_limit}
+                onChange={(e) =>
+                  setCfgForm((prev) => ({
+                    ...prev,
+                    daily_video_limit: e.target.value,
+                  }))
+                }
+                fullWidth
+              />
+
+              <TextField
+                size="small"
+                label="Danh sách khung giờ (HH:mm, cách nhau dấu phẩy)"
+                value={cfgForm.slots_text}
+                onChange={(e) =>
+                  setCfgForm((prev) => ({ ...prev, slots_text: e.target.value }))
+                }
+                fullWidth
+              />
+
+              <TextField
+                type="number"
+                size="small"
+                label="Giãn cách tối thiểu (phút)"
+                inputProps={{ min: 15, max: 720 }}
+                value={cfgForm.min_gap_minutes}
+                onChange={(e) =>
+                  setCfgForm((prev) => ({
+                    ...prev,
+                    min_gap_minutes: e.target.value,
+                  }))
+                }
+                fullWidth
+              />
+
+              <Button
+                type="submit"
+                variant="contained"
+                startIcon={<SaveIcon fontSize="small" />}
+                disabled={savingConfig}
+                sx={{ height: 40, px: 2 }}
+              >
+                {savingConfig ? "Đang lưu..." : "Lưu cấu hình"}
+              </Button>
+            </Box>
+          </Box>
+        </CardContent>
+      </Card>
+
       <Card variant="outlined">
         <CardContent sx={{ p: 3 }}>
           <Stack
@@ -129,7 +271,7 @@ export default function VideosTab({
                 Lên lịch Kịch bản / Video (Tự chạy trực tiếp theo giờ đặt)
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                Hệ thống tự chia lịch trong ngày (tối đa 6 mục/ngày) cho các sản phẩm bật công tắc tự động — Cron 1 phút tự quét và cập nhật trạng thái khi tới giờ.
+                Hệ thống tự chia lịch trong ngày (tối đa {cfgForm.daily_video_limit} mục/ngày) cho các sản phẩm bật công tắc tự động — Cron 1 phút tự quét và cập nhật trạng thái khi tới giờ.
               </Typography>
             </Box>
 

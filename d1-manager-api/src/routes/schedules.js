@@ -50,7 +50,7 @@ function formatVnIsoLocal(ms) {
   const y = vnDate.getUTCFullYear();
   const m = String(vnDate.getUTCMonth() + 1).padStart(2, "0");
   const d = String(vnDate.getUTCDate()).padStart(2, "0");
-  const hh = String(vnDate.getUTCFullYear() ? vnDate.getUTCHours() : 0).padStart(2, "0");
+  const hh = String(vnDate.getUTCHours()).padStart(2, "0");
   const mm = String(vnDate.getUTCMinutes()).padStart(2, "0");
   return `${y}-${m}-${d}T${hh}:${mm}:00+07:00`;
 }
@@ -76,10 +76,11 @@ function parseSlots(rawSlots) {
   return valid.length > 0 ? valid : [...AUTO_24H_DEFAULTS.slots];
 }
 
-function getAuto24hConfig(env, overrides = {}) {
+function normalizeConfigRow(row, env, overrides = {}) {
   const enabledRaw =
     overrides.auto_24h_enabled ??
     overrides.enabled ??
+    (row ? Number(row.enabled ?? 1) === 1 : undefined) ??
     env?.AUTO_24H_ENABLED ??
     "true";
   const enabled =
@@ -90,6 +91,7 @@ function getAuto24hConfig(env, overrides = {}) {
   const limitRaw = Number(
     overrides.daily_video_limit ??
       overrides.dailyVideoLimit ??
+      row?.daily_video_limit ??
       env?.AUTO_24H_DAILY_LIMIT ??
       AUTO_24H_DEFAULTS.dailyVideoLimit
   );
@@ -100,6 +102,7 @@ function getAuto24hConfig(env, overrides = {}) {
   const gapRaw = Number(
     overrides.min_gap_minutes ??
       overrides.minGapMinutes ??
+      row?.min_gap_minutes ??
       env?.AUTO_24H_MIN_GAP_MINUTES ??
       AUTO_24H_DEFAULTS.minGapMinutes
   );
@@ -108,15 +111,67 @@ function getAuto24hConfig(env, overrides = {}) {
     : AUTO_24H_DEFAULTS.minGapMinutes;
 
   const slots = parseSlots(
-    overrides.schedule_slots ?? overrides.slots ?? env?.AUTO_24H_SLOTS
+    overrides.schedule_slots ??
+      overrides.slots ??
+      overrides.slots_text ??
+      row?.slots_text ??
+      env?.AUTO_24H_SLOTS
   );
 
   return {
+    id: row?.id ?? 1,
     enabled,
     dailyVideoLimit,
+    daily_video_limit: dailyVideoLimit,
     slots,
+    slots_text: slots.join(","),
     minGapMinutes,
+    min_gap_minutes: minGapMinutes,
+    updated_at: row?.updated_at || null,
   };
+}
+
+export async function getAuto24hConfigFromDb(env, overrides = {}) {
+  await ensureSchema(env);
+  let row = null;
+  if (env?.DB) {
+    row = await env.DB.prepare("SELECT * FROM auto_24h_config WHERE id = 1").first();
+  }
+  return normalizeConfigRow(row, env, overrides);
+}
+
+export async function saveAuto24hConfigToDb(env, body = {}) {
+  await ensureSchema(env);
+  const current = await getAuto24hConfigFromDb(env);
+  const next = normalizeConfigRow(null, env, {
+    enabled: body.enabled ?? body.auto_24h_enabled ?? current.enabled,
+    daily_video_limit:
+      body.daily_video_limit ?? body.dailyVideoLimit ?? current.dailyVideoLimit,
+    slots_text:
+      body.slots_text ?? body.schedule_slots ?? body.slots ?? current.slots_text,
+    min_gap_minutes:
+      body.min_gap_minutes ?? body.minGapMinutes ?? current.minGapMinutes,
+  });
+
+  await env.DB.prepare(
+    `INSERT INTO auto_24h_config (id, enabled, daily_video_limit, slots_text, min_gap_minutes, updated_at)
+     VALUES (1, ?, ?, ?, ?, datetime('now'))
+     ON CONFLICT(id) DO UPDATE SET
+       enabled = excluded.enabled,
+       daily_video_limit = excluded.daily_video_limit,
+       slots_text = excluded.slots_text,
+       min_gap_minutes = excluded.min_gap_minutes,
+       updated_at = datetime('now')`
+  )
+    .bind(
+      next.enabled ? 1 : 0,
+      next.dailyVideoLimit,
+      next.slots_text,
+      next.minGapMinutes
+    )
+    .run();
+
+  return getAuto24hConfigFromDb(env);
 }
 
 function buildSlotCandidateTimes(dayStartMs, slots, minGapMs, nowMs) {
@@ -126,7 +181,6 @@ function buildSlotCandidateTimes(dayStartMs, slots, minGapMs, nowMs) {
   for (const slotStr of slots) {
     const [hh, mm] = slotStr.split(":").map(Number);
     const slotMs = dayStartMs + (hh * 60 + mm) * 60 * 1000;
-    // Bỏ qua các mốc giờ trong ngày đã trôi qua quá 1 phút để không tạo lịch quá khứ
     if (slotMs < nowMs - 60 * 1000) continue;
     if (lastAcceptedMs !== null && slotMs - lastAcceptedMs < minGapMs) continue;
     candidates.push({ slot: slotStr, ms: slotMs });
@@ -163,7 +217,7 @@ function buildQueuedSchedulePayload(product, prodTags, slotMs, slotStr, dayStr) 
 
 export async function planDailySchedulesForEnabledProducts(env, options = {}) {
   await ensureSchema(env);
-  const config = getAuto24hConfig(env, options);
+  const config = await getAuto24hConfigFromDb(env, options);
   const nowMs = Number(options?.nowMs || Date.now());
 
   if (!config.enabled) {
@@ -245,7 +299,6 @@ export async function planDailySchedulesForEnabledProducts(env, options = {}) {
     };
   }
 
-  // Ưu tiên sản phẩm bật AI chưa có lịch hôm nay trước, sau đó mới xoay vòng tiếp nếu còn slot
   const freshProducts = enabledProducts.filter(
     (p) => !productHasActiveToday.has(Number(p.id))
   );
@@ -489,13 +542,23 @@ export async function handleRunSchedulesNow(env, body = {}) {
   return jsonOk(result);
 }
 
+export async function handleGetAuto24hConfig(env) {
+  const config = await getAuto24hConfigFromDb(env);
+  return jsonOk(config);
+}
+
+export async function handleUpdateAuto24hConfig(env, body = {}) {
+  const saved = await saveAuto24hConfigToDb(env, body);
+  return jsonOk(saved);
+}
+
 export async function handleSchedulesList(env) {
-  const config = getAuto24hConfig(env);
+  const config = await getAuto24hConfigFromDb(env);
   return jsonOk([{ id: 1, ...config }]);
 }
 
 export async function handleCreateSchedule(env, body = {}) {
-  const config = getAuto24hConfig(env, body);
+  const config = await getAuto24hConfigFromDb(env, body);
   const result = await planDailySchedulesForEnabledProducts(env, body);
   return jsonOk({ config, plan: result });
 }

@@ -59,6 +59,29 @@ export async function ensureSchema(env) {
     )`
   ).run();
 
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS auto_24h_config (
+      id INTEGER PRIMARY KEY,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      daily_video_limit INTEGER NOT NULL DEFAULT 6,
+      slots_text TEXT NOT NULL DEFAULT '08:30,11:30,14:30,17:30,20:00,21:30',
+      min_gap_minutes INTEGER NOT NULL DEFAULT 90,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`
+  ).run();
+
+  await env.DB.prepare(
+    `INSERT OR IGNORE INTO auto_24h_config (
+      id, enabled, daily_video_limit, slots_text, min_gap_minutes
+    ) VALUES (
+      1,
+      1,
+      6,
+      '08:30,11:30,14:30,17:30,20:00,21:30',
+      90
+    )`
+  ).run();
+
   // Tự kiểm tra cột thực tế của bảng videos trên D1 (tránh lỗi thiếu cột khi bảng tạo từ phiên bản cũ)
   try {
     const { results: cols } = await env.DB.prepare("PRAGMA table_info(videos)").all();
@@ -74,7 +97,6 @@ export async function ensureSchema(env) {
   } catch {
     // Bỏ qua nếu bảng videos chưa tồn tại hoặc cột đã được thêm đồng thời
   }
-
 
   // Tự kiểm tra và thêm cột ai_enabled trên bảng products (0 = tắt AI, 1 = bật AI)
   try {

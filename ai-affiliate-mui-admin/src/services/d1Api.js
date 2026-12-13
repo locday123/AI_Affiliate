@@ -42,6 +42,13 @@ export const d1Api = {
     }),
   // Xem lịch sử snapshot crawl của sản phẩm
   getProductSnapshots: (productId) => request(`/api/products/${productId}/snapshots`),
+  // Cấu hình tự động lên lịch 24h lưu trong D1
+  getAuto24hConfig: () => request("/api/auto-24h/config"),
+  updateAuto24hConfig: (payload) =>
+    request("/api/auto-24h/config", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
   // Quản lý lịch tự động tạo kịch bản AI
   listSchedules: () => request("/api/ai/schedules"),
   createSchedule: (payload) =>
