@@ -80,8 +80,23 @@ export default function App() {
   const [lampDimming, setLampDimming] = useState(false);
   const fadeTimerRef = useRef(null);
 
+  const [products, setProducts] = useState([]);
+  const [hashtags, setHashtags] = useState([]);
+  const [videos, setVideos] = useState([]);
+  const [logs, setLogs] = useState([]);
+  const [auto24hConfig, setAuto24hConfig] = useState({
+    enabled: true,
+    daily_video_limit: 6,
+    slots_text: "08:30,11:30,14:30,17:30,20:00,21:30",
+    min_gap_minutes: 90,
+  });
+
+  const [toast, setToast] = useState({ open: false, message: "", severity: "success" });
+
   const theme = useMemo(() => createAppTheme(colorMode), [colorMode]);
   const isDark = colorMode === "dark";
+  const currentDrawerWidth = collapsed ? DRAWER_COLLAPSED_WIDTH : DRAWER_EXPANDED_WIDTH;
+
   const dashboardStats = useMemo(() => {
     const todayKey = new Date().toLocaleDateString("en-CA", {
       timeZone: "Asia/Ho_Chi_Minh",
@@ -103,22 +118,6 @@ export default function App() {
       todayCreatedVideos: todayCreatedVideos.length,
     };
   }, [products.length, hashtags.length, videos]);
-
-
-  const currentDrawerWidth = collapsed ? DRAWER_COLLAPSED_WIDTH : DRAWER_EXPANDED_WIDTH;
-
-  const [products, setProducts] = useState([]);
-  const [hashtags, setHashtags] = useState([]);
-  const [videos, setVideos] = useState([]);
-  const [logs, setLogs] = useState([]);
-  const [auto24hConfig, setAuto24hConfig] = useState({
-    enabled: true,
-    daily_video_limit: 6,
-    slots_text: "08:30,11:30,14:30,17:30,20:00,21:30",
-    min_gap_minutes: 90,
-  });
-
-  const [toast, setToast] = useState({ open: false, message: "", severity: "success" });
 
   const notify = useCallback((message, severity = "success") => {
     setToast({ open: true, message, severity });
