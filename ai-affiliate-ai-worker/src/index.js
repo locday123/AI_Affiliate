@@ -1,8 +1,18 @@
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Requested-With",
+  "Access-Control-Max-Age": "86400",
 };
+
+function applyCorsHeaders(baseHeaders = {}) {
+  const headers = new Headers(baseHeaders);
+  headers.set("Access-Control-Allow-Origin", "*");
+  headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+  headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With");
+  headers.set("Access-Control-Max-Age", "86400");
+  return headers;
+}
 
 const DEFAULT_OPENROUTER_MODEL = "google/gemini-3.1-flash-lite";
 const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
@@ -10,20 +20,18 @@ const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 function jsonOk(data, status = 200) {
   return new Response(JSON.stringify({ success: true, data }), {
     status,
-    headers: {
+    headers: applyCorsHeaders({
       "Content-Type": "application/json; charset=utf-8",
-      ...CORS_HEADERS,
-    },
+    }),
   });
 }
 
 function jsonError(message, status = 400) {
   return new Response(JSON.stringify({ success: false, error: message }), {
     status,
-    headers: {
+    headers: applyCorsHeaders({
       "Content-Type": "application/json; charset=utf-8",
-      ...CORS_HEADERS,
-    },
+    }),
   });
 }
 
@@ -193,7 +201,7 @@ function parseScriptJson(rawText, product, hashtagsUsed, providerLabel) {
   }
 }
 
-async function callOpenRouterScript(env, product, hashtagsUsed) {
+async function callOpenRouterScript(env, product, hashtagsUsed, promptConfig = null, promptsList = []) {
   const apiKey = env?.OPENROUTER_API_KEY;
   if (!apiKey) {
     return {
@@ -368,7 +376,7 @@ async function handleGenerateVoice(env, body) {
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: CORS_HEADERS });
+      return new Response(null, { status: 204, headers: applyCorsHeaders() });
     }
 
     const url = new URL(request.url);

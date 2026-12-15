@@ -333,7 +333,7 @@ export default function VideosTab({
                 alignItems: "center",
               }}
             >
-              <TextField
+              <TextField name="video_s_l_ng_ng_y_1"
                 type="number"
                 size="small"
                 label="Số lượng / ngày"
@@ -348,7 +348,7 @@ export default function VideosTab({
                 fullWidth
               />
 
-              <TextField
+              <TextField name="video_danh_s_ch_khung_gi_hh_mm_2"
                 size="small"
                 label="Danh sách khung giờ (HH:mm, cách nhau dấu phẩy)"
                 value={cfgForm.slots_text}
@@ -358,7 +358,7 @@ export default function VideosTab({
                 fullWidth
               />
 
-              <TextField
+              <TextField name="video_gi_n_c_ch_t_i_thi_u_ph_t_3"
                 type="number"
                 size="small"
                 label="Giãn cách tối thiểu (phút)"
@@ -454,7 +454,7 @@ export default function VideosTab({
                   gap: 2.5,
                 }}
               >
-                <TextField
+                <TextField name="video_s_n_ph_m_4"
                   select
                   label="Sản phẩm *"
                   value={form.product_id}
@@ -498,7 +498,7 @@ export default function VideosTab({
                   fullWidth
                 />
 
-                <TextField
+                <TextField name="video_tr_ng_th_i_5"
                   select
                   label="Trạng thái"
                   value={form.status}
@@ -530,7 +530,7 @@ export default function VideosTab({
                   onChange={(e) => setForm({ ...form, title_caption: e.target.value })}
                   fullWidth
                 />
-                <TextField
+                <TextField name="video_hashtags_s_d_ng_t_i_n_t__6"
                   label="Hashtags sử dụng (tự điền từ sản phẩm nếu có)"
                   placeholder="#xuhuong #demoaffiliate..."
                   value={form.hashtags_used}
@@ -540,10 +540,12 @@ export default function VideosTab({
               </Box>
 
               <FormControl fullWidth size="small">
-                <InputLabel id="multi-prompt-select-label">
+                <InputLabel id="multi-prompt-select-label" htmlFor="multi-prompt-select">
                   Chọn Prompt cho AI đọc (có thể chọn nhiều Prompt)
                 </InputLabel>
                 <Select
+                  id="multi-prompt-select"
+                  name="video_ch_n_prompt_cho_ai_c_c_t_7"
                   labelId="multi-prompt-select-label"
                   multiple
                   label="Chọn Prompt cho AI đọc (có thể chọn nhiều Prompt)"
@@ -616,7 +618,7 @@ export default function VideosTab({
                   gap: 2.5,
                 }}
               >
-                <TextField
+                <TextField name="video_hook_3s_u_8"
                   label="Hook (3s đầu)"
                   value={form.hook_text}
                   onChange={(e) => setForm({ ...form, hook_text: e.target.value })}
@@ -624,7 +626,7 @@ export default function VideosTab({
                   rows={2}
                   fullWidth
                 />
-                <TextField
+                <TextField name="video_script_body_9"
                   label="Script Body"
                   value={form.script_body}
                   onChange={(e) => setForm({ ...form, script_body: e.target.value })}
@@ -632,7 +634,7 @@ export default function VideosTab({
                   rows={2}
                   fullWidth
                 />
-                <TextField
+                <TextField name="video_cta_10"
                   label="CTA"
                   value={form.cta_text}
                   onChange={(e) => setForm({ ...form, cta_text: e.target.value })}

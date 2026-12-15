@@ -64,7 +64,7 @@ export default function HashtagsTab({ items, onCreate, onDelete }) {
                 gap: 2.5,
               }}
             >
-              <TextField
+              <TextField name="hashtag_hashtag_1"
                 label="Hashtag"
                 value={form.tag}
                 onChange={(e) => setForm({ ...form, tag: e.target.value })}
@@ -72,7 +72,7 @@ export default function HashtagsTab({ items, onCreate, onDelete }) {
                 required
                 fullWidth
               />
-              <TextField
+              <TextField name="hashtag_ph_n_lo_i_2"
                 select
                 label="Phân loại"
                 value={form.category}
@@ -90,7 +90,7 @@ export default function HashtagsTab({ items, onCreate, onDelete }) {
                 placeholder="Gia dụng, Công nghệ..."
                 fullWidth
               />
-              <TextField
+              <TextField name="hashtag_i_m_t_ng_tr_ng_3"
                 label="Điểm tăng trưởng"
                 type="number"
                 inputProps={{ step: "0.1" }}

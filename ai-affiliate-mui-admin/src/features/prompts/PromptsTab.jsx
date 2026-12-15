@@ -139,7 +139,7 @@ export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete })
                   gap: 2,
                 }}
               >
-                <TextField
+                <TextField name="prompt_t_n_prompt_1"
                   size="small"
                   label="Tên Prompt *"
                   placeholder="VD: Hook đánh mạnh nỗi đau + So sánh giá"
@@ -149,7 +149,7 @@ export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete })
                   fullWidth
                 />
 
-                <TextField
+                <TextField name="prompt_nh_m_key_2"
                   select
                   size="small"
                   label="Nhóm / Key"
@@ -171,7 +171,7 @@ export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete })
                   fullWidth
                 />
 
-                <TextField
+                <TextField name="prompt_phi_n_b_n_3"
                   size="small"
                   type="number"
                   label="Phiên bản"
@@ -182,7 +182,7 @@ export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete })
                 />
               </Box>
 
-              <TextField
+              <TextField name="prompt_system_prompt_vai_tr_gi__4"
                 label="System Prompt (Vai trò, giọng văn & quy tắc cốt lõi cho AI) *"
                 value={form.system_prompt}
                 onChange={(e) => setForm((prev) => ({ ...prev, system_prompt: e.target.value }))}
@@ -192,7 +192,7 @@ export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete })
                 fullWidth
               />
 
-              <TextField
+              <TextField name="prompt_user_template_h_ng_d_n_c_5"
                 label="User Template (Hướng dẫn chi tiết & cách khai thác thông tin sản phẩm) *"
                 value={form.user_template}
                 onChange={(e) => setForm((prev) => ({ ...prev, user_template: e.target.value }))}

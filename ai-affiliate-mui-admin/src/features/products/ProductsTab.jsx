@@ -376,7 +376,7 @@ export default function ProductsTab({
               alignItems: "center",
             }}
           >
-            <TextField
+            <TextField name="product_t_n_s_n_ph_m_1"
               size="small"
               label="Tên sản phẩm *"
               placeholder="VD: Đèn bàn học chống cận..."
@@ -386,8 +386,11 @@ export default function ProductsTab({
             />
 
             <FormControl size="small">
-              <InputLabel>Nguồn</InputLabel>
+              <InputLabel id="product-source-label" htmlFor="product-source-select">Nguồn</InputLabel>
               <Select
+                id="product-source-select"
+                labelId="product-source-label"
+                name="product_ngu_n_2"
                 label="Nguồn"
                 value={form.source}
                 onChange={(e) => handleFieldChange("source", e.target.value)}
@@ -411,7 +414,7 @@ export default function ProductsTab({
               }}
             />
 
-            <TextField
+            <TextField name="product_hoa_h_ng_3"
               size="small"
               type="number"
               label="Hoa hồng"
@@ -431,8 +434,11 @@ export default function ProductsTab({
             sx={{ mt: 1.5 }}
           >
             <FormControl size="small" sx={{ flex: 1 }}>
-              <InputLabel>Hashtags đi chung với sản phẩm</InputLabel>
+              <InputLabel id="product-hashtags-label" htmlFor="product-hashtags-select">Hashtags đi chung với sản phẩm</InputLabel>
               <Select
+                id="product-hashtags-select"
+                labelId="product-hashtags-label"
+                name="product_hashtags_i_chung_v_i_s_n_4"
                 multiple
                 label="Hashtags đi chung với sản phẩm"
                 value={form.hashtag_ids}
@@ -522,35 +528,35 @@ export default function ProductsTab({
                   gap: 1.5,
                 }}
               >
-                <TextField
+                <TextField name="product_b_n_7_ng_y_5"
                   size="small"
                   type="number"
                   label="Bán 7 ngày"
                   value={form.sales_7d}
                   onChange={(e) => handleFieldChange("sales_7d", e.target.value)}
                 />
-                <TextField
+                <TextField name="product_b_n_30_ng_y_6"
                   size="small"
                   type="number"
                   label="Bán 30 ngày"
                   value={form.sales_30d}
                   onChange={(e) => handleFieldChange("sales_30d", e.target.value)}
                 />
-                <TextField
+                <TextField name="product_t_ng_l_t_b_n_7"
                   size="small"
                   type="number"
                   label="Tổng lượt bán"
                   value={form.sales_count}
                   onChange={(e) => handleFieldChange("sales_count", e.target.value)}
                 />
-                <TextField
+                <TextField name="product_t_n_kho_8"
                   size="small"
                   type="number"
                   label="Tồn kho"
                   value={form.stock}
                   onChange={(e) => handleFieldChange("stock", e.target.value)}
                 />
-                <TextField
+                <TextField name="product_sao_rating_9"
                   size="small"
                   type="number"
                   inputProps={{ step: "0.1", min: "0", max: "5" }}
@@ -558,7 +564,7 @@ export default function ProductsTab({
                   value={form.rating}
                   onChange={(e) => handleFieldChange("rating", e.target.value)}
                 />
-                <TextField
+                <TextField name="product_l_t_nh_gi_10"
                   size="small"
                   type="number"
                   label="Lượt đánh giá"
@@ -579,7 +585,7 @@ export default function ProductsTab({
                   mt: 1.5,
                 }}
               >
-                <TextField
+                <TextField name="product_video_koc_g_n_11"
                   size="small"
                   type="number"
                   label="Video KOC gắn"
@@ -588,21 +594,24 @@ export default function ProductsTab({
                     handleFieldChange("creator_video_count", e.target.value)
                   }
                 />
-                <TextField
+                <TextField name="product_m_sp_s_n_id_12"
                   size="small"
                   label="Mã SP sàn (ID)"
                   value={form.external_id}
                   onChange={(e) => handleFieldChange("external_id", e.target.value)}
                 />
-                <TextField
+                <TextField name="product_t_n_shop_13"
                   size="small"
                   label="Tên Shop"
                   value={form.shop_name}
                   onChange={(e) => handleFieldChange("shop_name", e.target.value)}
                 />
                 <FormControl size="small">
-                  <InputLabel>Trạng thái</InputLabel>
+                  <InputLabel id="product-status-label" htmlFor="product-status-select">Trạng thái</InputLabel>
                   <Select
+                    id="product-status-select"
+                    labelId="product-status-label"
+                    name="product_tr_ng_th_i_14"
                     label="Trạng thái"
                     value={form.status}
                     onChange={(e) => handleFieldChange("status", e.target.value)}
@@ -630,13 +639,13 @@ export default function ProductsTab({
                   value={form.category}
                   onChange={(e) => handleFieldChange("category", e.target.value)}
                 />
-                <TextField
+                <TextField name="product_link_s_n_ph_m_15"
                   size="small"
                   label="Link sản phẩm"
                   value={form.source_url}
                   onChange={(e) => handleFieldChange("source_url", e.target.value)}
                 />
-                <TextField
+                <TextField name="product_i_m_n_i_b_t_n_i_au_kh_ch_16"
                   size="small"
                   label="Điểm nổi bật / Nỗi đau khách hàng"
                   value={form.description}
@@ -812,8 +821,11 @@ export default function ProductsTab({
             bộ hashtag này làm mặc định.
           </Alert>
           <FormControl fullWidth size="small">
-            <InputLabel>Danh sách Hashtags của sản phẩm</InputLabel>
+            <InputLabel id="product-modal-hashtags-label" htmlFor="product-modal-hashtags-select">Danh sách Hashtags của sản phẩm</InputLabel>
             <Select
+              id="product-modal-hashtags-select"
+              labelId="product-modal-hashtags-label"
+              name="product_danh_s_ch_hashtags_c_a_s_17"
               multiple
               label="Danh sách Hashtags của sản phẩm"
               value={selectedHashtagIds}
