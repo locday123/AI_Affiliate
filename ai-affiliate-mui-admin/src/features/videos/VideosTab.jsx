@@ -626,24 +626,24 @@ export default function VideosTab({
                     label: "Hook (3s đầu)",
                     field: "hook_text",
                     value: form.hook_text,
-                    minRows: 10,
-                    maxRows: 40,
+                    rows: 10,
+                    minHeight: 240,
                   },
                   {
                     name: "video_script_body_9",
                     label: "Script Body",
                     field: "script_body",
                     value: form.script_body,
-                    minRows: 18,
-                    maxRows: 60,
+                    rows: 18,
+                    minHeight: 420,
                   },
                   {
                     name: "video_cta_10",
                     label: "CTA",
                     field: "cta_text",
                     value: form.cta_text,
-                    minRows: 10,
-                    maxRows: 40,
+                    rows: 10,
+                    minHeight: 240,
                   },
                 ].map((item) => (
                   <TextField
@@ -653,13 +653,12 @@ export default function VideosTab({
                     value={item.value}
                     onChange={(e) => setForm({ ...form, [item.field]: e.target.value })}
                     multiline
-                    minRows={item.minRows}
-                    maxRows={item.maxRows}
+                    rows={item.rows}
                     fullWidth
                     sx={{
                       "& .MuiInputBase-root": {
                         alignItems: "flex-start",
-                        minHeight: item.field === "script_body" ? 420 : 240,
+                        minHeight: item.minHeight,
                       },
                       "& .MuiInputBase-inputMultiline": {
                         overflowY: "auto !important",
