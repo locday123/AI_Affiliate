@@ -43,6 +43,7 @@ const INITIAL_FORM = {
   hook_text: "",
   script_body: "",
   cta_text: "",
+  script_notes: "",
 };
 
 const INITIAL_CONFIG_FORM = {
@@ -616,7 +617,7 @@ export default function VideosTab({
                     lg: "1fr 1.8fr 1fr",
                   },
                   gap: 2.5,
-                  alignItems: "stretch",
+                  alignItems: "start",
                 }}
               >
                 {[
@@ -625,24 +626,24 @@ export default function VideosTab({
                     label: "Hook (3s đầu)",
                     field: "hook_text",
                     value: form.hook_text,
-                    minRows: 8,
-                    maxRows: 16,
+                    minRows: 10,
+                    maxRows: 40,
                   },
                   {
                     name: "video_script_body_9",
                     label: "Script Body",
                     field: "script_body",
                     value: form.script_body,
-                    minRows: 12,
-                    maxRows: 24,
+                    minRows: 18,
+                    maxRows: 60,
                   },
                   {
                     name: "video_cta_10",
                     label: "CTA",
                     field: "cta_text",
                     value: form.cta_text,
-                    minRows: 8,
-                    maxRows: 16,
+                    minRows: 10,
+                    maxRows: 40,
                   },
                 ].map((item) => (
                   <TextField
@@ -658,15 +659,37 @@ export default function VideosTab({
                     sx={{
                       "& .MuiInputBase-root": {
                         alignItems: "flex-start",
+                        minHeight: item.field === "script_body" ? 420 : 240,
                       },
                       "& .MuiInputBase-inputMultiline": {
                         overflowY: "auto !important",
-                        lineHeight: 1.55,
+                        lineHeight: 1.6,
                       },
                     }}
                   />
                 ))}
               </Box>
+
+              <TextField
+                name="video_note_extra_11"
+                label="Ghi chú kịch bản / Cảnh quay / Nhịp đọc (tùy chọn — không gửi TTS)"
+                placeholder="Ví dụ: Cảnh quay cận cảnh sản phẩm, nhịp nói chậm rãi ở đoạn giải đáp băn khoăn..."
+                value={form.script_notes || ""}
+                onChange={(e) => setForm({ ...form, script_notes: e.target.value })}
+                multiline
+                minRows={3}
+                maxRows={12}
+                fullWidth
+                sx={{
+                  "& .MuiInputBase-root": {
+                    alignItems: "flex-start",
+                  },
+                  "& .MuiInputBase-inputMultiline": {
+                    overflowY: "auto !important",
+                    lineHeight: 1.55,
+                  },
+                }}
+              />
 
               {formAudioUrl && (
                 <Paper variant="outlined" sx={{ p: 1.5 }}>
