@@ -624,24 +624,24 @@ export default function VideosTab({
                     label: "Hook (3s đầu)",
                     field: "hook_text",
                     value: form.hook_text,
-                    minRows: 8,
-                    minHeight: 200,
+                    minRows: 2,
+                    minHeight: 64,
                   },
                   {
                     name: "video_script_body_9",
                     label: "Script Body",
                     field: "script_body",
                     value: form.script_body,
-                    minRows: 12,
-                    minHeight: 290,
+                    minRows: 4,
+                    minHeight: 112,
                   },
                   {
                     name: "video_cta_10",
                     label: "CTA",
                     field: "cta_text",
                     value: form.cta_text,
-                    minRows: 8,
-                    minHeight: 200,
+                    minRows: 2,
+                    minHeight: 64,
                   },
                 ].map((item) => (
                   <Box
@@ -690,6 +690,7 @@ export default function VideosTab({
                       className="no-native-resize-textarea"
                       style={{
                         width: "100%",
+                        minHeight: item.minHeight,
                         border: "none",
                         outline: "none",
                         background: "transparent",
@@ -697,7 +698,7 @@ export default function VideosTab({
                         fontFamily: "inherit",
                         fontSize: "0.95rem",
                         lineHeight: 1.6,
-                        resize: "vertical",
+                        resize: "none",
                         display: "block",
                       }}
                     />
