@@ -613,12 +613,9 @@ export default function VideosTab({
               <Box
                 sx={{
                   display: "grid",
-                  gridTemplateColumns: {
-                    xs: "1fr",
-                    lg: "1fr 1.8fr 1fr",
-                  },
+                  gridTemplateColumns: "1fr",
                   gap: 2.5,
-                  alignItems: "start",
+                  alignItems: "stretch",
                 }}
               >
                 {[
@@ -658,6 +655,9 @@ export default function VideosTab({
                       pt: 2.25,
                       pb: 1.5,
                       backgroundColor: "background.paper",
+                      "& textarea": {
+                        resize: "none !important",
+                      },
                       "&:focus-within": {
                         borderColor: "primary.main",
                         boxShadow: (theme) => `0 0 0 1px ${theme.palette.primary.main}`,
@@ -687,6 +687,7 @@ export default function VideosTab({
                       value={item.value}
                       onChange={(e) => setForm({ ...form, [item.field]: e.target.value })}
                       minRows={item.minRows}
+                      className="no-native-resize-textarea"
                       style={{
                         width: "100%",
                         minHeight: item.minHeight,
