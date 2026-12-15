@@ -4,6 +4,9 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };
 
+const DEFAULT_WORKERS_AI_MODEL = "@cf/meta/llama-3.1-8b-instruct";
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+
 function jsonOk(data, status = 200) {
   return new Response(JSON.stringify({ success: true, data }), {
     status,
@@ -35,7 +38,7 @@ function arrayBufferToBase64(buffer) {
   return btoa(binary);
 }
 
-function buildFallbackScript(product, hashtagsUsed) {
+function buildFallbackScript(product, hashtagsUsed, extra = {}) {
   const title = String(product?.title || "Sản phẩm nổi bật").trim();
   const priceNum = Number(product?.price || 0);
   const priceText = priceNum > 0 ? `${priceNum.toLocaleString("vi-VN")}đ` : "giá ưu đãi";
@@ -51,32 +54,18 @@ function buildFallbackScript(product, hashtagsUsed) {
     cta_text: "Bấm ngay giỏ hàng góc trái để xem ưu đãi hôm nay nhé!",
     hashtags_used: tags,
     provider: "local-template-fallback",
+    ...extra,
   };
 }
 
-async function handleGenerateScript(env, body) {
-  const product = body?.product || body || {};
+function buildScriptPrompt(product, hashtagsUsed) {
   const title = String(product?.title || "").trim();
-  if (!title) {
-    return jsonError("Thiếu tên sản phẩm (title) để sinh kịch bản", 400);
-  }
+  const priceText =
+    Number(product?.price || 0) > 0
+      ? `${Number(product.price).toLocaleString("vi-VN")} VND`
+      : "Chưa rõ giá";
 
-  const hashtagsUsed = String(body?.hashtags_used || product?.hashtags_used || "").trim();
-  const apiKey = env?.GEMINI_API_KEY;
-  const model = env?.GEMINI_MODEL || "gemini-2.5-flash";
-
-  if (!apiKey) {
-    return jsonOk({
-      ...buildFallbackScript(product, hashtagsUsed),
-      note: "Chưa cấu hình GEMINI_API_KEY trên ai-affiliate-ai-worker nên đang dùng mẫu dự phòng.",
-    });
-  }
-
-  const priceText = Number(product?.price || 0) > 0
-    ? `${Number(product.price).toLocaleString("vi-VN")} VND`
-    : "Chưa rõ giá";
-
-  const promptText = `Bạn là chuyên gia viết kịch bản video ngắn TikTok / Shopee Video chuyển đổi cao (tiếng Việt tự nhiên, súc tích 25-35 giây).
+  return `Bạn là chuyên gia viết kịch bản video ngắn TikTok / Shopee Video chuyển đổi cao (tiếng Việt tự nhiên, súc tích 25-35 giây).
 Thông tin sản phẩm:
 - Tên sản phẩm: ${title}
 - Ngành hàng: ${product?.category || "Chung"}
@@ -92,7 +81,42 @@ Hãy trả về DUY NHẤT một JSON hợp lệ (không bọc markdown) gồm �
   "cta_text": "Lời kêu gọi bấm giỏ hàng tự nhiên",
   "hashtags_used": "Chuỗi hashtags cách nhau bởi dấu cách"
 }`;
+}
 
+function parseScriptJson(rawText, product, hashtagsUsed, providerLabel) {
+  const text = String(rawText || "").trim();
+  if (!text) return null;
+
+  try {
+    const cleaned = text
+      .replace(/^```json\s*/i, "")
+      .replace(/^```\s*/i, "")
+      .replace(/```$/i, "")
+      .trim();
+    const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+    const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
+
+    return {
+      title_caption: parsed.title_caption || `${product.title} — Review nhanh`,
+      hook_text: parsed.hook_text || "",
+      script_body: parsed.script_body || "",
+      cta_text: parsed.cta_text || "",
+      hashtags_used: parsed.hashtags_used || hashtagsUsed || "#xuhuong #review",
+      provider: providerLabel,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function callGeminiScript(env, product, hashtagsUsed) {
+  const apiKey = env?.GEMINI_API_KEY;
+  if (!apiKey) {
+    return { ok: false, reason: "missing_gemini_key", detail: "Chưa cấu hình GEMINI_API_KEY" };
+  }
+
+  const model = env?.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+  const promptText = buildScriptPrompt(product, hashtagsUsed);
   const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -111,30 +135,138 @@ Hãy trả về DUY NHẤT một JSON hợp lệ (không bọc markdown) gồm �
 
   if (!res.ok) {
     const errText = await res.text();
-    return jsonError(`Lỗi Gemini API (${res.status}): ${errText.slice(0, 300)}`, 502);
+    return {
+      ok: false,
+      status: res.status,
+      reason: "gemini_http_error",
+      detail: `Lỗi Gemini API (${res.status}): ${errText.slice(0, 300)}`,
+    };
   }
 
   const data = await res.json();
   const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-  let parsed = null;
-  try {
-    const cleaned = rawText.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
-    parsed = JSON.parse(cleaned);
-  } catch {
-    return jsonOk({
-      ...buildFallbackScript(product, hashtagsUsed),
+  const parsed = parseScriptJson(rawText, product, hashtagsUsed, `gemini:${model}`);
+  if (!parsed) {
+    return {
+      ok: false,
+      reason: "gemini_parse_error",
+      detail: "Không phân tích được JSON từ phản hồi Gemini",
       raw_ai_text: rawText,
+    };
+  }
+
+  return { ok: true, data: parsed };
+}
+
+async function callWorkersAiScript(env, product, hashtagsUsed) {
+  if (!env?.AI || typeof env.AI.run !== "function") {
+    return {
+      ok: false,
+      reason: "missing_workers_ai_binding",
+      detail: "Chưa gắn binding [ai] trong wrangler.toml",
+    };
+  }
+
+  const model = env?.WORKERS_AI_MODEL || DEFAULT_WORKERS_AI_MODEL;
+  const promptText = buildScriptPrompt(product, hashtagsUsed);
+
+  try {
+    const aiResult = await env.AI.run(model, {
+      messages: [
+        {
+          role: "system",
+          content:
+            "Bạn là trợ lý viết kịch bản video ngắn tiếng Việt. Luôn trả về đúng định dạng JSON hợp lệ.",
+        },
+        {
+          role: "user",
+          content: promptText,
+        },
+      ],
+      temperature: 0.7,
+      max_tokens: 600,
+    });
+
+    const rawText =
+      typeof aiResult === "string"
+        ? aiResult
+        : aiResult?.response || aiResult?.result?.response || JSON.stringify(aiResult || "");
+
+    const parsed = parseScriptJson(rawText, product, hashtagsUsed, `workers-ai:${model}`);
+    if (parsed) {
+      return { ok: true, data: parsed };
+    }
+
+    const fallback = buildFallbackScript(product, hashtagsUsed, {
+      provider: `workers-ai:${model}`,
+      raw_ai_text: rawText,
+    });
+    return { ok: true, data: fallback };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: "workers_ai_error",
+      detail: err?.message || "Lỗi gọi Cloudflare Workers AI",
+    };
+  }
+}
+
+async function handleGenerateScript(env, body) {
+  const product = body?.product || body || {};
+  const title = String(product?.title || "").trim();
+  if (!title) {
+    return jsonError("Thiếu tên sản phẩm (title) để sinh kịch bản", 400);
+  }
+
+  const hashtagsUsed = String(body?.hashtags_used || product?.hashtags_used || "").trim();
+  const requestedProvider = String(body?.provider || env?.AI_PROVIDER || "auto")
+    .trim()
+    .toLowerCase();
+
+  // Chế độ ép gọi riêng Workers AI
+  if (requestedProvider === "workers-ai" || requestedProvider === "cf") {
+    const cfRes = await callWorkersAiScript(env, product, hashtagsUsed);
+    if (cfRes.ok) return jsonOk(cfRes.data);
+    const geminiFallback = await callGeminiScript(env, product, hashtagsUsed);
+    if (geminiFallback.ok) {
+      return jsonOk({
+        ...geminiFallback.data,
+        note: `Workers AI chưa khả dụng (${cfRes.detail}) nên đã tự chuyển sang Gemini.`,
+      });
+    }
+    return jsonOk(
+      buildFallbackScript(product, hashtagsUsed, {
+        note: `Workers AI & Gemini đều chưa khả dụng (${cfRes.detail}; ${geminiFallback.detail}) nên đang dùng mẫu dự phòng.`,
+      })
+    );
+  }
+
+  // Chế độ ép gọi riêng Gemini
+  if (requestedProvider === "gemini") {
+    const gemRes = await callGeminiScript(env, product, hashtagsUsed);
+    if (gemRes.ok) return jsonOk(gemRes.data);
+    return jsonError(gemRes.detail || "Lỗi gọi Gemini API", gemRes.status === 400 ? 400 : 502);
+  }
+
+  // Chế độ mặc định ("auto"): thử Gemini trước, nếu gặp lỗi (như lỗi vị trí 400 / thiếu key) thì tự thử Workers AI rồi mới tới mẫu dự phòng
+  const gemRes = await callGeminiScript(env, product, hashtagsUsed);
+  if (gemRes.ok) {
+    return jsonOk(gemRes.data);
+  }
+
+  const cfRes = await callWorkersAiScript(env, product, hashtagsUsed);
+  if (cfRes.ok) {
+    return jsonOk({
+      ...cfRes.data,
+      note: `Gemini tạm thời không khả dụng (${gemRes.detail}) — đã tự động dùng Cloudflare Workers AI.`,
     });
   }
 
-  return jsonOk({
-    title_caption: parsed.title_caption || `${title} — Review nhanh`,
-    hook_text: parsed.hook_text || "",
-    script_body: parsed.script_body || "",
-    cta_text: parsed.cta_text || "",
-    hashtags_used: parsed.hashtags_used || hashtagsUsed || "#xuhuong #review",
-    provider: `gemini:${model}`,
-  });
+  return jsonOk(
+    buildFallbackScript(product, hashtagsUsed, {
+      note: `Gemini (${gemRes.detail}) và Workers AI (${cfRes.detail}) đều chưa dùng được nên đang dùng mẫu dự phòng.`,
+    })
+  );
 }
 
 async function handleGenerateVoice(env, body) {
@@ -216,8 +348,12 @@ export default {
         return jsonOk({
           service: "ai-affiliate-ai-worker",
           mode: "standalone-ai-api",
-          version: "v14",
+          version: "v17",
+          ai_provider_mode: env?.AI_PROVIDER || "auto",
+          has_workers_ai_binding: Boolean(env?.AI && typeof env.AI.run === "function"),
+          workers_ai_model: env?.WORKERS_AI_MODEL || DEFAULT_WORKERS_AI_MODEL,
           has_gemini_key: Boolean(env?.GEMINI_API_KEY),
+          gemini_model: env?.GEMINI_MODEL || DEFAULT_GEMINI_MODEL,
           has_elevenlabs_key: Boolean(env?.ELEVENLABS_API_KEY),
           default_voice_id: env?.ELEVENLABS_VOICE_ID || "EXAVITQu4vr4xnSDxMaL",
         });
