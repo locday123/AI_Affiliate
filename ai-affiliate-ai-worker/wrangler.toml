@@ -1,11 +1,21 @@
 name = "ai-affiliate-ai-worker"
+
 main = "src/index.js"
+
 compatibility_date = "2026-03-01"
 
+
+
 [vars]
+
 GEMINI_MODEL = "gemini-2.5-flash"
+
 ELEVENLABS_VOICE_ID = "EXAVITQu4vr4xnSDxMaL"
+
 ELEVENLABS_MODEL_ID = "eleven_multilingual_v2"
+
 # Đặt secrets qua CLI (không commit key thật vào git):
+
 # npx wrangler secret put GEMINI_API_KEY
+
 # npx wrangler secret put ELEVENLABS_API_KEY
