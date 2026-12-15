@@ -624,24 +624,18 @@ export default function VideosTab({
                     label: "Hook (3s đầu)",
                     field: "hook_text",
                     value: form.hook_text,
-                    minRows: 2,
-                    minHeight: 64,
                   },
                   {
                     name: "video_script_body_9",
                     label: "Script Body",
                     field: "script_body",
                     value: form.script_body,
-                    minRows: 2,
-                    minHeight: 64,
                   },
                   {
                     name: "video_cta_10",
                     label: "CTA",
                     field: "cta_text",
                     value: form.cta_text,
-                    minRows: 2,
-                    minHeight: 64,
                   },
                 ].map((item) => (
                   <Box
@@ -652,8 +646,10 @@ export default function VideosTab({
                       borderColor: "divider",
                       borderRadius: 1,
                       px: 1.75,
-                      pt: 2.25,
-                      pb: 1.5,
+                      py: 1.35,
+                      minHeight: 56,
+                      display: "flex",
+                      alignItems: "center",
                       backgroundColor: "background.paper",
                       "& textarea": {
                         resize: "none !important",
@@ -686,18 +682,19 @@ export default function VideosTab({
                       name={item.name}
                       value={item.value}
                       onChange={(e) => setForm({ ...form, [item.field]: e.target.value })}
-                      minRows={item.minRows}
+                      minRows={1}
                       className="no-native-resize-textarea"
                       style={{
                         width: "100%",
-                        minHeight: item.minHeight,
                         border: "none",
                         outline: "none",
                         background: "transparent",
                         color: "inherit",
                         fontFamily: "inherit",
-                        fontSize: "0.95rem",
-                        lineHeight: 1.6,
+                        fontSize: "1rem",
+                        lineHeight: 1.4375,
+                        resize: "none",
+                        display: "block",
                       }}
                     />
                   </Box>
