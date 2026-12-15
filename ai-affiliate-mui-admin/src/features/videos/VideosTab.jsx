@@ -632,8 +632,8 @@ export default function VideosTab({
                     label: "Script Body",
                     field: "script_body",
                     value: form.script_body,
-                    minRows: 4,
-                    minHeight: 112,
+                    minRows: 2,
+                    minHeight: 64,
                   },
                   {
                     name: "video_cta_10",
@@ -698,8 +698,6 @@ export default function VideosTab({
                         fontFamily: "inherit",
                         fontSize: "0.95rem",
                         lineHeight: 1.6,
-                        resize: "none",
-                        display: "block",
                       }}
                     />
                   </Box>
