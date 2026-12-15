@@ -4,7 +4,12 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };
 
-const DEFAULT_WORKERS_AI_MODEL = "@cf/meta/llama-3.1-8b-instruct";
+const DEFAULT_WORKERS_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const FALLBACK_WORKERS_AI_MODELS = [
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  "@cf/meta/llama-3.1-8b-instruct-fp8",
+  "@cf/mistral/mistral-7b-instruct-v0.1",
+];
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 function jsonOk(data, status = 200) {
@@ -167,48 +172,60 @@ async function callWorkersAiScript(env, product, hashtagsUsed) {
     };
   }
 
-  const model = env?.WORKERS_AI_MODEL || DEFAULT_WORKERS_AI_MODEL;
+  const configuredModel = String(env?.WORKERS_AI_MODEL || "").trim();
+  const modelCandidates = [
+    ...(configuredModel ? [configuredModel] : []),
+    ...FALLBACK_WORKERS_AI_MODELS,
+  ].filter((m, idx, arr) => m && m !== "@cf/meta/infire-llama-3.1-8b-instruct" && arr.indexOf(m) === idx);
+
   const promptText = buildScriptPrompt(product, hashtagsUsed);
+  let lastError = "Lỗi gọi Cloudflare Workers AI";
 
-  try {
-    const aiResult = await env.AI.run(model, {
-      messages: [
-        {
-          role: "system",
-          content:
-            "Bạn là trợ lý viết kịch bản video ngắn tiếng Việt. Luôn trả về đúng định dạng JSON hợp lệ.",
-        },
-        {
-          role: "user",
-          content: promptText,
-        },
-      ],
-      temperature: 0.7,
-      max_tokens: 600,
-    });
+  for (const model of modelCandidates) {
+    try {
+      const aiResult = await env.AI.run(model, {
+        messages: [
+          {
+            role: "system",
+            content:
+              "Bạn là trợ lý viết kịch bản video ngắn tiếng Việt. Luôn trả về đúng định dạng JSON hợp lệ.",
+          },
+          {
+            role: "user",
+            content: promptText,
+          },
+        ],
+        temperature: 0.7,
+        max_tokens: 600,
+      });
 
-    const rawText =
-      typeof aiResult === "string"
-        ? aiResult
-        : aiResult?.response || aiResult?.result?.response || JSON.stringify(aiResult || "");
+      const rawText =
+        typeof aiResult === "string"
+          ? aiResult
+          : aiResult?.response || aiResult?.result?.response || JSON.stringify(aiResult || "");
 
-    const parsed = parseScriptJson(rawText, product, hashtagsUsed, `workers-ai:${model}`);
-    if (parsed) {
-      return { ok: true, data: parsed };
+      const parsed = parseScriptJson(rawText, product, hashtagsUsed, `workers-ai:${model}`);
+      if (parsed) {
+        return { ok: true, data: parsed };
+      }
+
+      const fallback = buildFallbackScript(product, hashtagsUsed, {
+        provider: `workers-ai:${model}`,
+        raw_ai_text: rawText,
+      });
+      return { ok: true, data: fallback };
+    } catch (err) {
+      lastError = err?.message || lastError;
+      // Nếu model bị deprecated hoặc không khả dụng thì tự thử model kế tiếp trong danh sách
+      continue;
     }
-
-    const fallback = buildFallbackScript(product, hashtagsUsed, {
-      provider: `workers-ai:${model}`,
-      raw_ai_text: rawText,
-    });
-    return { ok: true, data: fallback };
-  } catch (err) {
-    return {
-      ok: false,
-      reason: "workers_ai_error",
-      detail: err?.message || "Lỗi gọi Cloudflare Workers AI",
-    };
   }
+
+  return {
+    ok: false,
+    reason: "workers_ai_error",
+    detail: lastError,
+  };
 }
 
 async function handleGenerateScript(env, body) {
@@ -348,7 +365,7 @@ export default {
         return jsonOk({
           service: "ai-affiliate-ai-worker",
           mode: "standalone-ai-api",
-          version: "v17",
+          version: "v18",
           ai_provider_mode: env?.AI_PROVIDER || "auto",
           has_workers_ai_binding: Boolean(env?.AI && typeof env.AI.run === "function"),
           workers_ai_model: env?.WORKERS_AI_MODEL || DEFAULT_WORKERS_AI_MODEL,
