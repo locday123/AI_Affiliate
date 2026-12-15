@@ -690,7 +690,6 @@ export default function VideosTab({
                       className="no-native-resize-textarea"
                       style={{
                         width: "100%",
-                        minHeight: item.minHeight,
                         border: "none",
                         outline: "none",
                         background: "transparent",
