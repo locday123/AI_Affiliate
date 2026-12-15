@@ -123,8 +123,22 @@ function buildScriptPrompt(product, hashtagsUsed, promptConfig = null, promptsLi
 
   const activePrompts = normalizePromptsList(promptConfig, promptsList);
 
-  const defaultSystemPrompt =
-    "Bạn là chuyên gia viết kịch bản video ngắn TikTok / Shopee Video tại Việt Nam, chuyên viết kịch bản review ngắn 25-35 giây có tỷ lệ chuyển đổi cao, ngôn ngữ tự nhiên như người thật nói chuyện đời thường. Tránh văn dịch thuật cứng nhắc và tránh lặp cụm từ sáo rỗng. Luôn trả về DUY NHẤT một JSON hợp lệ.";
+  const combinedTextForLengthCheck = [
+    promptConfig?.system_prompt,
+    promptConfig?.user_template,
+    ...activePrompts.flatMap((p) => [p?.system_prompt, p?.user_template]),
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const wantsLongScript =
+    /(3\s*[-–]?\s*4\s*phút|2\s*[-–]?\s*3\s*phút|3\s*phút|4\s*phút|180\s*giây|240\s*giây|[23456]\d{2}\s*từ|chi tiết|dài)/i.test(
+      combinedTextForLengthCheck
+    );
+
+  const defaultSystemPrompt = wantsLongScript
+    ? "Bạn là chuyên gia viết kịch bản video review bán hàng dài 3-4 phút trên TikTok / Shopee Video tại Việt Nam. Viết lời thoại tự nhiên như người thật nói chuyện đời thường, triển khai đầy đủ từng ý, ví dụ và tình huống thực tế. TUYỆT ĐỐI KHÔNG tóm tắt ngắn gọn hay viết 1-2 câu cụt ngủn. Luôn trả về DUY NHẤT một JSON hợp lệ."
+    : "Bạn là chuyên gia viết kịch bản video review bán hàng TikTok / Shopee Video tại Việt Nam, giọng văn tự nhiên như người thật nói chuyện đời thường, cuốn hút và giàu thông tin thực tế. Không viết cụt ngủn hay sơ sài. Tránh văn dịch thuật cứng nhắc và tránh lặp cụm từ sáo rỗng. Luôn trả về DUY NHẤT một JSON hợp lệ.";
 
   let systemInstruction = defaultSystemPrompt;
   const customSections = [];
@@ -135,7 +149,11 @@ function buildScriptPrompt(product, hashtagsUsed, promptConfig = null, promptsLi
     const tplPart = renderPromptTemplate(p?.user_template, product, tags);
 
     if (idx === 0 && sysPart) {
-      systemInstruction = `${sysPart}\n\nQuy tắc kỹ thuật bắt buộc: Luôn trả về DUY NHẤT một JSON hợp lệ (không bọc markdown).`;
+      systemInstruction = `${sysPart}\n\nQuy tắc kỹ thuật bắt buộc: Luôn trả về DUY NHẤT một JSON hợp lệ (không bọc markdown).${
+        wantsLongScript
+          ? " Khi viết script_body, phải triển khai đủ ý dài tự nhiên theo yêu cầu thời lượng, không viết rút gọn thành vài câu ngắn."
+          : ""
+      }`;
     } else if (sysPart) {
       customSections.push(`### Chỉ dẫn bổ sung từ "${label}" (System):\n${sysPart}`);
     }
@@ -157,24 +175,28 @@ function buildScriptPrompt(product, hashtagsUsed, promptConfig = null, promptsLi
       ? `\n\nCác quy tắc & mẫu prompt do người dùng chọn (bắt buộc tuân thủ và kết hợp hài hòa):\n${customSections.join("\n\n")}`
       : `\n\nYêu cầu văn phong:\n- Hook 3 giây đầu đánh trúng vấn đề hoặc sự tò mò; thân bài nêu rõ 1-2 lợi ích sát nhu cầu và mức giá; CTA tự nhiên, nhẹ nhàng.`;
 
+  const scriptBodyInstruction = wantsLongScript
+    ? "Lời thoại thân bài DÀI, ĐẦY ĐỦ và TỰ NHIÊN (khoảng 300-450 từ nếu prompt yêu cầu video 3-4 phút), chia thành nhiều đoạn/ý liền mạch: đặt vấn đề & đồng cảm -> giới thiệu & lợi ích thực tế -> trải nghiệm/tình huống sử dụng & giải đáp băn khoăn. Không tóm tắt ngắn gọn."
+    : "Lời thoại chính đầy đủ, tự nhiên, phân tích trải nghiệm thực tế, lợi ích nổi bật và giải đáp băn khoăn người mua (viết mạch lạc, đủ ý, không viết quá ngắn/cụt ngủn)";
+
   const userPrompt = `${baseInfoBlock}${extraPromptBlock}
 
 Hãy trả về DUY NHẤT một JSON hợp lệ (không bọc markdown) gồm đúng 5 trường:
 {
-  "title_caption": "Caption đăng video ngắn gọn thu hút",
-  "hook_text": "Câu mở đầu 3 giây giữ chân người xem",
-  "script_body": "Nội dung chính nêu điểm đáng tiền & lợi ích rõ ràng",
-  "cta_text": "Lời kêu gọi bấm giỏ hàng tự nhiên",
-  "hashtags_used": "Chuỗi hashtags cách nhau bởi dấu cách"
+  "title_caption": "Caption đăng video thu hút, có điểm nhấn",
+  "hook_text": "Câu mở đầu 3 giây đầu gây tò mò hoặc đánh trúng nhu cầu/nỗi đau",
+  "script_body": "${scriptBodyInstruction}",
+  "cta_text": "Lời kêu gọi hành động rõ ràng, tự nhiên, khuyến khích xem/bấm giỏ hàng",
+  "hashtags_used": "Chuỗi hashtags liên quan cách nhau bởi dấu cách"
 }`;
 
   return {
     systemPrompt: systemInstruction,
     userPrompt,
     usedPromptNames: activePrompts.map((p, i) => p?.name || `Prompt #${i + 1}`),
+    wantsLongScript,
   };
 }
-
 function parseScriptJson(rawText, product, hashtagsUsed, providerLabel) {
   const text = String(rawText || "").trim();
   if (!text) return null;
@@ -244,7 +266,8 @@ async function callOpenRouterScript(env, product, hashtagsUsed, promptConfig = n
           content: builtPrompt.userPrompt,
         },
       ],
-      temperature: 0.8,
+      temperature: 0.85,
+      max_tokens: builtPrompt.wantsLongScript ? 4096 : 2048,
       response_format: { type: "json_object" },
     }),
   });

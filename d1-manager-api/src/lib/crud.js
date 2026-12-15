@@ -232,7 +232,36 @@ export async function handleCrudCreate(env, table, body) {
       .bind(...values)
       .run();
   } catch (dbErr) {
-    return jsonError(`Lỗi ghi D1 (${table}): ${dbErr?.message || String(dbErr)}`, 500);
+    const errMsg = dbErr?.message || String(dbErr);
+    if (
+      table === "prompts" &&
+      /UNIQUE constraint failed.*prompts\.(prompt_key,\s*version|version,\s*prompt_key)/i.test(errMsg)
+    ) {
+      try {
+        const verRow = await env.DB.prepare(
+          "SELECT COALESCE(MAX(version), 0) + 1 AS next_ver FROM prompts WHERE prompt_key = ?"
+        )
+          .bind(payload.prompt_key)
+          .first();
+        const nextVer = Number(verRow?.next_ver || 1);
+        payload.version = nextVer;
+        const retryCols = cfg.columns.filter((c) => payload[c] !== undefined);
+        const retryPlaceholders = retryCols.map(() => "?").join(", ");
+        const retryValues = retryCols.map((c) => payload[c]);
+        result = await env.DB.prepare(
+          `INSERT INTO ${table} (${retryCols.join(", ")}) VALUES (${retryPlaceholders})`
+        )
+          .bind(...retryValues)
+          .run();
+      } catch (retryErr) {
+        return jsonError(
+          `Lỗi ghi D1 (${table}): ${retryErr?.message || String(retryErr)}`,
+          500
+        );
+      }
+    } else {
+      return jsonError(`Lỗi ghi D1 (${table}): ${errMsg}`, 500);
+    }
   }
 
   const newId = result.meta?.last_row_id;

@@ -32,7 +32,7 @@ const INITIAL_FORM = {
   name: "",
   prompt_key: "script_hook_cta",
   model_name: DEFAULT_MODEL,
-  version: 1,
+  version: 2,
   system_prompt:
     "Bạn là chuyên gia viết kịch bản video ngắn TikTok / Shopee Video tại Việt Nam, giọng văn tự nhiên, đời thường, không sáo rỗng, tập trung chuyển đổi cao.",
   user_template:
@@ -44,6 +44,16 @@ export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete })
   const [form, setForm] = useState(INITIAL_FORM);
   const [editingId, setEditingId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const getNextVersionForKey = (key, list = items) => {
+    const targetKey = String(key || "script_hook_cta").trim();
+    const matching = (Array.isArray(list) ? list : []).filter(
+      (r) => String(r.prompt_key || "").trim() === targetKey
+    );
+    const maxVer = matching.reduce((acc, r) => Math.max(acc, Number(r.version || 0)), 0);
+    return maxVer > 0 ? maxVer + 1 : 1;
+  };
+
 
   const handleEdit = (row) => {
     setEditingId(row.id);
@@ -84,10 +94,14 @@ export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete })
       if (editingId && typeof onUpdate === "function") {
         await onUpdate(editingId, payload);
         setEditingId(null);
+        setForm(INITIAL_FORM);
       } else if (typeof onCreate === "function") {
         await onCreate(payload);
+        setForm({
+          ...INITIAL_FORM,
+          version: getNextVersionForKey(payload.prompt_key) + 1,
+        });
       }
-      setForm(INITIAL_FORM);
     } finally {
       setSubmitting(false);
     }
@@ -154,7 +168,14 @@ export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete })
                   size="small"
                   label="Nhóm / Key"
                   value={form.prompt_key}
-                  onChange={(e) => setForm((prev) => ({ ...prev, prompt_key: e.target.value }))}
+                  onChange={(e) => {
+                    const nextKey = e.target.value;
+                    setForm((prev) => ({
+                      ...prev,
+                      prompt_key: nextKey,
+                      version: editingId ? prev.version : getNextVersionForKey(nextKey),
+                    }));
+                  }}
                   fullWidth
                 >
                   <MenuItem value="script_hook_cta">script_hook_cta (Kịch bản tổng quát)</MenuItem>
