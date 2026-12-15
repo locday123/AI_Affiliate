@@ -4,13 +4,15 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };
 
+const DEFAULT_OPENROUTER_MODEL = "google/gemini-2.5-flash";
+const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 const DEFAULT_WORKERS_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const FALLBACK_WORKERS_AI_MODELS = [
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
   "@cf/meta/llama-3.1-8b-instruct-fp8",
   "@cf/mistral/mistral-7b-instruct-v0.1",
 ];
-const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 
 function jsonOk(data, status = 200) {
   return new Response(JSON.stringify({ success: true, data }), {
@@ -51,12 +53,12 @@ function buildFallbackScript(product, hashtagsUsed, extra = {}) {
   const tags = String(hashtagsUsed || "#xuhuong #review #affiliatetiktok").trim();
 
   return {
-    title_caption: `${title} (${priceText}) — Có đáng mua như lời đồn?`,
-    hook_text: `Dừng lại 3 giây nếu bạn đang tìm ${title} vừa gọn vừa tiết kiệm!`,
+    title_caption: `${title} (${priceText}) — Có đáng tiền để chốt ngay?`,
+    hook_text: `Nếu bạn đang tìm ${title} vừa gọn vừa tiết kiệm thì xem hết 30 giây này nhé!`,
     script_body: desc
-      ? `${title} nổi bật nhờ ${desc}. Mức giá tham khảo chỉ ${priceText}, dùng thực tế rất tiện và dễ chốt đơn.`
-      : `Trải nghiệm thực tế ${title}: thiết kế tiện dụng, dễ dùng hằng ngày mà mức giá chỉ khoảng ${priceText}.`,
-    cta_text: "Bấm ngay giỏ hàng góc trái để xem ưu đãi hôm nay nhé!",
+      ? `${title} ghi điểm nhờ ${desc}. Mức giá tham khảo chỉ ${priceText}, dùng hằng ngày rất tiện.`
+      : `Mình mới thử ${title} thấy khá gọn và dễ dùng mỗi ngày, mức giá tham khảo chỉ khoảng ${priceText}.`,
+    cta_text: "Bấm ngay giỏ hàng góc trái để săn ưu đãi hôm nay nhé!",
     hashtags_used: tags,
     provider: "local-template-fallback",
     ...extra,
@@ -70,19 +72,24 @@ function buildScriptPrompt(product, hashtagsUsed) {
       ? `${Number(product.price).toLocaleString("vi-VN")} VND`
       : "Chưa rõ giá";
 
-  return `Bạn là chuyên gia viết kịch bản video ngắn TikTok / Shopee Video chuyển đổi cao (tiếng Việt tự nhiên, súc tích 25-35 giây).
+  return `Bạn là người sáng tạo nội dung TikTok / Shopee Video tại Việt Nam, chuyên viết kịch bản review ngắn 25-35 giây có tỷ lệ chuyển đổi cao.
+Yêu cầu văn phong:
+- Viết tiếng Việt tự nhiên như người thật đang nói chuyện đời thường, câu ngắn gọn, dễ đọc thành lời thoại (voice-over).
+- Tránh văn dịch thuật cứng nhắc và tránh lặp các cụm từ sáo rỗng (như "đáng mua như lời đồn", "trải nghiệm thực tế").
+- Hook 3 giây đầu đánh trúng vấn đề hoặc sự tò mò của người xem; thân bài nêu rõ 1-2 lợi ích sát nhu cầu và mức giá; CTA tự nhiên, nhẹ nhàng.
+
 Thông tin sản phẩm:
 - Tên sản phẩm: ${title}
 - Ngành hàng: ${product?.category || "Chung"}
 - Giá bán: ${priceText}
-- Mô tả / điểm nổi bật: ${product?.description || "Sản phẩm bán chạy, đánh giá tốt"}
+- Mô tả / điểm nổi bật: ${product?.description || "Sản phẩm tiện dụng, bán chạy"}
 - Hashtags gợi ý: ${hashtagsUsed || "#xuhuong #review"}
 
 Hãy trả về DUY NHẤT một JSON hợp lệ (không bọc markdown) gồm đúng 5 trường:
 {
   "title_caption": "Caption đăng video ngắn gọn thu hút",
   "hook_text": "Câu mở đầu 3 giây giữ chân người xem",
-  "script_body": "Nội dung chính nêu trải nghiệm & lợi ích rõ ràng",
+  "script_body": "Nội dung chính nêu điểm đáng tiền & lợi ích rõ ràng",
   "cta_text": "Lời kêu gọi bấm giỏ hàng tự nhiên",
   "hashtags_used": "Chuỗi hashtags cách nhau bởi dấu cách"
 }`;
@@ -114,15 +121,92 @@ function parseScriptJson(rawText, product, hashtagsUsed, providerLabel) {
   }
 }
 
+async function callOpenRouterScript(env, product, hashtagsUsed) {
+  if (!apiKey) {
+    return {
+      ok: false,
+      reason: "missing_openrouter_key",
+      detail: "Chưa cấu hình OPENROUTER_API_KEY",
+    };
+  }
+
+  const baseUrl = String(env?.OPENROUTER_BASE_URL || DEFAULT_OPENROUTER_BASE_URL)
+    .trim()
+    .replace(/\/+$/, "");
+  const model = String(env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL).trim();
+  const promptText = buildScriptPrompt(product, hashtagsUsed);
+
+  const headers = {
+    Authorization: `Bearer ${apiKey}`,
+    "Content-Type": "application/json",
+    "X-Title": env?.OPENROUTER_APP_NAME || "AI Affiliate Studio",
+  };
+  if (env?.OPENROUTER_SITE_URL) {
+    headers["HTTP-Referer"] = String(env.OPENROUTER_SITE_URL).trim();
+  }
+
+  const res = await fetch(`${baseUrl}/chat/completions`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      model,
+      messages: [
+        {
+          role: "system",
+          content:
+            "Bạn là chuyên gia viết kịch bản video ngắn tiếng Việt tự nhiên, đời thường. Luôn trả về duy nhất JSON hợp lệ.",
+        },
+        {
+          role: "user",
+          content: promptText,
+        },
+      ],
+      temperature: 0.8,
+      response_format: { type: "json_object" },
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    return {
+      ok: false,
+      status: res.status,
+      reason: "openrouter_http_error",
+      detail: `Lỗi OpenRouter API (${res.status}): ${errText.slice(0, 300)}`,
+    };
+  }
+
+  const data = await res.json();
+  const messageContent = data?.choices?.[0]?.message?.content;
+  const rawText = Array.isArray(messageContent)
+    ? messageContent.map((part) => part?.text || "").join("")
+    : String(messageContent || "");
+
+  const parsed = parseScriptJson(rawText, product, hashtagsUsed, `openrouter:${model}`);
+  if (!parsed) {
+    return {
+      ok: false,
+      reason: "openrouter_parse_error",
+      detail: "Không phân tích được JSON từ phản hồi OpenRouter",
+      raw_ai_text: rawText,
+    };
+  }
+
+  return { ok: true, data: parsed };
+}
+
 async function callGeminiScript(env, product, hashtagsUsed) {
   const apiKey = env?.GEMINI_API_KEY;
   if (!apiKey) {
     return { ok: false, reason: "missing_gemini_key", detail: "Chưa cấu hình GEMINI_API_KEY" };
   }
 
+  const baseUrl = String(env?.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com")
+    .trim()
+    .replace(/\/+$/, "");
   const model = env?.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
   const promptText = buildScriptPrompt(product, hashtagsUsed);
-  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+  const geminiUrl = `${baseUrl}/v1beta/models/${encodeURIComponent(
     model
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
@@ -132,7 +216,7 @@ async function callGeminiScript(env, product, hashtagsUsed) {
     body: JSON.stringify({
       contents: [{ parts: [{ text: promptText }] }],
       generationConfig: {
-        temperature: 0.7,
+        temperature: 0.8,
         responseMimeType: "application/json",
       },
     }),
@@ -188,14 +272,14 @@ async function callWorkersAiScript(env, product, hashtagsUsed) {
           {
             role: "system",
             content:
-              "Bạn là trợ lý viết kịch bản video ngắn tiếng Việt. Luôn trả về đúng định dạng JSON hợp lệ.",
+              "Bạn là trợ lý viết kịch bản video ngắn tiếng Việt tự nhiên. Luôn trả về đúng định dạng JSON hợp lệ.",
           },
           {
             role: "user",
             content: promptText,
           },
         ],
-        temperature: 0.7,
+        temperature: 0.75,
         max_tokens: 600,
       });
 
@@ -216,7 +300,6 @@ async function callWorkersAiScript(env, product, hashtagsUsed) {
       return { ok: true, data: fallback };
     } catch (err) {
       lastError = err?.message || lastError;
-      // Nếu model bị deprecated hoặc không khả dụng thì tự thử model kế tiếp trong danh sách
       continue;
     }
   }
@@ -240,48 +323,79 @@ async function handleGenerateScript(env, body) {
     .trim()
     .toLowerCase();
 
+  // Chế độ ép gọi riêng OpenRouter (BYOK Gemini)
+  if (requestedProvider === "openrouter") {
+    const orRes = await callOpenRouterScript(env, product, hashtagsUsed);
+    if (orRes.ok) return jsonOk(orRes.data);
+    return jsonError(orRes.detail || "Lỗi gọi OpenRouter API", orRes.status === 400 ? 400 : 502);
+  }
+
   // Chế độ ép gọi riêng Workers AI
   if (requestedProvider === "workers-ai" || requestedProvider === "cf") {
     const cfRes = await callWorkersAiScript(env, product, hashtagsUsed);
     if (cfRes.ok) return jsonOk(cfRes.data);
-    const geminiFallback = await callGeminiScript(env, product, hashtagsUsed);
-    if (geminiFallback.ok) {
+    const orFallback = await callOpenRouterScript(env, product, hashtagsUsed);
+    if (orFallback.ok) {
       return jsonOk({
-        ...geminiFallback.data,
-        note: `Workers AI chưa khả dụng (${cfRes.detail}) nên đã tự chuyển sang Gemini.`,
+        ...orFallback.data,
+        note: `Workers AI chưa khả dụng (${cfRes.detail}) nên đã tự chuyển sang OpenRouter.`,
       });
     }
     return jsonOk(
       buildFallbackScript(product, hashtagsUsed, {
-        note: `Workers AI & Gemini đều chưa khả dụng (${cfRes.detail}; ${geminiFallback.detail}) nên đang dùng mẫu dự phòng.`,
+        note: `Workers AI & OpenRouter đều chưa khả dụng (${cfRes.detail}; ${orFallback.detail}) nên đang dùng mẫu dự phòng.`,
       })
     );
   }
 
-  // Chế độ ép gọi riêng Gemini
+  // Chế độ ép gọi riêng Gemini trực tiếp
   if (requestedProvider === "gemini") {
     const gemRes = await callGeminiScript(env, product, hashtagsUsed);
     if (gemRes.ok) return jsonOk(gemRes.data);
     return jsonError(gemRes.detail || "Lỗi gọi Gemini API", gemRes.status === 400 ? 400 : 502);
   }
 
-  // Chế độ mặc định ("auto"): thử Gemini trước, nếu gặp lỗi (như lỗi vị trí 400 / thiếu key) thì tự thử Workers AI rồi mới tới mẫu dự phòng
-  const gemRes = await callGeminiScript(env, product, hashtagsUsed);
-  if (gemRes.ok) {
-    return jsonOk(gemRes.data);
+  // Chế độ mặc định ("auto"):
+  // 1. Ưu tiên OpenRouter (BYOK Gemini -> tránh lỗi vị trí IP của Cloudflare Workers)
+  const errors = [];
+  if (env?.OPENROUTER_API_KEY) {
+    const orRes = await callOpenRouterScript(env, product, hashtagsUsed);
+    if (orRes.ok) {
+      return jsonOk(orRes.data);
+    }
+    errors.push(orRes.detail);
   }
 
+  // 2. Thử Gemini trực tiếp nếu có GEMINI_API_KEY
+  if (env?.GEMINI_API_KEY) {
+    const gemRes = await callGeminiScript(env, product, hashtagsUsed);
+    if (gemRes.ok) {
+      return jsonOk({
+        ...gemRes.data,
+        ...(errors.length > 0
+          ? { note: `OpenRouter tạm lỗi (${errors.join("; ")}) — đã chuyển sang Gemini trực tiếp.` }
+          : {}),
+      });
+    }
+    errors.push(gemRes.detail);
+  }
+
+  // 3. Fallback sang Cloudflare Workers AI
   const cfRes = await callWorkersAiScript(env, product, hashtagsUsed);
   if (cfRes.ok) {
     return jsonOk({
       ...cfRes.data,
-      note: `Gemini tạm thời không khả dụng (${gemRes.detail}) — đã tự động dùng Cloudflare Workers AI.`,
+      ...(errors.length > 0
+        ? { note: `${errors.join(" | ")} — đã tự động dùng Cloudflare Workers AI.` }
+        : {}),
     });
   }
+  errors.push(cfRes.detail);
 
+  // 4. Mẫu cục bộ cuối cùng
   return jsonOk(
     buildFallbackScript(product, hashtagsUsed, {
-      note: `Gemini (${gemRes.detail}) và Workers AI (${cfRes.detail}) đều chưa dùng được nên đang dùng mẫu dự phòng.`,
+      note: `${errors.join(" | ")} nên đang dùng mẫu dự phòng.`,
     })
   );
 }
@@ -365,8 +479,9 @@ export default {
         return jsonOk({
           service: "ai-affiliate-ai-worker",
           mode: "standalone-ai-api",
-          version: "v18",
+          version: "v19",
           ai_provider_mode: env?.AI_PROVIDER || "auto",
+          openrouter_model: env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL,
           has_workers_ai_binding: Boolean(env?.AI && typeof env.AI.run === "function"),
           workers_ai_model: env?.WORKERS_AI_MODEL || DEFAULT_WORKERS_AI_MODEL,
           has_gemini_key: Boolean(env?.GEMINI_API_KEY),

@@ -1,0 +1,9 @@
+.dev.vars
+.dev.vars.*
+*.env
+.env.*
+*.key
+*.secret
+secrets.local.*
+.wrangler/
+node_modules/
