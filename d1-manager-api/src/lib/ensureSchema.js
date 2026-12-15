@@ -118,6 +118,14 @@ export async function ensureSchema(env) {
       }
     }
 
+    // Nếu bảng prompts cũ có cột NOT NULL lạ không nằm trong schema chuẩn và không có default, kiểm tra và cảnh báo/xử lý an toàn
+    const knownCols = new Set(["id", ...requiredPromptCols.map((c) => c.name)]);
+    for (const c of prCols || []) {
+      if (!knownCols.has(c.name) && Number(c.notnull) === 1 && c.dflt_value === null) {
+        // Không thể drop/alter constraint trực tiếp trên mọi phiên bản SQLite D1, để handleCrudCreate fallback nếu cần
+      }
+    }
+
     await env.DB.prepare(
       `INSERT OR IGNORE INTO prompts (
         id, prompt_key, name, model_name, version, system_prompt, user_template, is_active

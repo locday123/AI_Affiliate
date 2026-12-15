@@ -224,11 +224,16 @@ export async function handleCrudCreate(env, table, body) {
   const placeholders = cols.map(() => "?").join(", ");
   const values = cols.map((c) => payload[c]);
 
-  const result = await env.DB.prepare(
-    `INSERT INTO ${table} (${cols.join(", ")}) VALUES (${placeholders})`
-  )
-    .bind(...values)
-    .run();
+  let result;
+  try {
+    result = await env.DB.prepare(
+      `INSERT INTO ${table} (${cols.join(", ")}) VALUES (${placeholders})`
+    )
+      .bind(...values)
+      .run();
+  } catch (dbErr) {
+    return jsonError(`Lỗi ghi D1 (${table}): ${dbErr?.message || String(dbErr)}`, 500);
+  }
 
   const newId = result.meta?.last_row_id;
   const created = await env.DB.prepare(`SELECT * FROM ${table} WHERE id = ?`)
