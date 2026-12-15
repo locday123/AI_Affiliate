@@ -697,7 +697,7 @@ export default function VideosTab({
                         fontFamily: "inherit",
                         fontSize: "0.95rem",
                         lineHeight: 1.6,
-                        resize: "none",
+                        resize: "vertical",
                         display: "block",
                       }}
                     />
