@@ -24,6 +24,7 @@ import {
   TableRow,
   TextField,
   Tooltip,
+  TextareaAutosize,
   Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
@@ -626,46 +627,81 @@ export default function VideosTab({
                     label: "Hook (3s đầu)",
                     field: "hook_text",
                     value: form.hook_text,
-                    rows: 10,
-                    minHeight: 240,
+                    minRows: 8,
+                    minHeight: 200,
                   },
                   {
                     name: "video_script_body_9",
                     label: "Script Body",
                     field: "script_body",
                     value: form.script_body,
-                    rows: 18,
-                    minHeight: 420,
+                    minRows: 12,
+                    minHeight: 290,
                   },
                   {
                     name: "video_cta_10",
                     label: "CTA",
                     field: "cta_text",
                     value: form.cta_text,
-                    rows: 10,
-                    minHeight: 240,
+                    minRows: 8,
+                    minHeight: 200,
                   },
                 ].map((item) => (
-                  <TextField
+                  <Box
                     key={item.field}
-                    name={item.name}
-                    label={item.label}
-                    value={item.value}
-                    onChange={(e) => setForm({ ...form, [item.field]: e.target.value })}
-                    multiline
-                    rows={item.rows}
-                    fullWidth
                     sx={{
-                      "& .MuiInputBase-root": {
-                        alignItems: "flex-start",
-                        minHeight: item.minHeight,
-                      },
-                      "& .MuiInputBase-inputMultiline": {
-                        overflowY: "auto !important",
-                        lineHeight: 1.6,
+                      position: "relative",
+                      border: "1px solid",
+                      borderColor: "divider",
+                      borderRadius: 1,
+                      px: 1.75,
+                      pt: 2.25,
+                      pb: 1.5,
+                      backgroundColor: "background.paper",
+                      "&:focus-within": {
+                        borderColor: "primary.main",
+                        boxShadow: (theme) => `0 0 0 1px ${theme.palette.primary.main}`,
                       },
                     }}
-                  />
+                  >
+                    <Typography
+                      component="label"
+                      htmlFor={item.name}
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{
+                        position: "absolute",
+                        top: -9,
+                        left: 10,
+                        px: 0.75,
+                        backgroundColor: "background.paper",
+                        lineHeight: 1.2,
+                        fontWeight: 500,
+                      }}
+                    >
+                      {item.label}
+                    </Typography>
+                    <TextareaAutosize
+                      id={item.name}
+                      name={item.name}
+                      value={item.value}
+                      onChange={(e) => setForm({ ...form, [item.field]: e.target.value })}
+                      minRows={item.minRows}
+                      style={{
+                        width: "100%",
+                        minHeight: item.minHeight,
+                        border: "none",
+                        outline: "none",
+                        background: "transparent",
+                        color: "inherit",
+                        fontFamily: "inherit",
+                        fontSize: "0.95rem",
+                        lineHeight: 1.6,
+                        resize: "none",
+                        display: "block",
+                      }}
+                    />
+                  </Box>
                 ))}
               </Box>
 
