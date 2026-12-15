@@ -613,35 +613,55 @@ export default function VideosTab({
                   display: "grid",
                   gridTemplateColumns: {
                     xs: "1fr",
-                    md: "repeat(3, 1fr)",
+                    md: "repeat(3, minmax(0, 1fr))",
                   },
+                  gridAutoRows: "1fr",
                   gap: 2.5,
+                  alignItems: "stretch",
                 }}
               >
-                <TextField name="video_hook_3s_u_8"
-                  label="Hook (3s đầu)"
-                  value={form.hook_text}
-                  onChange={(e) => setForm({ ...form, hook_text: e.target.value })}
-                  multiline
-                  rows={2}
-                  fullWidth
-                />
-                <TextField name="video_script_body_9"
-                  label="Script Body"
-                  value={form.script_body}
-                  onChange={(e) => setForm({ ...form, script_body: e.target.value })}
-                  multiline
-                  rows={2}
-                  fullWidth
-                />
-                <TextField name="video_cta_10"
-                  label="CTA"
-                  value={form.cta_text}
-                  onChange={(e) => setForm({ ...form, cta_text: e.target.value })}
-                  multiline
-                  rows={2}
-                  fullWidth
-                />
+                {[
+                  {
+                    name: "video_hook_3s_u_8",
+                    label: "Hook (3s đầu)",
+                    field: "hook_text",
+                    value: form.hook_text,
+                  },
+                  {
+                    name: "video_script_body_9",
+                    label: "Script Body",
+                    field: "script_body",
+                    value: form.script_body,
+                  },
+                  {
+                    name: "video_cta_10",
+                    label: "CTA",
+                    field: "cta_text",
+                    value: form.cta_text,
+                  },
+                ].map((item) => (
+                  <TextField
+                    key={item.field}
+                    name={item.name}
+                    label={item.label}
+                    value={item.value}
+                    onChange={(e) => setForm({ ...form, [item.field]: e.target.value })}
+                    multiline
+                    minRows={4}
+                    fullWidth
+                    sx={{
+                      height: "100%",
+                      "& .MuiInputBase-root": {
+                        height: "100%",
+                        alignItems: "flex-start",
+                      },
+                      "& .MuiInputBase-inputMultiline": {
+                        height: "100% !important",
+                        overflow: "hidden !important",
+                      },
+                    }}
+                  />
+                ))}
               </Box>
 
               {formAudioUrl && (
