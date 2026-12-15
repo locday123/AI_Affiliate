@@ -439,6 +439,7 @@ export default function App() {
                 items={videos}
                 products={products}
                 auto24hConfig={auto24hConfig}
+                onNotify={notify}
                 onSaveAuto24hConfig={async (cfgPayload) => {
                   const res = await d1Api.updateAuto24hConfig(cfgPayload);
                   if (res?.data) {

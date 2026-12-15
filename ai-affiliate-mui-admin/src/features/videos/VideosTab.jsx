@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  Alert,
   Box,
   Button,
   Card,
@@ -18,12 +19,17 @@ import {
   TableHead,
   TableRow,
   TextField,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import SaveIcon from "@mui/icons-material/Save";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import RecordVoiceOverIcon from "@mui/icons-material/RecordVoiceOver";
+import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
+import { aiApi, getSavedAiApiUrl, saveAiApiUrl } from "../../services/aiApi.js";
 
 const INITIAL_FORM = {
   product_id: "",
@@ -64,11 +70,23 @@ export default function VideosTab({
   onCreate,
   onDelete,
   onRunDueNow,
+  onNotify,
 }) {
   const [form, setForm] = useState(INITIAL_FORM);
   const [runningDue, setRunningDue] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
   const [cfgForm, setCfgForm] = useState(INITIAL_CONFIG_FORM);
+
+  // Standalone AI API state
+  const [aiBaseUrl, setAiBaseUrl] = useState(() => getSavedAiApiUrl());
+  const [voiceId, setVoiceId] = useState("EXAVITQu4vr4xnSDxMaL");
+  const [testingAi, setTestingAi] = useState(false);
+  const [generatingScript, setGeneratingScript] = useState(false);
+  const [generatingFormVoice, setGeneratingFormVoice] = useState(false);
+  const [formAudioUrl, setFormAudioUrl] = useState("");
+  const [rowAudioMap, setRowAudioMap] = useState({});
+  const [rowVoiceLoadingId, setRowVoiceLoadingId] = useState(null);
+  const [aiStatusMsg, setAiStatusMsg] = useState("");
 
   useEffect(() => {
     if (!auto24hConfig) return;
@@ -92,8 +110,17 @@ export default function VideosTab({
     return map;
   }, [products]);
 
+  const notify = (msg, severity = "success") => {
+    if (typeof onNotify === "function") {
+      onNotify(msg, severity);
+    } else {
+      setAiStatusMsg(msg);
+    }
+  };
+
   const handleSelectProduct = async (productIdValue) => {
     const prod = productMap.get(Number(productIdValue));
+    setFormAudioUrl("");
     setForm((prev) => ({
       ...prev,
       product_id: productIdValue,
@@ -108,6 +135,120 @@ export default function VideosTab({
         .map((h) => (h.tag.startsWith("#") ? h.tag : `#${h.tag}`))
         .join(" ");
       setForm((prev) => ({ ...prev, hashtags_used: joined }));
+    }
+  };
+
+  const handleTestAiConnection = async () => {
+    setTestingAi(true);
+    try {
+      saveAiApiUrl(aiBaseUrl);
+      const res = await aiApi.health(aiBaseUrl);
+      const info = res?.data || {};
+      const msg = `Kết nối AI API thành công (${info.service || "worker"}) · Gemini: ${
+        info.has_gemini_key ? "Đã gắn key" : "Chưa gắn key"
+      } · ElevenLabs: ${info.has_elevenlabs_key ? "Đã gắn key" : "Chưa gắn key"}`;
+      setAiStatusMsg(msg);
+      notify(msg, "success");
+    } catch (err) {
+      const msg = err.message || "Không kết nối được tới AI Worker";
+      setAiStatusMsg(msg);
+      notify(msg, "error");
+    } finally {
+      setTestingAi(false);
+    }
+  };
+
+  const handleAiGenerateScript = async () => {
+    const prod = productMap.get(Number(form.product_id));
+    if (!prod) {
+      notify("Vui lòng chọn sản phẩm trước khi gọi AI viết kịch bản", "warning");
+      return;
+    }
+
+    setGeneratingScript(true);
+    try {
+      saveAiApiUrl(aiBaseUrl);
+      const res = await aiApi.generateScript(
+        {
+          product: prod,
+          hashtags_used: form.hashtags_used,
+        },
+        aiBaseUrl
+      );
+      const d = res?.data || {};
+      setForm((prev) => ({
+        ...prev,
+        title_caption: d.title_caption || prev.title_caption,
+        hook_text: d.hook_text || prev.hook_text,
+        script_body: d.script_body || prev.script_body,
+        cta_text: d.cta_text || prev.cta_text,
+        hashtags_used: d.hashtags_used || prev.hashtags_used,
+      }));
+      notify(
+        d.note
+          ? `Đã tạo kịch bản mẫu (${d.note})`
+          : `AI (${d.provider || "worker"}) đã viết xong kịch bản!`,
+        "success"
+      );
+    } catch (err) {
+      notify(err.message || "Lỗi gọi AI Worker sinh kịch bản", "error");
+    } finally {
+      setGeneratingScript(false);
+    }
+  };
+
+  const handleGenerateFormVoice = async () => {
+    if (!form.hook_text && !form.script_body && !form.cta_text) {
+      notify("Vui lòng nhập hoặc dùng AI tạo nội dung Hook / Script / CTA trước", "warning");
+      return;
+    }
+
+    setGeneratingFormVoice(true);
+    try {
+      saveAiApiUrl(aiBaseUrl);
+      const res = await aiApi.generateVoice(
+        {
+          hook_text: form.hook_text,
+          script_body: form.script_body,
+          cta_text: form.cta_text,
+          voice_id: voiceId.trim() || undefined,
+        },
+        aiBaseUrl
+      );
+      const audioUrl = res?.data?.audio_data_url || "";
+      setFormAudioUrl(audioUrl);
+      notify(
+        `Đã tạo thoại ElevenLabs (${res?.data?.character_count || 0} ký tự)!`,
+        "success"
+      );
+    } catch (err) {
+      notify(err.message || "Lỗi gọi ElevenLabs qua AI Worker", "error");
+    } finally {
+      setGeneratingFormVoice(false);
+    }
+  };
+
+  const handleGenerateRowVoice = async (row) => {
+    setRowVoiceLoadingId(row.id);
+    try {
+      saveAiApiUrl(aiBaseUrl);
+      const res = await aiApi.generateVoice(
+        {
+          hook_text: row.hook_text,
+          script_body: row.script_body,
+          cta_text: row.cta_text,
+          text: !row.hook_text && !row.script_body && !row.cta_text ? row.title_caption : "",
+          voice_id: voiceId.trim() || undefined,
+        },
+        aiBaseUrl
+      );
+      const audioUrl = res?.data?.audio_data_url || "";
+      setRowAudioMap((prev) => ({ ...prev, [row.id]: audioUrl }));
+      notify(`Đã tạo thoại ElevenLabs cho kịch bản #${row.id}!`, "success");
+    } catch (err) {
+      notify(err.message || "Lỗi tạo thoại ElevenLabs", "error");
+    } finally {
+      setRowVoiceLoadingId(null);
     }
   };
 
@@ -129,6 +270,7 @@ export default function VideosTab({
       cta_text: form.cta_text.trim() || null,
     });
     setForm(INITIAL_FORM);
+    setFormAudioUrl("");
   };
 
   const handleRunDue = async () => {
@@ -159,6 +301,72 @@ export default function VideosTab({
 
   return (
     <Stack spacing={3}>
+      <Card variant="outlined">
+        <CardContent sx={{ p: 3 }}>
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            justifyContent="space-between"
+            alignItems={{ xs: "flex-start", sm: "center" }}
+            spacing={1.5}
+            sx={{ mb: 2 }}
+          >
+            <Box>
+              <Typography variant="subtitle1">
+                Kết nối AI API Độc Lập (Gemini Kịch bản + ElevenLabs Thoại)
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Chạy trên Worker riêng <code>ai-affiliate-ai-worker</code> — tách biệt hoàn toàn khỏi backend database <code>d1-manager-api</code>.
+              </Typography>
+            </Box>
+
+            <Button
+              type="button"
+              size="small"
+              variant="outlined"
+              startIcon={<CheckCircleOutlineIcon fontSize="small" />}
+              disabled={testingAi}
+              onClick={handleTestAiConnection}
+            >
+              {testingAi ? "Đang kiểm tra..." : "Lưu & Kiểm tra AI API"}
+            </Button>
+          </Stack>
+
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: {
+                xs: "1fr",
+                md: "2fr 1fr",
+              },
+              gap: 2,
+            }}
+          >
+            <TextField
+              size="small"
+              label="Endpoint AI Worker riêng (AI_API_BASE_URL)"
+              value={aiBaseUrl}
+              onChange={(e) => setAiBaseUrl(e.target.value)}
+              placeholder="https://ai-affiliate-ai-worker.<subdomain>.workers.dev"
+              fullWidth
+            />
+            <TextField
+              size="small"
+              label="ElevenLabs Voice ID"
+              value={voiceId}
+              onChange={(e) => setVoiceId(e.target.value)}
+              placeholder="EXAVITQu4vr4xnSDxMaL"
+              fullWidth
+            />
+          </Box>
+
+          {aiStatusMsg && (
+            <Alert severity="info" sx={{ mt: 1.5 }}>
+              {aiStatusMsg}
+            </Alert>
+          )}
+        </CardContent>
+      </Card>
+
       <Card variant="outlined">
         <CardContent sx={{ p: 3 }}>
           <Stack
@@ -268,23 +476,48 @@ export default function VideosTab({
           >
             <Box>
               <Typography variant="subtitle1">
-                Lên lịch Kịch bản / Video (Tự chạy trực tiếp theo giờ đặt)
+                Lên lịch Kịch bản / Video &amp; Tạo thoại AI
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                Hệ thống tự chia lịch trong ngày (tối đa {cfgForm.daily_video_limit} mục/ngày) cho các sản phẩm bật công tắc tự động — Cron 1 phút tự quét và cập nhật trạng thái khi tới giờ.
+                Dùng nút <strong>AI viết kịch bản</strong> hoặc <strong>Tạo thoại ElevenLabs</strong> trực tiếp qua AI Worker riêng trước khi lưu lịch.
               </Typography>
             </Box>
 
-            <Button
-              type="button"
-              size="small"
-              variant="outlined"
-              startIcon={<PlayArrowIcon fontSize="small" />}
-              disabled={runningDue}
-              onClick={handleRunDue}
-            >
-              {runningDue ? "Đang quét..." : "Quét các mục tới giờ ngay"}
-            </Button>
+            <Stack direction="row" spacing={1} flexWrap="wrap">
+              <Button
+                type="button"
+                size="small"
+                variant="outlined"
+                color="secondary"
+                startIcon={<AutoAwesomeIcon fontSize="small" />}
+                disabled={!form.product_id || generatingScript}
+                onClick={handleAiGenerateScript}
+              >
+                {generatingScript ? "AI đang viết..." : "AI viết kịch bản"}
+              </Button>
+
+              <Button
+                type="button"
+                size="small"
+                variant="outlined"
+                startIcon={<RecordVoiceOverIcon fontSize="small" />}
+                disabled={generatingFormVoice}
+                onClick={handleGenerateFormVoice}
+              >
+                {generatingFormVoice ? "Đang tạo thoại..." : "Tạo thoại ElevenLabs"}
+              </Button>
+
+              <Button
+                type="button"
+                size="small"
+                variant="outlined"
+                startIcon={<PlayArrowIcon fontSize="small" />}
+                disabled={runningDue}
+                onClick={handleRunDue}
+              >
+                {runningDue ? "Đang quét..." : "Quét các mục tới giờ ngay"}
+              </Button>
+            </Stack>
           </Stack>
 
           <Box component="form" onSubmit={handleSubmit}>
@@ -395,7 +628,7 @@ export default function VideosTab({
                 }}
               >
                 <TextField
-                  label="Hook (3s đầu — để trống tự điền mẫu demo)"
+                  label="Hook (3s đầu)"
                   value={form.hook_text}
                   onChange={(e) => setForm({ ...form, hook_text: e.target.value })}
                   multiline
@@ -403,7 +636,7 @@ export default function VideosTab({
                   fullWidth
                 />
                 <TextField
-                  label="Script Body (để trống tự điền mẫu demo)"
+                  label="Script Body"
                   value={form.script_body}
                   onChange={(e) => setForm({ ...form, script_body: e.target.value })}
                   multiline
@@ -411,7 +644,7 @@ export default function VideosTab({
                   fullWidth
                 />
                 <TextField
-                  label="CTA (để trống tự điền mẫu demo)"
+                  label="CTA"
                   value={form.cta_text}
                   onChange={(e) => setForm({ ...form, cta_text: e.target.value })}
                   multiline
@@ -419,6 +652,15 @@ export default function VideosTab({
                   fullWidth
                 />
               </Box>
+
+              {formAudioUrl && (
+                <Paper variant="outlined" sx={{ p: 1.5 }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
+                    Bản nghe thử thoại ElevenLabs:
+                  </Typography>
+                  <audio controls src={formAudioUrl} style={{ width: "100%", height: 36 }} />
+                </Paper>
+              )}
             </Stack>
 
             <Box sx={{ mt: 2.5, display: "flex", justifyContent: "flex-end" }}>
@@ -458,6 +700,7 @@ export default function VideosTab({
             ) : (
               items.map((row) => {
                 const matchedProduct = productMap.get(Number(row.product_id));
+                const audioSrc = rowAudioMap[row.id];
                 return (
                   <TableRow key={row.id} hover>
                     <TableCell sx={{ color: "text.secondary" }}>#{row.id}</TableCell>
@@ -504,6 +747,11 @@ export default function VideosTab({
                           {row.hashtags_used}
                         </Typography>
                       )}
+                      {audioSrc && (
+                        <Box sx={{ mt: 1 }}>
+                          <audio controls src={audioSrc} style={{ width: "100%", maxWidth: 320, height: 32 }} />
+                        </Box>
+                      )}
                     </TableCell>
                     <TableCell>
                       <Chip
@@ -526,7 +774,19 @@ export default function VideosTab({
                         variant="outlined"
                       />
                     </TableCell>
-                    <TableCell align="right">
+                    <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+                      <Tooltip title="Tạo thoại ElevenLabs cho kịch bản này">
+                        <span>
+                          <IconButton
+                            size="small"
+                            color="primary"
+                            disabled={rowVoiceLoadingId === row.id}
+                            onClick={() => handleGenerateRowVoice(row)}
+                          >
+                            <RecordVoiceOverIcon fontSize="small" />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
                       <IconButton size="small" color="error" onClick={() => onDelete(row.id)}>
                         <DeleteOutlineIcon fontSize="small" />
                       </IconButton>
