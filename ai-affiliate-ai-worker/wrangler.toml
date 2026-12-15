@@ -2,18 +2,11 @@ name = "ai-affiliate-ai-worker"
 main = "src/index.js"
 compatibility_date = "2026-03-01"
 
-[ai]
-binding = "AI"
-
 [vars]
-AI_PROVIDER = "auto"
 OPENROUTER_MODEL = "google/gemini-2.5-flash"
-WORKERS_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
-GEMINI_MODEL = "gemini-2.5-flash"
 ELEVENLABS_VOICE_ID = "EXAVITQu4vr4xnSDxMaL"
 ELEVENLABS_MODEL_ID = "eleven_multilingual_v2"
 
-# Secret (nhap qua CLI hoac Cloudflare Dashboard, khong ghi vao file):
+# Secret (nhập qua CLI hoặc Cloudflare Dashboard, không ghi vào file):
 # npx wrangler secret put OPENROUTER_API_KEY
 # npx wrangler secret put ELEVENLABS_API_KEY
-# npx wrangler secret put GEMINI_API_KEY
