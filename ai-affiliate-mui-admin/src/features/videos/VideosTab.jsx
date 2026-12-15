@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   Box,
   Button,
   Card,
@@ -28,8 +27,7 @@ import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import SaveIcon from "@mui/icons-material/Save";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import RecordVoiceOverIcon from "@mui/icons-material/RecordVoiceOver";
-import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
-import { aiApi, getSavedAiApiUrl, saveAiApiUrl } from "../../services/aiApi.js";
+import { aiApi } from "../../services/aiApi.js";
 
 const INITIAL_FORM = {
   product_id: "",
@@ -77,16 +75,11 @@ export default function VideosTab({
   const [savingConfig, setSavingConfig] = useState(false);
   const [cfgForm, setCfgForm] = useState(INITIAL_CONFIG_FORM);
 
-  // Standalone AI API state
-  const [aiBaseUrl, setAiBaseUrl] = useState(() => getSavedAiApiUrl());
-  const [voiceId, setVoiceId] = useState("EXAVITQu4vr4xnSDxMaL");
-  const [testingAi, setTestingAi] = useState(false);
   const [generatingScript, setGeneratingScript] = useState(false);
   const [generatingFormVoice, setGeneratingFormVoice] = useState(false);
   const [formAudioUrl, setFormAudioUrl] = useState("");
   const [rowAudioMap, setRowAudioMap] = useState({});
   const [rowVoiceLoadingId, setRowVoiceLoadingId] = useState(null);
-  const [aiStatusMsg, setAiStatusMsg] = useState("");
 
   useEffect(() => {
     if (!auto24hConfig) return;
@@ -113,8 +106,6 @@ export default function VideosTab({
   const notify = (msg, severity = "success") => {
     if (typeof onNotify === "function") {
       onNotify(msg, severity);
-    } else {
-      setAiStatusMsg(msg);
     }
   };
 
@@ -138,26 +129,6 @@ export default function VideosTab({
     }
   };
 
-  const handleTestAiConnection = async () => {
-    setTestingAi(true);
-    try {
-      saveAiApiUrl(aiBaseUrl);
-      const res = await aiApi.health(aiBaseUrl);
-      const info = res?.data || {};
-      const msg = `Kết nối AI API thành công (${info.service || "worker"}) · Gemini: ${
-        info.has_gemini_key ? "Đã gắn key" : "Chưa gắn key"
-      } · ElevenLabs: ${info.has_elevenlabs_key ? "Đã gắn key" : "Chưa gắn key"}`;
-      setAiStatusMsg(msg);
-      notify(msg, "success");
-    } catch (err) {
-      const msg = err.message || "Không kết nối được tới AI Worker";
-      setAiStatusMsg(msg);
-      notify(msg, "error");
-    } finally {
-      setTestingAi(false);
-    }
-  };
-
   const handleAiGenerateScript = async () => {
     const prod = productMap.get(Number(form.product_id));
     if (!prod) {
@@ -167,14 +138,10 @@ export default function VideosTab({
 
     setGeneratingScript(true);
     try {
-      saveAiApiUrl(aiBaseUrl);
-      const res = await aiApi.generateScript(
-        {
-          product: prod,
-          hashtags_used: form.hashtags_used,
-        },
-        aiBaseUrl
-      );
+      const res = await aiApi.generateScript({
+        product: prod,
+        hashtags_used: form.hashtags_used,
+      });
       const d = res?.data || {};
       setForm((prev) => ({
         ...prev,
@@ -205,16 +172,11 @@ export default function VideosTab({
 
     setGeneratingFormVoice(true);
     try {
-      saveAiApiUrl(aiBaseUrl);
-      const res = await aiApi.generateVoice(
-        {
-          hook_text: form.hook_text,
-          script_body: form.script_body,
-          cta_text: form.cta_text,
-          voice_id: voiceId.trim() || undefined,
-        },
-        aiBaseUrl
-      );
+      const res = await aiApi.generateVoice({
+        hook_text: form.hook_text,
+        script_body: form.script_body,
+        cta_text: form.cta_text,
+      });
       const audioUrl = res?.data?.audio_data_url || "";
       setFormAudioUrl(audioUrl);
       notify(
@@ -231,17 +193,12 @@ export default function VideosTab({
   const handleGenerateRowVoice = async (row) => {
     setRowVoiceLoadingId(row.id);
     try {
-      saveAiApiUrl(aiBaseUrl);
-      const res = await aiApi.generateVoice(
-        {
-          hook_text: row.hook_text,
-          script_body: row.script_body,
-          cta_text: row.cta_text,
-          text: !row.hook_text && !row.script_body && !row.cta_text ? row.title_caption : "",
-          voice_id: voiceId.trim() || undefined,
-        },
-        aiBaseUrl
-      );
+      const res = await aiApi.generateVoice({
+        hook_text: row.hook_text,
+        script_body: row.script_body,
+        cta_text: row.cta_text,
+        text: !row.hook_text && !row.script_body && !row.cta_text ? row.title_caption : "",
+      });
       const audioUrl = res?.data?.audio_data_url || "";
       setRowAudioMap((prev) => ({ ...prev, [row.id]: audioUrl }));
       notify(`Đã tạo thoại ElevenLabs cho kịch bản #${row.id}!`, "success");
@@ -301,72 +258,6 @@ export default function VideosTab({
 
   return (
     <Stack spacing={3}>
-      <Card variant="outlined">
-        <CardContent sx={{ p: 3 }}>
-          <Stack
-            direction={{ xs: "column", sm: "row" }}
-            justifyContent="space-between"
-            alignItems={{ xs: "flex-start", sm: "center" }}
-            spacing={1.5}
-            sx={{ mb: 2 }}
-          >
-            <Box>
-              <Typography variant="subtitle1">
-                Kết nối AI API Độc Lập (Gemini Kịch bản + ElevenLabs Thoại)
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                Chạy trên Worker riêng <code>ai-affiliate-ai-worker</code> — tách biệt hoàn toàn khỏi backend database <code>d1-manager-api</code>.
-              </Typography>
-            </Box>
-
-            <Button
-              type="button"
-              size="small"
-              variant="outlined"
-              startIcon={<CheckCircleOutlineIcon fontSize="small" />}
-              disabled={testingAi}
-              onClick={handleTestAiConnection}
-            >
-              {testingAi ? "Đang kiểm tra..." : "Lưu & Kiểm tra AI API"}
-            </Button>
-          </Stack>
-
-          <Box
-            sx={{
-              display: "grid",
-              gridTemplateColumns: {
-                xs: "1fr",
-                md: "2fr 1fr",
-              },
-              gap: 2,
-            }}
-          >
-            <TextField
-              size="small"
-              label="Endpoint AI Worker riêng (AI_API_BASE_URL)"
-              value={aiBaseUrl}
-              onChange={(e) => setAiBaseUrl(e.target.value)}
-              placeholder="https://ai-affiliate-ai-worker.<subdomain>.workers.dev"
-              fullWidth
-            />
-            <TextField
-              size="small"
-              label="ElevenLabs Voice ID"
-              value={voiceId}
-              onChange={(e) => setVoiceId(e.target.value)}
-              placeholder="EXAVITQu4vr4xnSDxMaL"
-              fullWidth
-            />
-          </Box>
-
-          {aiStatusMsg && (
-            <Alert severity="info" sx={{ mt: 1.5 }}>
-              {aiStatusMsg}
-            </Alert>
-          )}
-        </CardContent>
-      </Card>
-
       <Card variant="outlined">
         <CardContent sx={{ p: 3 }}>
           <Stack
