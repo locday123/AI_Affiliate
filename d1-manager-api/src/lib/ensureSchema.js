@@ -88,11 +88,11 @@ export async function ensureSchema(env) {
       `CREATE TABLE IF NOT EXISTS prompts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         prompt_key TEXT NOT NULL DEFAULT 'script_hook_cta',
-        name TEXT NOT NULL,
+        name TEXT NOT NULL DEFAULT 'Prompt mặc định',
         model_name TEXT NOT NULL DEFAULT 'google/gemini-3.1-flash-lite',
         version INTEGER NOT NULL DEFAULT 1,
-        system_prompt TEXT NOT NULL,
-        user_template TEXT NOT NULL,
+        system_prompt TEXT NOT NULL DEFAULT '',
+        user_template TEXT NOT NULL DEFAULT '',
         is_active INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))

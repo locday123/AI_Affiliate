@@ -200,6 +200,20 @@ export async function handleCrudCreate(env, table, body) {
   }
 
   const payload = { ...body };
+  if (table === "prompts") {
+    if (!payload.prompt_key) payload.prompt_key = "script_hook_cta";
+    if (!payload.model_name) payload.model_name = "google/gemini-3.1-flash-lite";
+    if (payload.version === undefined || payload.version === null || payload.version === "") {
+      payload.version = 1;
+    } else {
+      payload.version = Number(payload.version);
+    }
+    if (payload.is_active === undefined || payload.is_active === null) {
+      payload.is_active = 1;
+    } else {
+      payload.is_active = payload.is_active ? 1 : 0;
+    }
+  }
   if (table === "products" && (payload.hot_score === undefined || payload.hot_score === null || Number(payload.hot_score) === 0)) {
     payload.hot_score = computeHotScore(payload);
   }
