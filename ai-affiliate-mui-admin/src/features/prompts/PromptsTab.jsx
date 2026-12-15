@@ -1,0 +1,318 @@
+import React, { useState } from "react";
+import {
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  FormControlLabel,
+  IconButton,
+  MenuItem,
+  Paper,
+  Stack,
+  Switch,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Tooltip,
+  Typography,
+} from "@mui/material";
+import AddIcon from "@mui/icons-material/Add";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import CloseIcon from "@mui/icons-material/Close";
+
+const DEFAULT_MODEL = "google/gemini-3.1-flash-lite";
+
+const INITIAL_FORM = {
+  name: "",
+  prompt_key: "script_hook_cta",
+  model_name: DEFAULT_MODEL,
+  version: 1,
+  system_prompt:
+    "Bạn là chuyên gia viết kịch bản video ngắn TikTok / Shopee Video tại Việt Nam, giọng văn tự nhiên, đời thường, không sáo rỗng, tập trung chuyển đổi cao.",
+  user_template:
+    "Sản phẩm: {{title}}\nNgành hàng: {{category}}\nGiá bán: {{price}} VND\nĐiểm nổi bật: {{highlights}}\nHashtags: {{hashtags}}\nHãy viết kịch bản ngắn 25-35s với hook 3s đầu cuốn hút, lợi ích rõ ràng và CTA tự nhiên.",
+  is_active: true,
+};
+
+export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete }) {
+  const [form, setForm] = useState(INITIAL_FORM);
+  const [editingId, setEditingId] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleEdit = (row) => {
+    setEditingId(row.id);
+    setForm({
+      name: row.name || "",
+      prompt_key: row.prompt_key || "script_hook_cta",
+      model_name: row.model_name || DEFAULT_MODEL,
+      version: Number(row.version || 1),
+      system_prompt: row.system_prompt || "",
+      user_template: row.user_template || "",
+      is_active: Number(row.is_active ?? 1) === 1,
+    });
+  };
+
+  const handleCancelEdit = () => {
+    setEditingId(null);
+    setForm(INITIAL_FORM);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!form.name.trim() || !form.system_prompt.trim() || !form.user_template.trim()) {
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const payload = {
+        name: form.name.trim(),
+        prompt_key: form.prompt_key.trim() || "script_hook_cta",
+        model_name: form.model_name.trim() || DEFAULT_MODEL,
+        version: Number(form.version || 1),
+        system_prompt: form.system_prompt.trim(),
+        user_template: form.user_template.trim(),
+        is_active: form.is_active ? 1 : 0,
+      };
+
+      if (editingId && typeof onUpdate === "function") {
+        await onUpdate(editingId, payload);
+        setEditingId(null);
+      } else if (typeof onCreate === "function") {
+        await onCreate(payload);
+      }
+      setForm(INITIAL_FORM);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Stack spacing={3}>
+      <Card variant="outlined">
+        <CardContent sx={{ p: 3 }}>
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            justifyContent="space-between"
+            alignItems={{ xs: "flex-start", sm: "center" }}
+            spacing={1}
+            sx={{ mb: 2 }}
+          >
+            <Box>
+              <Typography variant="subtitle1">
+                {editingId ? `Chỉnh sửa Prompt #${editingId}` : "Thêm Prompt mới cho AI"}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Hỗ trợ biến tự động: <code>{"{{title}}"}</code>, <code>{"{{category}}"}</code>,{" "}
+                <code>{"{{price}}"}</code>, <code>{"{{highlights}}"}</code>, <code>{"{{hashtags}}"}</code>.
+                Tại tab <strong>Kịch bản &amp; Video</strong>, bạn có thể chọn nhiều Prompt cùng lúc để AI đọc và tổng hợp.
+              </Typography>
+            </Box>
+
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={Boolean(form.is_active)}
+                  onChange={(e) => setForm((prev) => ({ ...prev, is_active: e.target.checked }))}
+                />
+              }
+              label={form.is_active ? "Đang bật (Active)" : "Tạm tắt"}
+            />
+          </Stack>
+
+          <Box component="form" onSubmit={handleSubmit}>
+            <Stack spacing={2}>
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: {
+                    xs: "1fr",
+                    sm: "repeat(2, 1fr)",
+                    md: "1.8fr 1.1fr 1.4fr 0.7fr",
+                  },
+                  gap: 2,
+                }}
+              >
+                <TextField
+                  size="small"
+                  label="Tên Prompt *"
+                  placeholder="VD: Hook đánh mạnh nỗi đau + So sánh giá"
+                  value={form.name}
+                  onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
+                  required
+                  fullWidth
+                />
+
+                <TextField
+                  select
+                  size="small"
+                  label="Nhóm / Key"
+                  value={form.prompt_key}
+                  onChange={(e) => setForm((prev) => ({ ...prev, prompt_key: e.target.value }))}
+                  fullWidth
+                >
+                  <MenuItem value="script_hook_cta">script_hook_cta (Kịch bản tổng quát)</MenuItem>
+                  <MenuItem value="pain_point_hook">pain_point_hook (Đánh nỗi đau)</MenuItem>
+                  <MenuItem value="comparison_review">comparison_review (So sánh &amp; đánh giá)</MenuItem>
+                  <MenuItem value="flash_sale_cta">flash_sale_cta (Chốt deal / CTA)</MenuItem>
+                </TextField>
+
+                <TextField
+                  size="small"
+                  label="Model AI"
+                  value={form.model_name}
+                  onChange={(e) => setForm((prev) => ({ ...prev, model_name: e.target.value }))}
+                  fullWidth
+                />
+
+                <TextField
+                  size="small"
+                  type="number"
+                  label="Phiên bản"
+                  inputProps={{ min: 1 }}
+                  value={form.version}
+                  onChange={(e) => setForm((prev) => ({ ...prev, version: e.target.value }))}
+                  fullWidth
+                />
+              </Box>
+
+              <TextField
+                label="System Prompt (Vai trò, giọng văn & quy tắc cốt lõi cho AI) *"
+                value={form.system_prompt}
+                onChange={(e) => setForm((prev) => ({ ...prev, system_prompt: e.target.value }))}
+                multiline
+                rows={3}
+                required
+                fullWidth
+              />
+
+              <TextField
+                label="User Template (Hướng dẫn chi tiết & cách khai thác thông tin sản phẩm) *"
+                value={form.user_template}
+                onChange={(e) => setForm((prev) => ({ ...prev, user_template: e.target.value }))}
+                multiline
+                rows={4}
+                required
+                fullWidth
+              />
+
+              <Stack direction="row" spacing={1.5} justifyContent="flex-end">
+                {editingId && (
+                  <Button
+                    type="button"
+                    variant="outlined"
+                    startIcon={<CloseIcon fontSize="small" />}
+                    onClick={handleCancelEdit}
+                  >
+                    Hủy sửa
+                  </Button>
+                )}
+                <Button
+                  type="submit"
+                  variant="contained"
+                  startIcon={<AddIcon fontSize="small" />}
+                  disabled={submitting}
+                  sx={{ px: 2.5, py: 1 }}
+                >
+                  {submitting
+                    ? "Đang lưu..."
+                    : editingId
+                    ? "Cập nhật Prompt"
+                    : "Lưu Prompt"}
+                </Button>
+              </Stack>
+            </Stack>
+          </Box>
+        </CardContent>
+      </Card>
+
+      <TableContainer component={Paper} variant="outlined">
+        <Table>
+          <TableHead>
+            <TableRow>
+              <TableCell>ID</TableCell>
+              <TableCell>Tên &amp; Key</TableCell>
+              <TableCell>Model / Ver</TableCell>
+              <TableCell>System Prompt &amp; Template</TableCell>
+              <TableCell>Trạng thái</TableCell>
+              <TableCell align="right">Thao tác</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {items.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={6} align="center" sx={{ py: 5, color: "text.secondary" }}>
+                  Chưa có prompt nào trong D1
+                </TableCell>
+              </TableRow>
+            ) : (
+              items.map((row) => (
+                <TableRow key={row.id} hover>
+                  <TableCell sx={{ color: "text.secondary" }}>#{row.id}</TableCell>
+                  <TableCell>
+                    <Typography variant="body2" fontWeight={600}>
+                      {row.name}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      key: <code>{row.prompt_key}</code>
+                    </Typography>
+                  </TableCell>
+                  <TableCell>
+                    <Typography variant="caption" sx={{ display: "block" }}>
+                      {row.model_name || DEFAULT_MODEL}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      v{row.version ?? 1}
+                    </Typography>
+                  </TableCell>
+                  <TableCell sx={{ maxWidth: 460 }}>
+                    <Typography variant="caption" color="text.primary" sx={{ display: "block" }}>
+                      <strong>System:</strong> {row.system_prompt}
+                    </Typography>
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{ display: "block", mt: 0.5, whiteSpace: "pre-line" }}
+                    >
+                      <strong>Template:</strong> {row.user_template}
+                    </Typography>
+                  </TableCell>
+                  <TableCell>
+                    <Chip
+                      size="small"
+                      label={Number(row.is_active ?? 1) === 1 ? "Active" : "Tắt"}
+                      color={Number(row.is_active ?? 1) === 1 ? "success" : "default"}
+                      variant="outlined"
+                    />
+                  </TableCell>
+                  <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+                    <Tooltip title="Sửa prompt">
+                      <IconButton size="small" color="primary" onClick={() => handleEdit(row)}>
+                        <EditOutlinedIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                    <Tooltip title="Xóa prompt">
+                      <IconButton
+                        size="small"
+                        color="error"
+                        onClick={() => onDelete && onDelete(row.id)}
+                      >
+                        <DeleteOutlineIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    </Stack>
+  );
+}

@@ -23,6 +23,7 @@ import {
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import Inventory2Icon from "@mui/icons-material/Inventory2";
 import TagIcon from "@mui/icons-material/Tag";
+import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
 import VideoLibraryIcon from "@mui/icons-material/VideoLibrary";
 import HistoryIcon from "@mui/icons-material/History";
 import RefreshIcon from "@mui/icons-material/Refresh";
@@ -42,6 +43,7 @@ import { d1Api } from "./services/d1Api.js";
 import DashboardTab from "./features/dashboard/DashboardTab.jsx";
 import ProductsTab from "./features/products/ProductsTab.jsx";
 import HashtagsTab from "./features/hashtags/HashtagsTab.jsx";
+import PromptsTab from "./features/prompts/PromptsTab.jsx";
 import VideosTab from "./features/videos/VideosTab.jsx";
 import LogsTab from "./features/logs/LogsTab.jsx";
 
@@ -52,6 +54,7 @@ const NAV_ITEMS = [
   { key: "dashboard", label: "Tổng quan", icon: <DashboardIcon fontSize="small" /> },
   { key: "products", label: "Sản phẩm", icon: <Inventory2Icon fontSize="small" /> },
   { key: "hashtags", label: "Hashtags", icon: <TagIcon fontSize="small" /> },
+  { key: "prompts", label: "Prompts", icon: <AutoFixHighIcon fontSize="small" /> },
   { key: "videos", label: "Kịch bản & Video", icon: <VideoLibraryIcon fontSize="small" /> },
   { key: "logs", label: "Nhật ký đăng", icon: <HistoryIcon fontSize="small" /> },
 ];
@@ -86,6 +89,7 @@ export default function App() {
 
   const [products, setProducts] = useState([]);
   const [hashtags, setHashtags] = useState([]);
+  const [prompts, setPrompts] = useState([]);
   const [videos, setVideos] = useState([]);
   const [logs, setLogs] = useState([]);
   const [auto24hConfig, setAuto24hConfig] = useState({
@@ -153,15 +157,17 @@ export default function App() {
 
   const loadAllData = useCallback(async () => {
     try {
-      const [pRes, hRes, vRes, lRes, cfgRes] = await Promise.all([
+      const [pRes, hRes, prRes, vRes, lRes, cfgRes] = await Promise.all([
         d1Api.list("products"),
         d1Api.list("hashtags"),
+        d1Api.list("prompts").catch(() => ({ data: [] })),
         d1Api.list("videos"),
         d1Api.list("publish_logs"),
         d1Api.getAuto24hConfig().catch(() => null),
       ]);
       setProducts(pRes.data || []);
       setHashtags(hRes.data || []);
+      setPrompts(prRes?.data || []);
       setVideos(vRes.data || []);
       setLogs(lRes.data || []);
       if (cfgRes?.data) {
@@ -434,10 +440,32 @@ export default function App() {
               />
             )}
 
+            {activeTab === "prompts" && (
+              <PromptsTab
+                items={prompts}
+                onCreate={async (payload) => {
+                  await d1Api.create("prompts", payload);
+                  notify("Đã thêm Prompt mới cho AI!");
+                  await loadAllData();
+                }}
+                onUpdate={async (id, payload) => {
+                  await d1Api.update("prompts", id, payload);
+                  notify(`Đã cập nhật Prompt #${id}`);
+                  await loadAllData();
+                }}
+                onDelete={async (id) => {
+                  await d1Api.remove("prompts", id);
+                  notify(`Đã xóa Prompt #${id}`);
+                  await loadAllData();
+                }}
+              />
+            )}
+
             {activeTab === "videos" && (
               <VideosTab
                 items={videos}
                 products={products}
+                prompts={prompts}
                 auto24hConfig={auto24hConfig}
                 onNotify={notify}
                 onSaveAuto24hConfig={async (cfgPayload) => {

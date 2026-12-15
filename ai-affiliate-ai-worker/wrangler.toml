@@ -3,7 +3,7 @@ main = "src/index.js"
 compatibility_date = "2026-03-01"
 
 [vars]
-OPENROUTER_MODEL = "google/gemini-2.5-flash"
+OPENROUTER_MODEL = "google/gemini-3.1-flash-lite"
 ELEVENLABS_VOICE_ID = "EXAVITQu4vr4xnSDxMaL"
 ELEVENLABS_MODEL_ID = "eleven_multilingual_v2"
 

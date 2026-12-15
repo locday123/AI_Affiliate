@@ -4,7 +4,7 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };
 
-const DEFAULT_OPENROUTER_MODEL = "google/gemini-2.5-flash";
+const DEFAULT_OPENROUTER_MODEL = "google/gemini-3.1-flash-lite";
 const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 
 function jsonOk(data, status = 200) {
@@ -58,25 +58,98 @@ function buildFallbackScript(product, hashtagsUsed, extra = {}) {
   };
 }
 
-function buildScriptPrompt(product, hashtagsUsed) {
+function renderPromptTemplate(template, product, hashtagsUsed) {
+  const raw = String(template || "").trim();
+  if (!raw) return "";
+  const title = String(product?.title || "").trim();
+  const priceNum = Number(product?.price || 0);
+  const priceText =
+    priceNum > 0
+      ? `${priceNum.toLocaleString("vi-VN")} VND`
+      : "Chưa rõ giá";
+  const category = String(product?.category || "Chung").trim();
+  const highlights = String(
+    product?.description || product?.highlights || "Sản phẩm tiện dụng, bán chạy"
+  ).trim();
+  const tags = String(hashtagsUsed || "#xuhuong #review").trim();
+
+  return raw
+    .replace(/\{\{\s*title\s*\}\}/gi, title)
+    .replace(/\{\{\s*product_title\s*\}\}/gi, title)
+    .replace(/\{\{\s*name\s*\}\}/gi, title)
+    .replace(/\{\{\s*category\s*\}\}/gi, category)
+    .replace(/\{\{\s*price\s*\}\}/gi, priceText)
+    .replace(/\{\{\s*description\s*\}\}/gi, highlights)
+    .replace(/\{\{\s*highlights\s*\}\}/gi, highlights)
+    .replace(/\{\{\s*hashtags\s*\}\}/gi, tags)
+    .replace(/\{\{\s*hashtags_used\s*\}\}/gi, tags);
+}
+
+function normalizePromptsList(promptInput, promptsListInput) {
+  const list = [];
+  if (Array.isArray(promptsListInput)) {
+    for (const item of promptsListInput) {
+      if (item && typeof item === "object") list.push(item);
+    }
+  }
+  if (promptInput && typeof promptInput === "object") {
+    const exists = list.some(
+      (p) =>
+        (p.id != null && promptInput.id != null && Number(p.id) === Number(promptInput.id)) ||
+        (p.name && promptInput.name && p.name === promptInput.name && p.system_prompt === promptInput.system_prompt)
+    );
+    if (!exists) list.unshift(promptInput);
+  }
+  return list;
+}
+
+function buildScriptPrompt(product, hashtagsUsed, promptConfig = null, promptsList = []) {
   const title = String(product?.title || "").trim();
   const priceText =
     Number(product?.price || 0) > 0
       ? `${Number(product.price).toLocaleString("vi-VN")} VND`
       : "Chưa rõ giá";
+  const category = String(product?.category || "Chung").trim();
+  const highlights = String(product?.description || "Sản phẩm tiện dụng, bán chạy").trim();
+  const tags = String(hashtagsUsed || "#xuhuong #review").trim();
 
-  return `Bạn là người sáng tạo nội dung TikTok / Shopee Video tại Việt Nam, chuyên viết kịch bản review ngắn 25-35 giây có tỷ lệ chuyển đổi cao.
-Yêu cầu văn phong:
-- Viết tiếng Việt tự nhiên như người thật đang nói chuyện đời thường, câu ngắn gọn, dễ đọc thành lời thoại (voice-over).
-- Tránh văn dịch thuật cứng nhắc và tránh lặp các cụm từ sáo rỗng (như "đáng mua như lời đồn", "trải nghiệm thực tế").
-- Hook 3 giây đầu đánh trúng vấn đề hoặc sự tò mò của người xem; thân bài nêu rõ 1-2 lợi ích sát nhu cầu và mức giá; CTA tự nhiên, nhẹ nhàng.
+  const activePrompts = normalizePromptsList(promptConfig, promptsList);
 
-Thông tin sản phẩm:
+  const defaultSystemPrompt =
+    "Bạn là chuyên gia viết kịch bản video ngắn TikTok / Shopee Video tại Việt Nam, chuyên viết kịch bản review ngắn 25-35 giây có tỷ lệ chuyển đổi cao, ngôn ngữ tự nhiên như người thật nói chuyện đời thường. Tránh văn dịch thuật cứng nhắc và tránh lặp cụm từ sáo rỗng. Luôn trả về DUY NHẤT một JSON hợp lệ.";
+
+  let systemInstruction = defaultSystemPrompt;
+  const customSections = [];
+
+  activePrompts.forEach((p, idx) => {
+    const label = p?.name ? `${p.name}${p?.prompt_key ? ` [${p.prompt_key}]` : ""}` : `Prompt #${idx + 1}`;
+    const sysPart = String(p?.system_prompt || "").trim();
+    const tplPart = renderPromptTemplate(p?.user_template, product, tags);
+
+    if (idx === 0 && sysPart) {
+      systemInstruction = `${sysPart}\n\nQuy tắc kỹ thuật bắt buộc: Luôn trả về DUY NHẤT một JSON hợp lệ (không bọc markdown).`;
+    } else if (sysPart) {
+      customSections.push(`### Chỉ dẫn bổ sung từ "${label}" (System):\n${sysPart}`);
+    }
+
+    if (tplPart) {
+      customSections.push(`### Hướng dẫn nội dung từ "${label}":\n${tplPart}`);
+    }
+  });
+
+  const baseInfoBlock = `Thông tin sản phẩm:
 - Tên sản phẩm: ${title}
-- Ngành hàng: ${product?.category || "Chung"}
+- Ngành hàng: ${category}
 - Giá bán: ${priceText}
-- Mô tả / điểm nổi bật: ${product?.description || "Sản phẩm tiện dụng, bán chạy"}
-- Hashtags gợi ý: ${hashtagsUsed || "#xuhuong #review"}
+- Mô tả / điểm nổi bật: ${highlights}
+- Hashtags gợi ý: ${tags}`;
+
+  const extraPromptBlock =
+    customSections.length > 0
+      ? `\n\nCác quy tắc & mẫu prompt do người dùng chọn (bắt buộc tuân thủ và kết hợp hài hòa):\n${customSections.join("\n\n")}`
+      : `\n\nYêu cầu văn phong:\n- Hook 3 giây đầu đánh trúng vấn đề hoặc sự tò mò; thân bài nêu rõ 1-2 lợi ích sát nhu cầu và mức giá; CTA tự nhiên, nhẹ nhàng.`;
+
+  const userPrompt = `${baseInfoBlock}${extraPromptBlock}
 
 Hãy trả về DUY NHẤT một JSON hợp lệ (không bọc markdown) gồm đúng 5 trường:
 {
@@ -86,6 +159,12 @@ Hãy trả về DUY NHẤT một JSON hợp lệ (không bọc markdown) gồm �
   "cta_text": "Lời kêu gọi bấm giỏ hàng tự nhiên",
   "hashtags_used": "Chuỗi hashtags cách nhau bởi dấu cách"
 }`;
+
+  return {
+    systemPrompt: systemInstruction,
+    userPrompt,
+    usedPromptNames: activePrompts.map((p, i) => p?.name || `Prompt #${i + 1}`),
+  };
 }
 
 function parseScriptJson(rawText, product, hashtagsUsed, providerLabel) {
@@ -128,8 +207,10 @@ async function callOpenRouterScript(env, product, hashtagsUsed) {
   const baseUrl = String(env?.OPENROUTER_BASE_URL || DEFAULT_OPENROUTER_BASE_URL)
     .trim()
     .replace(/\/+$/, "");
-  const model = String(env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL).trim();
-  const promptText = buildScriptPrompt(product, hashtagsUsed);
+  const model = String(
+    promptConfig?.model_name || env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL
+  ).trim();
+  const builtPrompt = buildScriptPrompt(product, hashtagsUsed, promptConfig, promptsList);
 
   const headers = {
     Authorization: `Bearer ${apiKey}`,
@@ -148,12 +229,11 @@ async function callOpenRouterScript(env, product, hashtagsUsed) {
       messages: [
         {
           role: "system",
-          content:
-            "Bạn là chuyên gia viết kịch bản video ngắn tiếng Việt tự nhiên, đời thường. Luôn trả về duy nhất JSON hợp lệ.",
+          content: builtPrompt.systemPrompt,
         },
         {
           role: "user",
-          content: promptText,
+          content: builtPrompt.userPrompt,
         },
       ],
       temperature: 0.8,
@@ -178,6 +258,9 @@ async function callOpenRouterScript(env, product, hashtagsUsed) {
     : String(messageContent || "");
 
   const parsed = parseScriptJson(rawText, product, hashtagsUsed, `openrouter:${model}`);
+  if (parsed && builtPrompt.usedPromptNames.length > 0) {
+    parsed.used_prompts = builtPrompt.usedPromptNames;
+  }
   if (!parsed) {
     return {
       ok: false,
@@ -199,7 +282,9 @@ async function handleGenerateScript(env, body) {
   }
 
   const hashtagsUsed = String(body?.hashtags_used || product?.hashtags_used || "").trim();
-  const orRes = await callOpenRouterScript(env, product, hashtagsUsed);
+  const promptConfig = body?.prompt && typeof body.prompt === "object" ? body.prompt : null;
+  const promptsList = Array.isArray(body?.prompts) ? body.prompts : [];
+  const orRes = await callOpenRouterScript(env, product, hashtagsUsed, promptConfig, promptsList);
   if (orRes.ok) {
     return jsonOk(orRes.data);
   }

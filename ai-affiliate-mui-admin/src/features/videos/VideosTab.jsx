@@ -7,8 +7,13 @@ import {
   Chip,
   FormControlLabel,
   IconButton,
+  Checkbox,
+  FormControl,
+  InputLabel,
+  ListItemText,
   MenuItem,
   Paper,
+  Select,
   Stack,
   Switch,
   Table,
@@ -62,6 +67,7 @@ function formatScheduleDateTime(raw) {
 export default function VideosTab({
   items,
   products = [],
+  prompts = [],
   auto24hConfig,
   onSaveAuto24hConfig,
   onFetchProductHashtags,
@@ -76,6 +82,7 @@ export default function VideosTab({
   const [cfgForm, setCfgForm] = useState(INITIAL_CONFIG_FORM);
 
   const [generatingScript, setGeneratingScript] = useState(false);
+  const [selectedPromptIds, setSelectedPromptIds] = useState([]);
   const [generatingFormVoice, setGeneratingFormVoice] = useState(false);
   const [formAudioUrl, setFormAudioUrl] = useState("");
   const [rowAudioMap, setRowAudioMap] = useState({});
@@ -102,6 +109,20 @@ export default function VideosTab({
     });
     return map;
   }, [products]);
+
+  const activePrompts = useMemo(() => {
+    return (Array.isArray(prompts) ? prompts : []).filter(
+      (pr) => Number(pr.is_active ?? 1) === 1
+    );
+  }, [prompts]);
+
+  const promptById = useMemo(() => {
+    const map = new Map();
+    (Array.isArray(prompts) ? prompts : []).forEach((pr) => {
+      map.set(Number(pr.id), pr);
+    });
+    return map;
+  }, [prompts]);
 
   const notify = (msg, severity = "success") => {
     if (typeof onNotify === "function") {
@@ -136,11 +157,17 @@ export default function VideosTab({
       return;
     }
 
+    const chosenPrompts = selectedPromptIds
+      .map((id) => promptById.get(Number(id)))
+      .filter(Boolean);
+
     setGeneratingScript(true);
     try {
       const res = await aiApi.generateScript({
         product: prod,
         hashtags_used: form.hashtags_used,
+        prompt: chosenPrompts[0] || null,
+        prompts: chosenPrompts,
       });
       const d = res?.data || {};
       setForm((prev) => ({
@@ -216,8 +243,12 @@ export default function VideosTab({
     const normalizedStatus =
       form.scheduled_at && form.status === "draft" ? "scheduled" : form.status;
 
+    const firstPromptId =
+      selectedPromptIds.length > 0 ? Number(selectedPromptIds[0]) : null;
+
     await onCreate({
       product_id: Number(form.product_id),
+      prompt_id: firstPromptId,
       title_caption: form.title_caption.trim() || null,
       hashtags_used: form.hashtags_used.trim() || null,
       scheduled_at: form.scheduled_at ? form.scheduled_at.trim() : null,
@@ -507,6 +538,73 @@ export default function VideosTab({
                   fullWidth
                 />
               </Box>
+
+              <FormControl fullWidth size="small">
+                <InputLabel id="multi-prompt-select-label">
+                  Chọn Prompt cho AI đọc (có thể chọn nhiều Prompt)
+                </InputLabel>
+                <Select
+                  labelId="multi-prompt-select-label"
+                  multiple
+                  label="Chọn Prompt cho AI đọc (có thể chọn nhiều Prompt)"
+                  value={selectedPromptIds}
+                  onChange={(e) =>
+                    setSelectedPromptIds(
+                      (Array.isArray(e.target.value) ? e.target.value : []).map((v) =>
+                        Number(v)
+                      )
+                    )
+                  }
+                  renderValue={(selected) => {
+                    const list = Array.isArray(selected) ? selected : [];
+                    if (list.length === 0) {
+                      return (
+                        <Typography variant="body2" color="text.secondary">
+                          Mặc định (chưa chọn Prompt riêng — AI dùng hướng dẫn chuẩn)
+                        </Typography>
+                      );
+                    }
+                    return (
+                      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
+                        {list.map((id) => {
+                          const pr = promptById.get(Number(id));
+                          return (
+                            <Chip
+                              key={id}
+                              size="small"
+                              color="primary"
+                              variant="outlined"
+                              label={pr ? pr.name : `Prompt #${id}`}
+                            />
+                          );
+                        })}
+                      </Box>
+                    );
+                  }}
+                >
+                  {activePrompts.length === 0 ? (
+                    <MenuItem disabled value="">
+                      Chưa có Prompt active nào (hãy thêm ở menu Prompts)
+                    </MenuItem>
+                  ) : (
+                    activePrompts.map((pr) => {
+                      const idNum = Number(pr.id);
+                      const checked = selectedPromptIds.includes(idNum);
+                      return (
+                        <MenuItem key={pr.id} value={idNum}>
+                          <Checkbox size="small" checked={checked} />
+                          <ListItemText
+                            primary={pr.name}
+                            secondary={`${pr.prompt_key || "script_hook_cta"} · ${
+                              pr.model_name || "google/gemini-3.1-flash-lite"
+                            }`}
+                          />
+                        </MenuItem>
+                      );
+                    })
+                  )}
+                </Select>
+              </FormControl>
 
               <Box
                 sx={{

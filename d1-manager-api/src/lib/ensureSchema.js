@@ -82,6 +82,60 @@ export async function ensureSchema(env) {
     )`
   ).run();
 
+  // Đảm bảo bảng prompts tồn tại đầy đủ cột & có sẵn prompt mẫu nếu trống
+  try {
+    await env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS prompts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        prompt_key TEXT NOT NULL DEFAULT 'script_hook_cta',
+        name TEXT NOT NULL,
+        model_name TEXT NOT NULL DEFAULT 'google/gemini-3.1-flash-lite',
+        version INTEGER NOT NULL DEFAULT 1,
+        system_prompt TEXT NOT NULL,
+        user_template TEXT NOT NULL,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`
+    ).run();
+
+    const { results: prCols } = await env.DB.prepare("PRAGMA table_info(prompts)").all();
+    const existingPrCols = new Set((prCols || []).map((c) => c.name));
+    const requiredPromptCols = [
+      { name: "prompt_key", def: "TEXT NOT NULL DEFAULT 'script_hook_cta'" },
+      { name: "name", def: "TEXT NOT NULL DEFAULT 'Prompt mặc định'" },
+      { name: "model_name", def: "TEXT NOT NULL DEFAULT 'google/gemini-3.1-flash-lite'" },
+      { name: "version", def: "INTEGER NOT NULL DEFAULT 1" },
+      { name: "system_prompt", def: "TEXT NOT NULL DEFAULT ''" },
+      { name: "user_template", def: "TEXT NOT NULL DEFAULT ''" },
+      { name: "is_active", def: "INTEGER NOT NULL DEFAULT 1" },
+      { name: "created_at", def: "TEXT NOT NULL DEFAULT (datetime('now'))" },
+      { name: "updated_at", def: "TEXT NOT NULL DEFAULT (datetime('now'))" },
+    ];
+    for (const col of requiredPromptCols) {
+      if (!existingPrCols.has(col.name)) {
+        await env.DB.prepare(`ALTER TABLE prompts ADD COLUMN ${col.name} ${col.def}`).run();
+      }
+    }
+
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO prompts (
+        id, prompt_key, name, model_name, version, system_prompt, user_template, is_active
+      ) VALUES (
+        1,
+        'script_hook_cta',
+        'Kịch bản Review ngắn 30s chuẩn chuyển đổi',
+        'google/gemini-3.1-flash-lite',
+        1,
+        'Bạn là chuyên gia viết kịch bản video ngắn TikTok/Shopee Video chuyển đổi cao, ngôn ngữ tự nhiên, đánh trúng nỗi đau người dùng trong 3 giây đầu.',
+        'Sản phẩm: {{title}}\nNgành hàng: {{category}}\nGiá bán: {{price}} VND\nĐiểm nổi bật: {{highlights}}\nHashtags gợi ý: {{hashtags}}\nHãy trả về DUY NHẤT JSON hợp lệ gồm: title_caption, hook_text, script_body, cta_text, hashtags_used.',
+        1
+      )`
+    ).run();
+  } catch {
+    // Bỏ qua nếu bảng prompts đang khởi tạo đồng thời
+  }
+
   // Tự kiểm tra cột thực tế của bảng videos trên D1 (tránh lỗi thiếu cột khi bảng tạo từ phiên bản cũ)
   try {
     const { results: cols } = await env.DB.prepare("PRAGMA table_info(videos)").all();

@@ -88,7 +88,7 @@ CREATE TABLE IF NOT EXISTS prompts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   prompt_key TEXT NOT NULL,
   name TEXT NOT NULL,
-  model_name TEXT NOT NULL DEFAULT 'gemini-2.5-flash',
+  model_name TEXT NOT NULL DEFAULT 'google/gemini-3.1-flash-lite',
   version INTEGER NOT NULL DEFAULT 1,
   system_prompt TEXT NOT NULL,
   user_template TEXT NOT NULL,
