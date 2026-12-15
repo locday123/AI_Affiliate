@@ -613,9 +613,8 @@ export default function VideosTab({
                   display: "grid",
                   gridTemplateColumns: {
                     xs: "1fr",
-                    md: "repeat(3, minmax(0, 1fr))",
+                    lg: "1fr 1.8fr 1fr",
                   },
-                  gridAutoRows: "1fr",
                   gap: 2.5,
                   alignItems: "stretch",
                 }}
@@ -626,18 +625,24 @@ export default function VideosTab({
                     label: "Hook (3s đầu)",
                     field: "hook_text",
                     value: form.hook_text,
+                    minRows: 8,
+                    maxRows: 16,
                   },
                   {
                     name: "video_script_body_9",
                     label: "Script Body",
                     field: "script_body",
                     value: form.script_body,
+                    minRows: 12,
+                    maxRows: 24,
                   },
                   {
                     name: "video_cta_10",
                     label: "CTA",
                     field: "cta_text",
                     value: form.cta_text,
+                    minRows: 8,
+                    maxRows: 16,
                   },
                 ].map((item) => (
                   <TextField
@@ -647,17 +652,16 @@ export default function VideosTab({
                     value={item.value}
                     onChange={(e) => setForm({ ...form, [item.field]: e.target.value })}
                     multiline
-                    minRows={4}
+                    minRows={item.minRows}
+                    maxRows={item.maxRows}
                     fullWidth
                     sx={{
-                      height: "100%",
                       "& .MuiInputBase-root": {
-                        height: "100%",
                         alignItems: "flex-start",
                       },
                       "& .MuiInputBase-inputMultiline": {
-                        height: "100% !important",
-                        overflow: "hidden !important",
+                        overflowY: "auto !important",
+                        lineHeight: 1.55,
                       },
                     }}
                   />
