@@ -203,25 +203,85 @@ export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete })
                 />
               </Box>
 
-              <TextField name="prompt_system_prompt_vai_tr_gi__4"
-                label="System Prompt (Vai trò, giọng văn & quy tắc cốt lõi cho AI) *"
-                value={form.system_prompt}
-                onChange={(e) => setForm((prev) => ({ ...prev, system_prompt: e.target.value }))}
-                multiline
-                rows={3}
-                required
-                fullWidth
-              />
-
-              <TextField name="prompt_user_template_h_ng_d_n_c_5"
-                label="User Template (Hướng dẫn chi tiết & cách khai thác thông tin sản phẩm) *"
-                value={form.user_template}
-                onChange={(e) => setForm((prev) => ({ ...prev, user_template: e.target.value }))}
-                multiline
-                rows={4}
-                required
-                fullWidth
-              />
+              {[
+                {
+                  id: "prompt-system-prompt",
+                  name: "prompt_system_prompt_vai_tr_gi__4",
+                  label: "System Prompt (Vai trò, giọng văn & quy tắc cốt lõi cho AI) *",
+                  field: "system_prompt",
+                  value: form.system_prompt,
+                  rows: 3,
+                },
+                {
+                  id: "prompt-user-template",
+                  name: "prompt_user_template_h_ng_d_n_c_5",
+                  label: "User Template (Hướng dẫn chi tiết & cách khai thác thông tin sản phẩm) *",
+                  field: "user_template",
+                  value: form.user_template,
+                  rows: 4,
+                },
+              ].map((item) => (
+                <Box
+                  key={item.field}
+                  sx={{
+                    position: "relative",
+                    border: "1px solid",
+                    borderColor: "divider",
+                    borderRadius: 1,
+                    px: 1.75,
+                    py: 1.35,
+                    backgroundColor: "background.paper",
+                    "& textarea": {
+                      resize: "vertical",
+                    },
+                    "&:focus-within": {
+                      borderColor: "primary.main",
+                      boxShadow: (theme) => `0 0 0 1px ${theme.palette.primary.main}`,
+                    },
+                  }}
+                >
+                  <Typography
+                    component="label"
+                    htmlFor={item.id}
+                    variant="caption"
+                    color="text.secondary"
+                    sx={{
+                      position: "absolute",
+                      top: -9,
+                      left: 10,
+                      px: 0.75,
+                      backgroundColor: "background.paper",
+                      lineHeight: 1.2,
+                      fontWeight: 500,
+                    }}
+                  >
+                    {item.label}
+                  </Typography>
+                  <Box
+                    component="textarea"
+                    id={item.id}
+                    name={item.name}
+                    rows={item.rows}
+                    required
+                    value={item.value}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, [item.field]: e.target.value }))
+                    }
+                    sx={{
+                      width: "100%",
+                      border: "none",
+                      outline: "none",
+                      background: "transparent",
+                      color: "inherit",
+                      fontFamily: "inherit",
+                      fontSize: "1rem",
+                      lineHeight: 1.4375,
+                      resize: "vertical",
+                      display: "block",
+                    }}
+                  />
+                </Box>
+              ))}
 
               <Stack direction="row" spacing={1.5} justifyContent="flex-end">
                 {editingId && (
