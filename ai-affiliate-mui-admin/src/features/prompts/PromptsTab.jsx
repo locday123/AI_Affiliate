@@ -29,6 +29,7 @@ import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import CloseIcon from "@mui/icons-material/Close";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 
 const DEFAULT_MODEL = "google/gemini-3.1-flash-lite";
 
@@ -52,6 +53,20 @@ export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete })
 
   const toggleExpandPrompt = (id) => {
     setExpandedPromptIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const formatCompactText = (val) => String(val || "").replace(/\s+/g, " ").trim();
+  const formatCharCount = (n) => `${Number(n || 0).toLocaleString("vi-VN")} ký tự`;
+  const handleCopyText = async (label, val) => {
+    if (!val) return;
+    try {
+      await navigator.clipboard.writeText(val);
+      if (typeof onNotify === "function") {
+        onNotify(`Đã sao chép ${label}`, "success");
+      }
+    } catch (_) {
+      // ignore clipboard errors in non-secure contexts
+    }
   };
 
   const getNextVersionForKey = (key, list = items) => {
@@ -326,123 +341,81 @@ export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete })
         <Table>
           <TableHead>
             <TableRow>
-              <TableCell>ID</TableCell>
-              <TableCell>Tên &amp; Key</TableCell>
-              <TableCell>Model / Ver</TableCell>
-              <TableCell>System Prompt &amp; Template</TableCell>
-              <TableCell>Trạng thái</TableCell>
-              <TableCell align="right">Thao tác</TableCell>
+              <TableCell width={64}>ID</TableCell>
+              <TableCell>Prompt &amp; Cấu hình</TableCell>
+              <TableCell>Tóm tắt nội dung</TableCell>
+              <TableCell width={110}>Trạng thái</TableCell>
+              <TableCell align="right" width={120}>Thao tác</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} align="center" sx={{ py: 5, color: "text.secondary" }}>
+                <TableCell colSpan={5} align="center" sx={{ py: 5, color: "text.secondary" }}>
                   Chưa có prompt nào trong D1
                 </TableCell>
               </TableRow>
             ) : (
-              items.map((row) => (
-                <TableRow key={row.id} hover>
-                  <TableCell sx={{ color: "text.secondary" }}>#{row.id}</TableCell>
-                  <TableCell>
-                    <Typography variant="body2" fontWeight={600}>
-                      {row.name}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      key: <code>{row.prompt_key}</code>
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="caption" sx={{ display: "block" }}>
-                      {row.model_name || DEFAULT_MODEL}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      v{row.version ?? 1}
-                    </Typography>
-                  </TableCell>
-                  <TableCell sx={{ maxWidth: 520, py: 1.5 }}>
-                    {(() => {
-                      const isExpanded = Boolean(expandedPromptIds[row.id]);
-                      const sysText = row.system_prompt || "";
-                      const tplText = row.user_template || "";
-                      const isLong = sysText.length + tplText.length > 260;
+              items.map((row) => {
+                const isExpanded = Boolean(expandedPromptIds[row.id]);
+                const sysText = row.system_prompt || "";
+                const tplText = row.user_template || "";
+                const compactSys = formatCompactText(sysText);
+                const compactTpl = formatCompactText(tplText);
 
-                      return (
-                        <Box>
-                          <Box
-                            sx={{
-                              p: 1,
-                              borderRadius: 1,
-                              backgroundColor: "action.hover",
-                              border: "1px solid",
-                              borderColor: "divider",
-                            }}
-                          >
-                            <Typography
-                              variant="caption"
-                              color="primary.main"
-                              fontWeight={600}
-                              sx={{ display: "block", mb: 0.25 }}
-                            >
-                              System Prompt ({sysText.length} ký tự)
-                            </Typography>
-                            <Typography
-                              variant="caption"
-                              color="text.primary"
-                              sx={{
-                                display: "-webkit-box",
-                                WebkitLineClamp: isExpanded ? "unset" : 3,
-                                WebkitBoxOrient: "vertical",
-                                overflow: isExpanded ? "visible" : "hidden",
-                                whiteSpace: "pre-line",
-                                lineHeight: 1.5,
-                              }}
-                            >
-                              {sysText}
-                            </Typography>
-                          </Box>
-
-                          <Box
-                            sx={{
-                              mt: 1,
-                              p: 1,
-                              borderRadius: 1,
-                              backgroundColor: "background.default",
-                              border: "1px solid",
-                              borderColor: "divider",
-                            }}
-                          >
-                            <Typography
-                              variant="caption"
-                              color="text.secondary"
-                              fontWeight={600}
-                              sx={{ display: "block", mb: 0.25 }}
-                            >
-                              User Template ({tplText.length} ký tự)
-                            </Typography>
-                            <Typography
-                              variant="caption"
-                              color="text.secondary"
-                              sx={{
-                                display: "-webkit-box",
-                                WebkitLineClamp: isExpanded ? "unset" : 2,
-                                WebkitBoxOrient: "vertical",
-                                overflow: isExpanded ? "visible" : "hidden",
-                                whiteSpace: "pre-line",
-                                lineHeight: 1.5,
-                              }}
-                            >
-                              {tplText}
-                            </Typography>
-                          </Box>
-
-                          {isLong && (
+                return (
+                  <React.Fragment key={row.id}>
+                    <TableRow
+                      hover
+                      onClick={() => toggleExpandPrompt(row.id)}
+                      sx={{ cursor: "pointer" }}
+                    >
+                      <TableCell sx={{ color: "text.secondary", verticalAlign: "top", pt: 1.75 }}>
+                        #{row.id}
+                      </TableCell>
+                      <TableCell sx={{ verticalAlign: "top", pt: 1.5, minWidth: 220 }}>
+                        <Typography variant="body2" fontWeight={600}>
+                          {row.name}
+                        </Typography>
+                        <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 0.75 }}>
+                          <Chip
+                            size="small"
+                            label={row.prompt_key || "script_hook_cta"}
+                            variant="outlined"
+                            sx={{ fontFamily: "monospace", fontSize: "0.72rem" }}
+                          />
+                          <Chip
+                            size="small"
+                            label={`${row.model_name || DEFAULT_MODEL} · v${row.version ?? 1}`}
+                            variant="outlined"
+                            color="secondary"
+                            sx={{ fontSize: "0.72rem" }}
+                          />
+                        </Stack>
+                      </TableCell>
+                      <TableCell sx={{ verticalAlign: "top", pt: 1.5 }}>
+                        <Stack spacing={0.75}>
+                          <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.45 }}>
+                            <Box component="span" sx={{ color: "primary.main", fontWeight: 600 }}>
+                              System ({formatCharCount(sysText.length)}):{" "}
+                            </Box>
+                            {compactSys || "(Trống)"}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.45 }}>
+                            <Box component="span" sx={{ color: "info.main", fontWeight: 600 }}>
+                              Template ({formatCharCount(tplText.length)}):{" "}
+                            </Box>
+                            {compactTpl || "(Trống)"}
+                          </Typography>
+                          <Box>
                             <Button
                               type="button"
                               size="small"
                               variant="text"
-                              onClick={() => toggleExpandPrompt(row.id)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleExpandPrompt(row.id);
+                              }}
                               startIcon={
                                 isExpanded ? (
                                   <ExpandLessIcon fontSize="small" />
@@ -450,41 +423,141 @@ export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete })
                                   <ExpandMoreIcon fontSize="small" />
                                 )
                               }
-                              sx={{ mt: 0.5, px: 0.75, py: 0.25, fontSize: "0.75rem", textTransform: "none" }}
+                              sx={{
+                                px: 0.5,
+                                py: 0.15,
+                                minWidth: 0,
+                                fontSize: "0.75rem",
+                                textTransform: "none",
+                              }}
                             >
-                              {isExpanded ? "Thu gọn nội dung" : "Xem đầy đủ nội dung"}
+                              {isExpanded ? "Thu gọn 2 cột" : "Mở 2 cột chi tiết"}
                             </Button>
-                          )}
-                        </Box>
-                      );
-                    })()}
-                  </TableCell>
-                  <TableCell>
-                    <Chip
-                      size="small"
-                      label={Number(row.is_active ?? 1) === 1 ? "Active" : "Tắt"}
-                      color={Number(row.is_active ?? 1) === 1 ? "success" : "default"}
-                      variant="outlined"
-                    />
-                  </TableCell>
-                  <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                    <Tooltip title="Sửa prompt">
-                      <IconButton size="small" color="primary" onClick={() => handleEdit(row)}>
-                        <EditOutlinedIcon fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
-                    <Tooltip title="Xóa prompt">
-                      <IconButton
-                        size="small"
-                        color="error"
-                        onClick={() => onDelete && onDelete(row.id)}
+                          </Box>
+                        </Stack>
+                      </TableCell>
+                      <TableCell sx={{ verticalAlign: "top", pt: 1.75 }}>
+                        <Chip
+                          size="small"
+                          label={Number(row.is_active ?? 1) === 1 ? "Active" : "Tắt"}
+                          color={Number(row.is_active ?? 1) === 1 ? "success" : "default"}
+                          variant="outlined"
+                        />
+                      </TableCell>
+                      <TableCell
+                        align="right"
+                        onClick={(e) => e.stopPropagation()}
+                        sx={{ whiteSpace: "nowrap", verticalAlign: "top", pt: 1.5 }}
                       >
-                        <DeleteOutlineIcon fontSize="small" />
-                      </IconButton>
-                    </Tooltip>
-                  </TableCell>
-                </TableRow>
-              ))
+                        <Tooltip title="Sửa prompt">
+                          <IconButton size="small" color="primary" onClick={() => handleEdit(row)}>
+                            <EditOutlinedIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                        <Tooltip title="Xóa prompt">
+                          <IconButton
+                            size="small"
+                            color="error"
+                            onClick={() => onDelete && onDelete(row.id)}
+                          >
+                            <DeleteOutlineIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      </TableCell>
+                    </TableRow>
+
+                    {isExpanded && (
+                      <TableRow sx={{ backgroundColor: "action.hover" }}>
+                        <TableCell colSpan={5} sx={{ p: 2 }}>
+                          <Box
+                            sx={{
+                              display: "grid",
+                              gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
+                              gap: 2,
+                            }}
+                          >
+                            <Paper
+                              variant="outlined"
+                              sx={{ p: 1.5, backgroundColor: "background.paper" }}
+                            >
+                              <Stack
+                                direction="row"
+                                justifyContent="space-between"
+                                alignItems="center"
+                                sx={{ mb: 1 }}
+                              >
+                                <Typography variant="caption" color="primary.main" fontWeight={700}>
+                                  System Prompt ({formatCharCount(sysText.length)})
+                                </Typography>
+                                <Button
+                                  type="button"
+                                  size="small"
+                                  startIcon={<ContentCopyIcon sx={{ fontSize: 13 }} />}
+                                  onClick={() => handleCopyText("System Prompt", sysText)}
+                                  sx={{ textTransform: "none", fontSize: "0.72rem", py: 0.1 }}
+                                >
+                                  Copy
+                                </Button>
+                              </Stack>
+                              <Typography
+                                variant="caption"
+                                color="text.primary"
+                                sx={{
+                                  display: "block",
+                                  whiteSpace: "pre-wrap",
+                                  lineHeight: 1.55,
+                                  maxHeight: 280,
+                                  overflowY: "auto",
+                                }}
+                              >
+                                {sysText || "(Trống)"}
+                              </Typography>
+                            </Paper>
+
+                            <Paper
+                              variant="outlined"
+                              sx={{ p: 1.5, backgroundColor: "background.paper" }}
+                            >
+                              <Stack
+                                direction="row"
+                                justifyContent="space-between"
+                                alignItems="center"
+                                sx={{ mb: 1 }}
+                              >
+                                <Typography variant="caption" color="info.main" fontWeight={700}>
+                                  User Template ({formatCharCount(tplText.length)})
+                                </Typography>
+                                <Button
+                                  type="button"
+                                  size="small"
+                                  startIcon={<ContentCopyIcon sx={{ fontSize: 13 }} />}
+                                  onClick={() => handleCopyText("User Template", tplText)}
+                                  sx={{ textTransform: "none", fontSize: "0.72rem", py: 0.1 }}
+                                >
+                                  Copy
+                                </Button>
+                              </Stack>
+                              <Typography
+                                variant="caption"
+                                color="text.primary"
+                                sx={{
+                                  display: "block",
+                                  whiteSpace: "pre-wrap",
+                                  lineHeight: 1.55,
+                                  maxHeight: 280,
+                                  overflowY: "auto",
+                                }}
+                              >
+                                {tplText || "(Trống)"}
+                              </Typography>
+                            </Paper>
+                          </Box>
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </React.Fragment>
+                );
+              })
             )}
           </TableBody>
         </Table>

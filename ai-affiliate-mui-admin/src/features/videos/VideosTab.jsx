@@ -35,6 +35,7 @@ import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import RecordVoiceOverIcon from "@mui/icons-material/RecordVoiceOver";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import { aiApi } from "../../services/aiApi.js";
 
 const INITIAL_FORM = {
@@ -95,6 +96,18 @@ export default function VideosTab({
 
   const toggleExpandRow = (id) => {
     setExpandedRowIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const formatCompactText = (val) => String(val || "").replace(/\s+/g, " ").trim();
+  const formatCharCount = (n) => `${Number(n || 0).toLocaleString("vi-VN")} ký tự`;
+  const handleCopyScriptPart = async (label, val) => {
+    if (!val) return;
+    try {
+      await navigator.clipboard.writeText(val);
+      notify(`Đã sao chép ${label}`, "success");
+    } catch (_) {
+      // ignore clipboard errors
+    }
   };
 
   useEffect(() => {
@@ -761,18 +774,17 @@ export default function VideosTab({
         <Table>
           <TableHead>
             <TableRow>
-              <TableCell>ID</TableCell>
-              <TableCell>Sản phẩm</TableCell>
-              <TableCell>Ngày &amp; giờ chạy</TableCell>
-              <TableCell>Caption, Hook &amp; Hashtags</TableCell>
-              <TableCell>Trạng thái</TableCell>
-              <TableCell align="right">Thao tác</TableCell>
+              <TableCell width={64}>ID</TableCell>
+              <TableCell>Sản phẩm &amp; Lịch chạy</TableCell>
+              <TableCell>Tóm tắt Caption, Hook &amp; Kịch bản</TableCell>
+              <TableCell width={150}>Trạng thái</TableCell>
+              <TableCell align="right" width={110}>Thao tác</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} align="center" sx={{ py: 5, color: "text.secondary" }}>
+                <TableCell colSpan={5} align="center" sx={{ py: 5, color: "text.secondary" }}>
                   Chưa có kịch bản/video nào
                 </TableCell>
               </TableRow>
@@ -780,229 +792,272 @@ export default function VideosTab({
               items.map((row) => {
                 const matchedProduct = productMap.get(Number(row.product_id));
                 const audioSrc = rowAudioMap[row.id];
-                return (
-                  <TableRow key={row.id} hover>
-                    <TableCell sx={{ color: "text.secondary" }}>#{row.id}</TableCell>
-                    <TableCell sx={{ fontWeight: 500 }}>
-                      {matchedProduct
-                        ? `#${matchedProduct.id} — ${matchedProduct.title}`
-                        : `SP #${row.product_id}`}
-                    </TableCell>
-                    <TableCell>
-                      <Typography variant="body2">
-                        {formatScheduleDateTime(row.scheduled_at)}
-                      </Typography>
-                      {row.video_url && (
-                        <Typography
-                          variant="caption"
-                          color="secondary.main"
-                          sx={{ display: "block", wordBreak: "break-all" }}
-                        >
-                          {row.video_url}
-                        </Typography>
-                      )}
-                    </TableCell>
-                    <TableCell sx={{ maxWidth: 520, py: 1.5 }}>
-                      {(() => {
-                        const isExpanded = Boolean(expandedRowIds[row.id]);
-                        const capText = row.title_caption || "";
-                        const hookText = row.hook_text || "";
-                        const bodyText = row.script_body || "";
-                        const ctaText = row.cta_text || "";
-                        const notesText = row.script_notes || "";
-                        const tagsText = row.hashtags_used || "";
-                        const totalLen =
-                          capText.length +
-                          hookText.length +
-                          bodyText.length +
-                          ctaText.length +
-                          notesText.length;
-                        const isLong = totalLen > 220;
+                const isExpanded = Boolean(expandedRowIds[row.id]);
+                const capText = row.title_caption || "";
+                const hookText = row.hook_text || "";
+                const bodyText = row.script_body || "";
+                const ctaText = row.cta_text || "";
+                const notesText = row.script_notes || "";
+                const tagsText = row.hashtags_used || "";
 
-                        const renderBoxCard = (
-                          label,
-                          content,
-                          {
-                            labelColor = "primary.main",
-                            bgColor = "action.hover",
-                            textColor = "text.primary",
-                            italic = false,
-                            clampLines = 2,
-                            mt = 0,
-                          } = {}
-                        ) => {
-                          if (!content) return null;
-                          return (
-                            <Box
+                return (
+                  <React.Fragment key={row.id}>
+                    <TableRow
+                      hover
+                      onClick={() => toggleExpandRow(row.id)}
+                      sx={{ cursor: "pointer" }}
+                    >
+                      <TableCell sx={{ color: "text.secondary", verticalAlign: "top", pt: 1.75 }}>
+                        #{row.id}
+                      </TableCell>
+                      <TableCell sx={{ verticalAlign: "top", pt: 1.5, minWidth: 210 }}>
+                        <Typography variant="body2" fontWeight={600}>
+                          {matchedProduct
+                            ? `#${matchedProduct.id} — ${matchedProduct.title}`
+                            : `SP #${row.product_id}`}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
+                          Lịch: {formatScheduleDateTime(row.scheduled_at)}
+                        </Typography>
+                        {row.video_url && (
+                          <Typography
+                            variant="caption"
+                            color="secondary.main"
+                            sx={{ display: "block", wordBreak: "break-all", mt: 0.25 }}
+                          >
+                            {row.video_url}
+                          </Typography>
+                        )}
+                      </TableCell>
+                      <TableCell sx={{ verticalAlign: "top", pt: 1.5 }}>
+                        <Stack spacing={0.6}>
+                          <Typography variant="body2" fontWeight={600} sx={{ lineHeight: 1.4 }}>
+                            {formatCompactText(capText) || "(Chưa có caption)"}
+                          </Typography>
+                          {hookText && (
+                            <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.45 }}>
+                              <Box component="span" sx={{ color: "secondary.main", fontWeight: 600 }}>
+                                Hook ({formatCharCount(hookText.length)}):{" "}
+                              </Box>
+                              {formatCompactText(hookText)}
+                            </Typography>
+                          )}
+                          {bodyText && (
+                            <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.45 }}>
+                              <Box component="span" sx={{ color: "primary.main", fontWeight: 600 }}>
+                                Body ({formatCharCount(bodyText.length)}):{" "}
+                              </Box>
+                              {formatCompactText(bodyText)}
+                            </Typography>
+                          )}
+                          {tagsText && (
+                            <Typography variant="caption" color="primary.main" sx={{ fontWeight: 500 }}>
+                              {formatCompactText(tagsText)}
+                            </Typography>
+                          )}
+                          <Box>
+                            <Button
+                              type="button"
+                              size="small"
+                              variant="text"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleExpandRow(row.id);
+                              }}
+                              startIcon={
+                                isExpanded ? (
+                                  <ExpandLessIcon fontSize="small" />
+                                ) : (
+                                  <ExpandMoreIcon fontSize="small" />
+                                )
+                              }
                               sx={{
-                                mt,
-                                p: 1,
-                                borderRadius: 1,
-                                backgroundColor: bgColor,
-                                border: "1px solid",
-                                borderColor: "divider",
+                                px: 0.5,
+                                py: 0.15,
+                                minWidth: 0,
+                                fontSize: "0.75rem",
+                                textTransform: "none",
                               }}
                             >
-                              <Typography
-                                variant="caption"
-                                color={labelColor}
-                                fontWeight={600}
-                                sx={{ display: "block", mb: 0.25 }}
-                              >
-                                {label} ({content.length} ký tự)
-                              </Typography>
-                              <Typography
-                                variant="caption"
-                                color={textColor}
-                                sx={{
-                                  display: "-webkit-box",
-                                  WebkitLineClamp: isExpanded ? "unset" : clampLines,
-                                  WebkitBoxOrient: "vertical",
-                                  overflow: isExpanded ? "visible" : "hidden",
-                                  whiteSpace: isExpanded ? "pre-line" : "normal",
-                                  fontStyle: italic ? "italic" : "normal",
-                                  lineHeight: 1.5,
-                                }}
-                              >
-                                {content}
-                              </Typography>
-                            </Box>
-                          );
-                        };
-
-                        return (
-                          <Box>
-                            {renderBoxCard("Caption", capText, {
-                              labelColor: "primary.main",
-                              bgColor: "action.hover",
-                              textColor: "text.primary",
-                              clampLines: 1,
-                              mt: 0,
-                            })}
-
-                            {renderBoxCard("Hook (3s đầu)", hookText, {
-                              labelColor: "secondary.main",
-                              bgColor: "background.default",
-                              textColor: "text.primary",
-                              clampLines: 2,
-                              mt: capText ? 1 : 0,
-                            })}
-
-                            {renderBoxCard("Script Body", bodyText, {
-                              labelColor: "text.secondary",
-                              bgColor: "action.hover",
-                              textColor: "text.primary",
-                              clampLines: 2,
-                              mt: capText || hookText ? 1 : 0,
-                            })}
-
-                            {renderBoxCard("CTA", ctaText, {
-                              labelColor: "success.main",
-                              bgColor: "background.default",
-                              textColor: "text.primary",
-                              clampLines: 2,
-                              mt: capText || hookText || bodyText ? 1 : 0,
-                            })}
-
-                            {renderBoxCard("Ghi chú kịch bản / Cảnh quay / Nhịp đọc", notesText, {
-                              labelColor: "info.main",
-                              bgColor: "action.hover",
-                              textColor: "text.secondary",
-                              italic: true,
-                              clampLines: 2,
-                              mt: capText || hookText || bodyText || ctaText ? 1 : 0,
-                            })}
-
-                            {tagsText && (
-                              <Typography
-                                variant="caption"
-                                color="primary.main"
-                                sx={{
-                                  display: isExpanded ? "block" : "-webkit-box",
-                                  WebkitLineClamp: isExpanded ? "unset" : 1,
-                                  WebkitBoxOrient: "vertical",
-                                  overflow: isExpanded ? "visible" : "hidden",
-                                  mt: 0.75,
-                                  fontWeight: 500,
-                                }}
-                              >
-                                {tagsText}
-                              </Typography>
-                            )}
-
-                            {isLong && (
-                              <Button
-                                type="button"
-                                size="small"
-                                variant="text"
-                                onClick={() => toggleExpandRow(row.id)}
-                                startIcon={
-                                  isExpanded ? (
-                                    <ExpandLessIcon fontSize="small" />
-                                  ) : (
-                                    <ExpandMoreIcon fontSize="small" />
-                                  )
-                                }
-                                sx={{
-                                  mt: 0.5,
-                                  px: 0.75,
-                                  py: 0.25,
-                                  fontSize: "0.75rem",
-                                  textTransform: "none",
-                                }}
-                              >
-                                {isExpanded ? "Thu gọn nội dung" : "Xem đầy đủ nội dung"}
-                              </Button>
-                            )}
-
-                            {audioSrc && (
-                              <Box sx={{ mt: 1 }}>
-                                <audio controls src={audioSrc} style={{ width: "100%", maxWidth: 320, height: 32 }} />
-                              </Box>
-                            )}
+                              {isExpanded ? "Thu gọn 2 cột" : "Mở 2 cột chi tiết"}
+                            </Button>
                           </Box>
-                        );
-                      })()}
-                    </TableCell>
-                    <TableCell>
-                      <Chip
-                        label={
-                          row.status === "pending_approval" ||
-                          row.status === "published"
-                            ? `${row.status} · Đã chạy`
-                            : row.status === "failed"
-                            ? `${row.status} · Lỗi`
-                            : `${row.status} · Chờ tới giờ`
-                        }
-                        size="small"
-                        color={
-                          row.status === "pending_approval" || row.status === "published"
-                            ? "success"
-                            : row.status === "failed"
-                            ? "error"
-                            : "warning"
-                        }
-                        variant="outlined"
-                      />
-                    </TableCell>
-                    <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                      <Tooltip title="Tạo thoại ElevenLabs cho kịch bản này">
-                        <span>
-                          <IconButton
-                            size="small"
-                            color="primary"
-                            disabled={rowVoiceLoadingId === row.id}
-                            onClick={() => handleGenerateRowVoice(row)}
+                          {audioSrc && (
+                            <Box sx={{ pt: 0.5 }} onClick={(e) => e.stopPropagation()}>
+                              <audio controls src={audioSrc} style={{ width: "100%", maxWidth: 320, height: 32 }} />
+                            </Box>
+                          )}
+                        </Stack>
+                      </TableCell>
+                      <TableCell sx={{ verticalAlign: "top", pt: 1.75 }}>
+                        <Chip
+                          label={
+                            row.status === "pending_approval" ||
+                            row.status === "published"
+                              ? `${row.status} · Đã chạy`
+                              : row.status === "failed"
+                              ? `${row.status} · Lỗi`
+                              : `${row.status} · Chờ tới giờ`
+                          }
+                          size="small"
+                          color={
+                            row.status === "pending_approval" || row.status === "published"
+                              ? "success"
+                              : row.status === "failed"
+                              ? "error"
+                              : "warning"
+                          }
+                          variant="outlined"
+                        />
+                      </TableCell>
+                      <TableCell
+                        align="right"
+                        onClick={(e) => e.stopPropagation()}
+                        sx={{ whiteSpace: "nowrap", verticalAlign: "top", pt: 1.5 }}
+                      >
+                        <Tooltip title="Tạo thoại ElevenLabs cho kịch bản này">
+                          <span>
+                            <IconButton
+                              size="small"
+                              color="primary"
+                              disabled={rowVoiceLoadingId === row.id}
+                              onClick={() => handleGenerateRowVoice(row)}
+                            >
+                              <RecordVoiceOverIcon fontSize="small" />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                        <IconButton size="small" color="error" onClick={() => onDelete(row.id)}>
+                          <DeleteOutlineIcon fontSize="small" />
+                        </IconButton>
+                      </TableCell>
+                    </TableRow>
+
+                    {isExpanded && (
+                      <TableRow sx={{ backgroundColor: "action.hover" }}>
+                        <TableCell colSpan={5} sx={{ p: 2 }}>
+                          <Box
+                            sx={{
+                              display: "grid",
+                              gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
+                              gap: 2,
+                            }}
                           >
-                            <RecordVoiceOverIcon fontSize="small" />
-                          </IconButton>
-                        </span>
-                      </Tooltip>
-                      <IconButton size="small" color="error" onClick={() => onDelete(row.id)}>
-                        <DeleteOutlineIcon fontSize="small" />
-                      </IconButton>
-                    </TableCell>
-                  </TableRow>
+                            <Paper
+                              variant="outlined"
+                              sx={{ p: 1.5, backgroundColor: "background.paper" }}
+                            >
+                              <Stack
+                                direction="row"
+                                justifyContent="space-between"
+                                alignItems="center"
+                                sx={{ mb: 1 }}
+                              >
+                                <Typography variant="caption" color="secondary.main" fontWeight={700}>
+                                  Hook &amp; Script Body ({formatCharCount(hookText.length + bodyText.length)})
+                                </Typography>
+                                <Button
+                                  type="button"
+                                  size="small"
+                                  startIcon={<ContentCopyIcon sx={{ fontSize: 13 }} />}
+                                  onClick={() =>
+                                    handleCopyScriptPart(
+                                      "Hook & Script Body",
+                                      [hookText, bodyText].filter(Boolean).join("
+
+")
+                                    )
+                                  }
+                                  sx={{ textTransform: "none", fontSize: "0.72rem", py: 0.1 }}
+                                >
+                                  Copy
+                                </Button>
+                              </Stack>
+                              <Stack spacing={1.25}>
+                                <Box>
+                                  <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ display: "block" }}>
+                                    Hook (3s đầu):
+                                  </Typography>
+                                  <Typography variant="caption" color="text.primary" sx={{ whiteSpace: "pre-wrap", lineHeight: 1.5 }}>
+                                    {hookText || "(Trống)"}
+                                  </Typography>
+                                </Box>
+                                <Box>
+                                  <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ display: "block" }}>
+                                    Script Body:
+                                  </Typography>
+                                  <Typography variant="caption" color="text.primary" sx={{ whiteSpace: "pre-wrap", lineHeight: 1.5 }}>
+                                    {bodyText || "(Trống)"}
+                                  </Typography>
+                                </Box>
+                              </Stack>
+                            </Paper>
+
+                            <Paper
+                              variant="outlined"
+                              sx={{ p: 1.5, backgroundColor: "background.paper" }}
+                            >
+                              <Stack
+                                direction="row"
+                                justifyContent="space-between"
+                                alignItems="center"
+                                sx={{ mb: 1 }}
+                              >
+                                <Typography variant="caption" color="success.main" fontWeight={700}>
+                                  CTA, Caption &amp; Ghi chú ({formatCharCount(ctaText.length + capText.length + notesText.length)})
+                                </Typography>
+                                <Button
+                                  type="button"
+                                  size="small"
+                                  startIcon={<ContentCopyIcon sx={{ fontSize: 13 }} />}
+                                  onClick={() =>
+                                    handleCopyScriptPart(
+                                      "CTA & Caption",
+                                      [ctaText, capText, tagsText].filter(Boolean).join("
+
+")
+                                    )
+                                  }
+                                  sx={{ textTransform: "none", fontSize: "0.72rem", py: 0.1 }}
+                                >
+                                  Copy
+                                </Button>
+                              </Stack>
+                              <Stack spacing={1}>
+                                <Box>
+                                  <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ display: "block" }}>
+                                    CTA:
+                                  </Typography>
+                                  <Typography variant="caption" color="text.primary" sx={{ whiteSpace: "pre-wrap", lineHeight: 1.5 }}>
+                                    {ctaText || "(Trống)"}
+                                  </Typography>
+                                </Box>
+                                <Box>
+                                  <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ display: "block" }}>
+                                    Caption &amp; Hashtags:
+                                  </Typography>
+                                  <Typography variant="caption" color="text.primary" sx={{ whiteSpace: "pre-wrap", lineHeight: 1.5 }}>
+                                    {[capText, tagsText].filter(Boolean).join("
+") || "(Trống)"}
+                                  </Typography>
+                                </Box>
+                                {notesText && (
+                                  <Box>
+                                    <Typography variant="caption" color="info.main" fontWeight={600} sx={{ display: "block" }}>
+                                      Ghi chú kịch bản / Cảnh quay:
+                                    </Typography>
+                                    <Typography variant="caption" color="text.secondary" sx={{ fontStyle: "italic", whiteSpace: "pre-wrap", lineHeight: 1.5 }}>
+                                      {notesText}
+                                    </Typography>
+                                  </Box>
+                                )}
+                              </Stack>
+                            </Paper>
+                          </Box>
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </React.Fragment>
                 );
               })
             )}
