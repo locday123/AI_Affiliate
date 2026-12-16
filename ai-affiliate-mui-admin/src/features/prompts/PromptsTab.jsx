@@ -20,12 +20,15 @@ import {
   TextField,
   Tooltip,
   TextareaAutosize,
+  Collapse,
   Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import CloseIcon from "@mui/icons-material/Close";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 
 const DEFAULT_MODEL = "google/gemini-3.1-flash-lite";
 
@@ -45,6 +48,11 @@ export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete })
   const [form, setForm] = useState(INITIAL_FORM);
   const [editingId, setEditingId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [expandedPromptIds, setExpandedPromptIds] = useState({});
+
+  const toggleExpandPrompt = (id) => {
+    setExpandedPromptIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const getNextVersionForKey = (key, list = items) => {
     const targetKey = String(key || "script_hook_cta").trim();
@@ -353,17 +361,103 @@ export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete })
                       v{row.version ?? 1}
                     </Typography>
                   </TableCell>
-                  <TableCell sx={{ maxWidth: 460 }}>
-                    <Typography variant="caption" color="text.primary" sx={{ display: "block" }}>
-                      <strong>System:</strong> {row.system_prompt}
-                    </Typography>
-                    <Typography
-                      variant="caption"
-                      color="text.secondary"
-                      sx={{ display: "block", mt: 0.5, whiteSpace: "pre-line" }}
-                    >
-                      <strong>Template:</strong> {row.user_template}
-                    </Typography>
+                  <TableCell sx={{ maxWidth: 520, py: 1.5 }}>
+                    {(() => {
+                      const isExpanded = Boolean(expandedPromptIds[row.id]);
+                      const sysText = row.system_prompt || "";
+                      const tplText = row.user_template || "";
+                      const isLong = sysText.length + tplText.length > 260;
+
+                      return (
+                        <Box>
+                          <Box
+                            sx={{
+                              p: 1,
+                              borderRadius: 1,
+                              backgroundColor: "action.hover",
+                              border: "1px solid",
+                              borderColor: "divider",
+                            }}
+                          >
+                            <Typography
+                              variant="caption"
+                              color="primary.main"
+                              fontWeight={600}
+                              sx={{ display: "block", mb: 0.25 }}
+                            >
+                              System Prompt ({sysText.length} ký tự)
+                            </Typography>
+                            <Typography
+                              variant="caption"
+                              color="text.primary"
+                              sx={{
+                                display: "-webkit-box",
+                                WebkitLineClamp: isExpanded ? "unset" : 3,
+                                WebkitBoxOrient: "vertical",
+                                overflow: isExpanded ? "visible" : "hidden",
+                                whiteSpace: "pre-line",
+                                lineHeight: 1.5,
+                              }}
+                            >
+                              {sysText}
+                            </Typography>
+                          </Box>
+
+                          <Box
+                            sx={{
+                              mt: 1,
+                              p: 1,
+                              borderRadius: 1,
+                              backgroundColor: "background.default",
+                              border: "1px solid",
+                              borderColor: "divider",
+                            }}
+                          >
+                            <Typography
+                              variant="caption"
+                              color="text.secondary"
+                              fontWeight={600}
+                              sx={{ display: "block", mb: 0.25 }}
+                            >
+                              User Template ({tplText.length} ký tự)
+                            </Typography>
+                            <Typography
+                              variant="caption"
+                              color="text.secondary"
+                              sx={{
+                                display: "-webkit-box",
+                                WebkitLineClamp: isExpanded ? "unset" : 2,
+                                WebkitBoxOrient: "vertical",
+                                overflow: isExpanded ? "visible" : "hidden",
+                                whiteSpace: "pre-line",
+                                lineHeight: 1.5,
+                              }}
+                            >
+                              {tplText}
+                            </Typography>
+                          </Box>
+
+                          {isLong && (
+                            <Button
+                              type="button"
+                              size="small"
+                              variant="text"
+                              onClick={() => toggleExpandPrompt(row.id)}
+                              startIcon={
+                                isExpanded ? (
+                                  <ExpandLessIcon fontSize="small" />
+                                ) : (
+                                  <ExpandMoreIcon fontSize="small" />
+                                )
+                              }
+                              sx={{ mt: 0.5, px: 0.75, py: 0.25, fontSize: "0.75rem", textTransform: "none" }}
+                            >
+                              {isExpanded ? "Thu gọn nội dung" : "Xem đầy đủ nội dung"}
+                            </Button>
+                          )}
+                        </Box>
+                      );
+                    })()}
                   </TableCell>
                   <TableCell>
                     <Chip
