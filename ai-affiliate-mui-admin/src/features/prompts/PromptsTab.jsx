@@ -394,14 +394,34 @@ export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete })
                         </Stack>
                       </TableCell>
                       <TableCell sx={{ verticalAlign: "top", pt: 1.5 }}>
-                        <Stack spacing={0.75}>
-                          <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.45 }}>
+                        <Stack spacing={0.6}>
+                          <Typography
+                            variant="caption"
+                            color="text.secondary"
+                            sx={{
+                              lineHeight: 1.4,
+                              display: "-webkit-box",
+                              WebkitLineClamp: 2,
+                              WebkitBoxOrient: "vertical",
+                              overflow: "hidden",
+                            }}
+                          >
                             <Box component="span" sx={{ color: "primary.main", fontWeight: 600 }}>
                               System ({formatCharCount(sysText.length)}):{" "}
                             </Box>
                             {compactSys || "(Trống)"}
                           </Typography>
-                          <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.45 }}>
+                          <Typography
+                            variant="caption"
+                            color="text.secondary"
+                            sx={{
+                              lineHeight: 1.4,
+                              display: "-webkit-box",
+                              WebkitLineClamp: 2,
+                              WebkitBoxOrient: "vertical",
+                              overflow: "hidden",
+                            }}
+                          >
                             <Box component="span" sx={{ color: "info.main", fontWeight: 600 }}>
                               Template ({formatCharCount(tplText.length)}):{" "}
                             </Box>

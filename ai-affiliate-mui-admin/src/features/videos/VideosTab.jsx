@@ -830,12 +830,32 @@ export default function VideosTab({
                         )}
                       </TableCell>
                       <TableCell sx={{ verticalAlign: "top", pt: 1.5 }}>
-                        <Stack spacing={0.6}>
-                          <Typography variant="body2" fontWeight={600} sx={{ lineHeight: 1.4 }}>
+                        <Stack spacing={0.55}>
+                          <Typography
+                            variant="body2"
+                            fontWeight={600}
+                            sx={{
+                              lineHeight: 1.4,
+                              display: "-webkit-box",
+                              WebkitLineClamp: 1,
+                              WebkitBoxOrient: "vertical",
+                              overflow: "hidden",
+                            }}
+                          >
                             {formatCompactText(capText) || "(Chưa có caption)"}
                           </Typography>
                           {hookText && (
-                            <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.45 }}>
+                            <Typography
+                              variant="caption"
+                              color="text.secondary"
+                              sx={{
+                                lineHeight: 1.4,
+                                display: "-webkit-box",
+                                WebkitLineClamp: 1,
+                                WebkitBoxOrient: "vertical",
+                                overflow: "hidden",
+                              }}
+                            >
                               <Box component="span" sx={{ color: "secondary.main", fontWeight: 600 }}>
                                 Hook ({formatCharCount(hookText.length)}):{" "}
                               </Box>
@@ -843,7 +863,17 @@ export default function VideosTab({
                             </Typography>
                           )}
                           {bodyText && (
-                            <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.45 }}>
+                            <Typography
+                              variant="caption"
+                              color="text.secondary"
+                              sx={{
+                                lineHeight: 1.4,
+                                display: "-webkit-box",
+                                WebkitLineClamp: 2,
+                                WebkitBoxOrient: "vertical",
+                                overflow: "hidden",
+                              }}
+                            >
                               <Box component="span" sx={{ color: "primary.main", fontWeight: 600 }}>
                                 Body ({formatCharCount(bodyText.length)}):{" "}
                               </Box>
@@ -851,7 +881,17 @@ export default function VideosTab({
                             </Typography>
                           )}
                           {tagsText && (
-                            <Typography variant="caption" color="primary.main" sx={{ fontWeight: 500 }}>
+                            <Typography
+                              variant="caption"
+                              color="primary.main"
+                              sx={{
+                                fontWeight: 500,
+                                display: "-webkit-box",
+                                WebkitLineClamp: 1,
+                                WebkitBoxOrient: "vertical",
+                                overflow: "hidden",
+                              }}
+                            >
                               {formatCompactText(tagsText)}
                             </Typography>
                           )}
