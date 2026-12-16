@@ -424,51 +424,6 @@ export default function VideosTab({
                   </MenuItem>
                 ))}
               </TextField>
-
-              <TextField
-                size="small"
-                label="Model AI (OpenRouter)"
-                placeholder="Để trống = dùng theo Prompt"
-                value={cfgForm.model_name}
-                onChange={(e) =>
-                  setCfgForm((prev) => ({
-                    ...prev,
-                    model_name: e.target.value,
-                  }))
-                }
-                fullWidth
-              />
-
-              <Stack direction="row" spacing={1} alignItems="center">
-                <Button
-                  type="submit"
-                  variant="contained"
-                  startIcon={<SaveIcon fontSize="small" />}
-                  disabled={savingConfig}
-                  sx={{ height: 40, px: 2, whiteSpace: "nowrap" }}
-                >
-                  {savingConfig ? "Đang lưu..." : "Lưu cấu hình"}
-                </Button>
-                {onRunDueNow && (
-                  <Button
-                    type="button"
-                    variant="outlined"
-                    color="warning"
-                    disabled={runningAutoNow}
-                    onClick={async () => {
-                      try {
-                        setRunningAutoNow(true);
-                        await onRunDueNow();
-                      } finally {
-                        setRunningAutoNow(false);
-                      }
-                    }}
-                    sx={{ height: 40, px: 2, whiteSpace: "nowrap" }}
-                  >
-                    {runningAutoNow ? "Đang chạy..." : "Chạy tự động ngay"}
-                  </Button>
-                )}
-              </Stack>
             </Box>
           </Box>
         </CardContent>
