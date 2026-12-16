@@ -671,7 +671,6 @@ export default function VideosTab({
             </Box>
           </Box>
         </CardContent>
-      </Card>        </CardContent>
       </Card>
 
       <TableContainer component={Paper} variant="outlined">
