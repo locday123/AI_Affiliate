@@ -420,7 +420,11 @@ async function generateAiScriptFromWorker(env, productInfo, promptRow, tagText) 
   if (!baseUrl) return null;
 
   try {
-    const res = await fetch(`${baseUrl}/api/ai/generate-script`, {
+    const useBinding = Boolean(env?.AI_WORKER && typeof env.AI_WORKER.fetch === "function");
+    const targetUrl = useBinding
+      ? "https://ai-worker/api/ai/generate-script"
+      : `${baseUrl}/api/ai/generate-script`;
+    const res = await (useBinding ? env.AI_WORKER : globalThis).fetch(targetUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

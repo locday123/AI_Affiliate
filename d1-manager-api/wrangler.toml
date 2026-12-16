@@ -11,6 +11,10 @@ migrations_dir = "migrations"
 [triggers]
 crons = ["* * * * *"]
 
+[[services]]
+binding = "AI_WORKER"
+service = "ai-affiliate-ai-worker"
+
 [vars]
 AI_WORKER_URL = "https://ai-affiliate-ai-worker.xuanloc060393phu.workers.dev"
 AUTO_24H_ENABLED = "true"
