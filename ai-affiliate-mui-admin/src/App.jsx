@@ -1,59 +1,524 @@
-import React, { useState } from "react";
-import { CssBaseline, ThemeProvider, createTheme } from "@mui/material";
-import AdminStudioShell from "./AdminStudioShell.jsx";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Alert,
+  AppBar,
+  Box,
+  Button,
+  Container,
+  CssBaseline,
+  Divider,
+  Drawer,
+  IconButton,
+  List,
+  ListItemButton,
+  ListItemIcon,
+  ListItemText,
+  Snackbar,
+  Stack,
+  ThemeProvider,
+  Toolbar,
+  Tooltip,
+  Typography,
+} from "@mui/material";
+import DashboardIcon from "@mui/icons-material/Dashboard";
+import Inventory2Icon from "@mui/icons-material/Inventory2";
+import TagIcon from "@mui/icons-material/Tag";
+import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
+import VideoLibraryIcon from "@mui/icons-material/VideoLibrary";
+import HistoryIcon from "@mui/icons-material/History";
+import RefreshIcon from "@mui/icons-material/Refresh";
+import DarkModeOutlinedIcon from "@mui/icons-material/DarkModeOutlined";
+import LightModeOutlinedIcon from "@mui/icons-material/LightModeOutlined";
+import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 
-const darkTheme = createTheme({
-  palette: {
-    mode: "dark",
-    primary: { main: "#60a5fa" },
-    secondary: { main: "#c084fc" },
-    background: {
-      default: "#0b1020",
-      paper: "#11182c",
-    },
-  },
-});
+import {
+  createAppTheme,
+  getSavedColorMode,
+  LAMP_FADE_MS,
+  saveColorMode,
+  THEME_TRANSITION,
+} from "./theme.js";
+import { d1Api } from "./services/d1Api.js";
+import DashboardTab from "./features/dashboard/DashboardTab.jsx";
+import ProductsTab from "./features/products/ProductsTab.jsx";
+import HashtagsTab from "./features/hashtags/HashtagsTab.jsx";
+import PromptsTab from "./features/prompts/PromptsTab.jsx";
+import VideosTab from "./features/videos/VideosTab.jsx";
+import LogsTab from "./features/logs/LogsTab.jsx";
+
+const DRAWER_EXPANDED_WIDTH = 224;
+const DRAWER_COLLAPSED_WIDTH = 68;
+
+const NAV_ITEMS = [
+  { key: "dashboard", label: "Tổng quan", icon: <DashboardIcon fontSize="small" /> },
+  { key: "products", label: "Sản phẩm", icon: <Inventory2Icon fontSize="small" /> },
+  { key: "hashtags", label: "Hashtags", icon: <TagIcon fontSize="small" /> },
+  { key: "prompts", label: "Prompts", icon: <AutoFixHighIcon fontSize="small" /> },
+  { key: "videos", label: "Kịch bản & Video", icon: <VideoLibraryIcon fontSize="small" /> },
+  { key: "logs", label: "Nhật ký đăng", icon: <HistoryIcon fontSize="small" /> },
+];
+
+function getVnDateKeyFromRaw(raw) {
+  if (!raw) return null;
+  const s = String(raw).trim();
+  if (!s) return null;
+  const normalized = s.includes("T") ? s : s.replace(" ", "T");
+  const hasTz = /[zZ]|[+-]\d{2}:?\d{2}$/.test(normalized);
+  const parsed = new Date(hasTz ? normalized : `${normalized}Z`);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" });
+}
+
+function isExecutedSuccessVideoRecord(vid) {
+  const status = String(vid?.status || "").toLowerCase();
+  return status === "pending_approval" || status === "published";
+}
+
+function isWaitingVideoRecord(vid) {
+  const status = String(vid?.status || "").toLowerCase();
+  return status === "scheduled" || status === "draft" || status === "generating";
+}
 
 export default function App() {
-  const [videos, setVideos] = useState([]);
-  const [products] = useState([]);
+  const [activeTab, setActiveTab] = useState("dashboard");
+  const [collapsed, setCollapsed] = useState(false);
+  const [colorMode, setColorMode] = useState(() => getSavedColorMode());
+  const [lampDimming, setLampDimming] = useState(false);
+  const fadeTimerRef = useRef(null);
+
+  const [products, setProducts] = useState([]);
+  const [hashtags, setHashtags] = useState([]);
   const [prompts, setPrompts] = useState([]);
+  const [videos, setVideos] = useState([]);
+  const [logs, setLogs] = useState([]);
+  const [auto24hConfig, setAuto24hConfig] = useState({
+    enabled: true,
+    daily_video_limit: 6,
+    slots_text: "08:30,11:30,14:30,17:30,20:00,21:30",
+    min_gap_minutes: 90,
+  });
 
-  const handleCreateVideo = async (payload) => {
-    setVideos((prev) => [{ id: Date.now(), ...payload }, ...prev]);
-  };
+  const [toast, setToast] = useState({ open: false, message: "", severity: "success" });
 
-  const handleDeleteVideo = async (id) => {
-    setVideos((prev) => prev.filter((item) => item.id !== id));
-  };
+  const theme = useMemo(() => createAppTheme(colorMode), [colorMode]);
+  const isDark = colorMode === "dark";
+  const currentDrawerWidth = collapsed ? DRAWER_COLLAPSED_WIDTH : DRAWER_EXPANDED_WIDTH;
 
-  const handleCreatePrompt = async (payload) => {
-    setPrompts((prev) => [{ id: Date.now(), ...payload }, ...prev]);
-  };
+  const dashboardStats = useMemo(() => {
+    const todayKey = new Date().toLocaleDateString("en-CA", {
+      timeZone: "Asia/Ho_Chi_Minh",
+    });
+    const pendingVideos = (videos || []).filter(isWaitingVideoRecord);
+    const executedSuccessVideos = (videos || []).filter(isExecutedSuccessVideoRecord);
+    const todayExecutedVideos = executedSuccessVideos.filter((vid) => {
+      const dateKey =
+        getVnDateKeyFromRaw(vid.updated_at) ||
+        getVnDateKeyFromRaw(vid.scheduled_at) ||
+        getVnDateKeyFromRaw(vid.created_at);
+      return dateKey === todayKey;
+    });
 
-  const handleUpdatePrompt = async (id, payload) => {
-    setPrompts((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, ...payload } : item))
-    );
-  };
+    return {
+      products: products.length,
+      hashtags: hashtags.length,
+      pendingVideos: pendingVideos.length,
+      totalCreatedVideos: executedSuccessVideos.length,
+      todayCreatedVideos: todayExecutedVideos.length,
+    };
+  }, [products.length, hashtags.length, videos]);
 
-  const handleDeletePrompt = async (id) => {
-    setPrompts((prev) => prev.filter((item) => item.id !== id));
-  };
+  const notify = useCallback((message, severity = "success") => {
+    setToast({ open: true, message, severity });
+  }, []);
+
+  const handleToggleColorMode = useCallback(() => {
+    if (fadeTimerRef.current) {
+      window.clearTimeout(fadeTimerRef.current);
+    }
+    setColorMode((prev) => {
+      const next = prev === "light" ? "dark" : "light";
+      saveColorMode(next);
+      return next;
+    });
+    setLampDimming(true);
+    fadeTimerRef.current = window.setTimeout(() => {
+      setLampDimming(false);
+    }, 450);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (fadeTimerRef.current) {
+        window.clearTimeout(fadeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const loadAllData = useCallback(async () => {
+    try {
+      const [pRes, hRes, prRes, vRes, lRes, cfgRes] = await Promise.all([
+        d1Api.list("products"),
+        d1Api.list("hashtags"),
+        d1Api.list("prompts").catch(() => ({ data: [] })),
+        d1Api.list("videos"),
+        d1Api.list("publish_logs"),
+        d1Api.getAuto24hConfig().catch(() => null),
+      ]);
+      setProducts(pRes.data || []);
+      setHashtags(hRes.data || []);
+      setPrompts(prRes?.data || []);
+      setVideos(vRes.data || []);
+      setLogs(lRes.data || []);
+      if (cfgRes?.data) {
+        setAuto24hConfig(cfgRes.data);
+      }
+    } catch (err) {
+      notify(err.message || "Lỗi tải dữ liệu từ D1", "error");
+    }
+  }, [notify]);
+
+  useEffect(() => {
+    loadAllData();
+  }, [loadAllData]);
 
   return (
-    <ThemeProvider theme={darkTheme}>
+    <ThemeProvider theme={theme}>
       <CssBaseline />
-      <AdminStudioShell
-        videos={videos}
-        products={products}
-        prompts={prompts}
-        onCreateVideo={handleCreateVideo}
-        onDeleteVideo={handleDeleteVideo}
-        onCreatePrompt={handleCreatePrompt}
-        onUpdatePrompt={handleUpdatePrompt}
-        onDeletePrompt={handleDeletePrompt}
-      />
+      <Box
+        sx={{
+          display: "flex",
+          minHeight: "100vh",
+          bgcolor: "background.default",
+          transition: THEME_TRANSITION,
+          position: "relative",
+        }}
+      >
+        <Box
+          sx={{
+            pointerEvents: "none",
+            position: "fixed",
+            inset: 0,
+            zIndex: (t) => t.zIndex.modal + 1,
+            bgcolor: isDark ? "rgba(3, 7, 18, 0.34)" : "rgba(255, 251, 235, 0.36)",
+            opacity: lampDimming ? 1 : 0,
+            transition: `opacity ${LAMP_FADE_MS}ms cubic-bezier(0.37, 0, 0.63, 1)`,
+          }}
+        />
+
+        <AppBar
+          position="fixed"
+          sx={{
+            width: `calc(100% - ${currentDrawerWidth}px)`,
+            ml: `${currentDrawerWidth}px`,
+            transition: (t) =>
+              `width ${t.transitions.duration.standard}ms ${t.transitions.easing.sharp}, margin-left ${t.transitions.duration.standard}ms ${t.transitions.easing.sharp}, ${THEME_TRANSITION}`,
+            bgcolor: "background.paper",
+            color: "text.primary",
+            borderBottom: 1,
+            borderColor: "divider",
+          }}
+          elevation={0}
+        >
+          <Toolbar sx={{ justifyContent: "space-between", minHeight: 58 }}>
+            <Typography variant="h6">
+              {NAV_ITEMS.find((i) => i.key === activeTab)?.label || "Quản trị"}
+            </Typography>
+
+            <Stack direction="row" spacing={1} alignItems="center">
+              <Tooltip title={isDark ? "Chuyển sang chế độ sáng" : "Chuyển sang chế độ tối"}>
+                <IconButton
+                  onClick={handleToggleColorMode}
+                  size="small"
+                  sx={{
+                    border: 1,
+                    borderColor: "divider",
+                    borderRadius: 2,
+                    p: 0.75,
+                    transition: THEME_TRANSITION,
+                  }}
+                >
+                  {isDark ? (
+                    <LightModeOutlinedIcon fontSize="small" />
+                  ) : (
+                    <DarkModeOutlinedIcon fontSize="small" />
+                  )}
+                </IconButton>
+              </Tooltip>
+
+              <Button
+                startIcon={<RefreshIcon fontSize="small" />}
+                size="small"
+                variant="outlined"
+                onClick={() => {
+                  loadAllData();
+                  notify("Đã đồng bộ dữ liệu mới nhất!");
+                }}
+              >
+                Làm mới
+              </Button>
+            </Stack>
+          </Toolbar>
+        </AppBar>
+
+        <Drawer
+          variant="permanent"
+          sx={{
+            width: currentDrawerWidth,
+            flexShrink: 0,
+            transition: (t) =>
+              t.transitions.create("width", {
+                easing: t.transitions.easing.sharp,
+                duration: t.transitions.duration.standard,
+              }),
+            "& .MuiDrawer-paper": {
+              width: currentDrawerWidth,
+              overflowX: "hidden",
+              boxSizing: "border-box",
+              borderRight: 1,
+              borderColor: "divider",
+              bgcolor: "background.paper",
+              transition: (t) =>
+                `width ${t.transitions.duration.standard}ms ${t.transitions.easing.sharp}, ${THEME_TRANSITION}`,
+            },
+          }}
+        >
+          <Toolbar
+            sx={{
+              minHeight: 58,
+              px: collapsed ? 1 : 2,
+              justifyContent: collapsed ? "center" : "space-between",
+            }}
+          >
+            {!collapsed && (
+              <Box sx={{ overflow: "hidden", whiteSpace: "nowrap" }}>
+                <Typography variant="subtitle1" fontWeight={700}>
+                  Demo Studio
+                </Typography>
+                <Typography variant="caption" color="secondary.main" fontWeight={600}>
+                  D1 · ai_affiliate
+                </Typography>
+              </Box>
+            )}
+
+            <Tooltip title={collapsed ? "Mở rộng menu" : "Thu gọn menu"} placement="right">
+              <IconButton
+                size="small"
+                onClick={() => setCollapsed((prev) => !prev)}
+                sx={{
+                  border: 1,
+                  borderColor: "divider",
+                  borderRadius: 1.5,
+                  transition: THEME_TRANSITION,
+                }}
+              >
+                {collapsed ? <ChevronRightIcon fontSize="small" /> : <ChevronLeftIcon fontSize="small" />}
+              </IconButton>
+            </Tooltip>
+          </Toolbar>
+
+          <Divider />
+
+          <List sx={{ px: 1, pt: 1.25 }}>
+            {NAV_ITEMS.map((item) => {
+              const selected = activeTab === item.key;
+              const buttonContent = (
+                <ListItemButton
+                  key={item.key}
+                  selected={selected}
+                  onClick={() => setActiveTab(item.key)}
+                  sx={{
+                    borderRadius: 2,
+                    mb: 0.5,
+                    py: 0.85,
+                    px: 1.25,
+                    justifyContent: collapsed ? "center" : "flex-start",
+                    transition: THEME_TRANSITION,
+                    "&.Mui-selected": {
+                      bgcolor: isDark ? "rgba(129, 140, 248, 0.16)" : "#eef2ff",
+                      color: "primary.main",
+                      "&:hover": {
+                        bgcolor: isDark ? "rgba(129, 140, 248, 0.24)" : "#e0e7ff",
+                      },
+                    },
+                  }}
+                >
+                  <ListItemIcon
+                    sx={{
+                      minWidth: collapsed ? 0 : 32,
+                      justifyContent: "center",
+                      color: selected ? "primary.main" : "text.secondary",
+                    }}
+                  >
+                    {item.icon}
+                  </ListItemIcon>
+                  {!collapsed && (
+                    <ListItemText
+                      primary={item.label}
+                      primaryTypographyProps={{
+                        fontSize: "0.8125rem",
+                        fontWeight: selected ? 600 : 500,
+                        noWrap: true,
+                      }}
+                    />
+                  )}
+                </ListItemButton>
+              );
+
+              return collapsed ? (
+                <Tooltip key={item.key} title={item.label} placement="right" arrow>
+                  <Box>{buttonContent}</Box>
+                </Tooltip>
+              ) : (
+                buttonContent
+              );
+            })}
+          </List>
+        </Drawer>
+
+        <Box component="main" sx={{ flexGrow: 1, py: 3 }}>
+          <Toolbar sx={{ minHeight: 58 }} />
+          <Container maxWidth="xl">
+            {activeTab === "dashboard" && (
+              <DashboardTab stats={dashboardStats} />
+            )}
+
+            {activeTab === "products" && (
+              <ProductsTab
+                items={products}
+                products={products}
+                hashtags={hashtags}
+                onCreate={async ({ productPayload, hashtagIds }) => {
+                  const res = await d1Api.create("products", productPayload);
+                  const createdProduct = res.data;
+                  if (createdProduct?.id && Array.isArray(hashtagIds) && hashtagIds.length > 0) {
+                    await d1Api.syncProductHashtags(createdProduct.id, hashtagIds);
+                  }
+                  notify("Đã thêm sản phẩm mới!");
+                  await loadAllData();
+                }}
+                onDelete={async (id) => {
+                  await d1Api.remove("products", id);
+                  notify(`Đã xóa sản phẩm #${id}`);
+                  await loadAllData();
+                }}
+                onToggleAi={async (prod) => {
+                  const nextVal = Number(prod.ai_enabled || 0) === 1 ? 0 : 1;
+                  await d1Api.update("products", prod.id, { ai_enabled: nextVal });
+                  notify(
+                    nextVal === 1
+                      ? `Đã BẬT tự động cho SP #${prod.id}`
+                      : `Đã TẮT tự động cho SP #${prod.id}`
+                  );
+                  await loadAllData();
+                }}
+                onFetchProductHashtags={async (productId) => {
+                  const res = await d1Api.getProductHashtags(productId);
+                  return res.data || [];
+                }}
+                onSyncProductHashtags={async (productId, hashtagIds) => {
+                  await d1Api.syncProductHashtags(productId, hashtagIds);
+                  notify(`Đã cập nhật hashtags cho sản phẩm #${productId}`);
+                  await loadAllData();
+                }}
+              />
+            )}
+
+            {activeTab === "hashtags" && (
+              <HashtagsTab
+                items={hashtags}
+                onCreate={async (payload) => {
+                  await d1Api.create("hashtags", payload);
+                  notify("Đã thêm hashtag mới!");
+                  await loadAllData();
+                }}
+                onDelete={async (id) => {
+                  await d1Api.remove("hashtags", id);
+                  notify(`Đã xóa hashtag #${id}`);
+                  await loadAllData();
+                }}
+              />
+            )}
+
+            {activeTab === "prompts" && (
+              <PromptsTab
+                items={prompts}
+                onCreate={async (payload) => {
+                  await d1Api.create("prompts", payload);
+                  notify("Đã thêm Prompt mới cho AI!");
+                  await loadAllData();
+                }}
+                onUpdate={async (id, payload) => {
+                  await d1Api.update("prompts", id, payload);
+                  notify(`Đã cập nhật Prompt #${id}`);
+                  await loadAllData();
+                }}
+                onDelete={async (id) => {
+                  await d1Api.remove("prompts", id);
+                  notify(`Đã xóa Prompt #${id}`);
+                  await loadAllData();
+                }}
+              />
+            )}
+
+            {activeTab === "videos" && (
+              <VideosTab
+                items={videos}
+                products={products}
+                prompts={prompts}
+                auto24hConfig={auto24hConfig}
+                onNotify={notify}
+                onSaveAuto24hConfig={async (cfgPayload) => {
+                  const res = await d1Api.updateAuto24hConfig(cfgPayload);
+                  if (res?.data) {
+                    setAuto24hConfig(res.data);
+                  }
+                  notify("Đã lưu cấu hình tự động 24h lên database D1!");
+                  await loadAllData();
+                }}
+                onFetchProductHashtags={async (productId) => {
+                  const res = await d1Api.getProductHashtags(productId);
+                  return res.data || [];
+                }}
+                onCreate={async (payload) => {
+                  await d1Api.create("videos", payload);
+                  notify("Đã lưu lịch Kịch bản / Video!");
+                  await loadAllData();
+                }}
+                onDelete={async (id) => {
+                  await d1Api.remove("videos", id);
+                  notify(`Đã xóa video #${id}`);
+                  await loadAllData();
+                }}
+                onRunDueNow={async () => {
+                  const res = await d1Api.runScheduledNow(null);
+                  const count = res?.data?.total_videos_updated ?? 0;
+                  const created = res?.data?.auto_plan?.created_count ?? 0;
+                  notify(
+                    count > 0 || created > 0
+                      ? `Đã tạo ${created} lịch mới & chạy ${count} mục tới giờ!`
+                      : "Chưa có mục nào tới ngày & giờ chạy"
+                  );
+                  await loadAllData();
+                }}
+              />
+            )}
+
+            {activeTab === "logs" && <LogsTab items={logs} />}
+          </Container>
+        </Box>
+
+        <Snackbar
+          open={toast.open}
+          autoHideDuration={3000}
+          onClose={() => setToast((t) => ({ ...t, open: false }))}
+          anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        >
+          <Alert severity={toast.severity} variant="filled" sx={{ width: "100%" }}>
+            {toast.message}
+          </Alert>
+        </Snackbar>
+      </Box>
     </ThemeProvider>
   );
 }
