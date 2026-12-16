@@ -424,6 +424,20 @@ export default function VideosTab({
                   </MenuItem>
                 ))}
               </TextField>
+
+        
+
+              <Stack direction="row" spacing={1} alignItems="center">
+                <Button
+                  type="submit"
+                  variant="contained"
+                  startIcon={<SaveIcon fontSize="small" />}
+                  disabled={savingConfig}
+                  sx={{ height: 40, px: 2, whiteSpace: "nowrap" }}
+                >
+                  {savingConfig ? "Đang lưu..." : "Lưu cấu hình"}
+                </Button>
+              </Stack>
             </Box>
           </Box>
         </CardContent>
