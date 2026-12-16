@@ -86,6 +86,7 @@ export default function VideosTab({
   const [form, setForm] = useState(INITIAL_FORM);
   const [runningDue, setRunningDue] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
+  const [runningAutoNow, setRunningAutoNow] = useState(false);
   const [cfgForm, setCfgForm] = useState(INITIAL_CONFIG_FORM);
 
   const [generatingScript, setGeneratingScript] = useState(false);
@@ -444,9 +445,60 @@ export default function VideosTab({
                 startIcon={<SaveIcon fontSize="small" />}
                 disabled={savingConfig}
                 sx={{ height: 40, px: 2 }}
+>>>>>>> 83482f9e3e02145304990d2ccc8e7676039437e3
               >
-                {savingConfig ? "Đang lưu..." : "Lưu cấu hình"}
-              </Button>
+                <MenuItem value="">Tự động (Prompt active mới nhất)</MenuItem>
+                {(prompts || []).map((pr) => (
+                  <MenuItem key={pr.id} value={String(pr.id)}>
+                    {pr.name} (v{pr.version})
+                  </MenuItem>
+                ))}
+              </TextField>
+
+              <TextField
+                size="small"
+                label="Model AI (OpenRouter)"
+                placeholder="Để trống = dùng theo Prompt"
+                value={cfgForm.model_name}
+                onChange={(e) =>
+                  setCfgForm((prev) => ({
+                    ...prev,
+                    model_name: e.target.value,
+                  }))
+                }
+                fullWidth
+              />
+
+              <Stack direction="row" spacing={1} alignItems="center">
+                <Button
+                  type="submit"
+                  variant="contained"
+                  startIcon={<SaveIcon fontSize="small" />}
+                  disabled={savingConfig}
+                  sx={{ height: 40, px: 2, whiteSpace: "nowrap" }}
+                >
+                  {savingConfig ? "Đang lưu..." : "Lưu cấu hình"}
+                </Button>
+                {onRunDueNow && (
+                  <Button
+                    type="button"
+                    variant="outlined"
+                    color="warning"
+                    disabled={runningAutoNow}
+                    onClick={async () => {
+                      try {
+                        setRunningAutoNow(true);
+                        await onRunDueNow();
+                      } finally {
+                        setRunningAutoNow(false);
+                      }
+                    }}
+                    sx={{ height: 40, px: 2, whiteSpace: "nowrap" }}
+                  >
+                    {runningAutoNow ? "Đang chạy..." : "Chạy tự động ngay"}
+                  </Button>
+                )}
+              </Stack>
             </Box>
           </Box>
         </CardContent>
