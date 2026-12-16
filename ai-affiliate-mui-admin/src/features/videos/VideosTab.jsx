@@ -86,7 +86,6 @@ export default function VideosTab({
   const [form, setForm] = useState(INITIAL_FORM);
   const [runningDue, setRunningDue] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
-  const [runningAutoNow, setRunningAutoNow] = useState(false);
   const [cfgForm, setCfgForm] = useState(INITIAL_CONFIG_FORM);
 
   const [generatingScript, setGeneratingScript] = useState(false);
