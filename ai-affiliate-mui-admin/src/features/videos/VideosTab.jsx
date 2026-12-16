@@ -963,9 +963,7 @@ export default function VideosTab({
                                   onClick={() =>
                                     handleCopyScriptPart(
                                       "Hook & Script Body",
-                                      [hookText, bodyText].filter(Boolean).join("
-
-")
+                                      [hookText, bodyText].filter(Boolean).join("\n\n")
                                     )
                                   }
                                   sx={{ textTransform: "none", fontSize: "0.72rem", py: 0.1 }}
@@ -1013,9 +1011,7 @@ export default function VideosTab({
                                   onClick={() =>
                                     handleCopyScriptPart(
                                       "CTA & Caption",
-                                      [ctaText, capText, tagsText].filter(Boolean).join("
-
-")
+                                      [ctaText, capText, tagsText].filter(Boolean).join("\n\n")
                                     )
                                   }
                                   sx={{ textTransform: "none", fontSize: "0.72rem", py: 0.1 }}
@@ -1037,8 +1033,7 @@ export default function VideosTab({
                                     Caption &amp; Hashtags:
                                   </Typography>
                                   <Typography variant="caption" color="text.primary" sx={{ whiteSpace: "pre-wrap", lineHeight: 1.5 }}>
-                                    {[capText, tagsText].filter(Boolean).join("
-") || "(Trống)"}
+                                    {[capText, tagsText].filter(Boolean).join("\n") || "(Trống)"}
                                   </Typography>
                                 </Box>
                                 {notesText && (
