@@ -33,6 +33,8 @@ import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import SaveIcon from "@mui/icons-material/Save";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import RecordVoiceOverIcon from "@mui/icons-material/RecordVoiceOver";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import { aiApi } from "../../services/aiApi.js";
 
 const INITIAL_FORM = {
@@ -800,93 +802,118 @@ export default function VideosTab({
                         </Typography>
                       )}
                     </TableCell>
-                    <TableCell sx={{ maxWidth: 480 }}>
+                    <TableCell sx={{ maxWidth: 520, py: 1.5 }}>
                       {(() => {
                         const isExpanded = Boolean(expandedRowIds[row.id]);
+                        const capText = row.title_caption || "";
+                        const hookText = row.hook_text || "";
+                        const bodyText = row.script_body || "";
+                        const ctaText = row.cta_text || "";
+                        const notesText = row.script_notes || "";
+                        const tagsText = row.hashtags_used || "";
                         const totalLen =
-                          (row.hook_text || "").length +
-                          (row.script_body || "").length +
-                          (row.cta_text || "").length +
-                          (row.script_notes || "").length;
-                        const isLong = totalLen > 240;
+                          capText.length +
+                          hookText.length +
+                          bodyText.length +
+                          ctaText.length +
+                          notesText.length;
+                        const isLong = totalLen > 220;
 
-                        return (
-                          <Box>
-                            <Typography
-                              variant="body2"
-                              fontWeight={600}
+                        const renderBoxCard = (
+                          label,
+                          content,
+                          {
+                            labelColor = "primary.main",
+                            bgColor = "action.hover",
+                            textColor = "text.primary",
+                            italic = false,
+                            clampLines = 2,
+                            mt = 0,
+                          } = {}
+                        ) => {
+                          if (!content) return null;
+                          return (
+                            <Box
                               sx={{
-                                display: "-webkit-box",
-                                WebkitLineClamp: isExpanded ? "unset" : 1,
-                                WebkitBoxOrient: "vertical",
-                                overflow: isExpanded ? "visible" : "hidden",
+                                mt,
+                                p: 1,
+                                borderRadius: 1,
+                                backgroundColor: bgColor,
+                                border: "1px solid",
+                                borderColor: "divider",
                               }}
                             >
-                              {row.title_caption || "(Chưa có caption)"}
-                            </Typography>
-                            {row.hook_text && (
                               <Typography
                                 variant="caption"
-                                color="text.secondary"
-                                sx={{
-                                  display: isExpanded ? "block" : "-webkit-box",
-                                  WebkitLineClamp: isExpanded ? "unset" : 1,
-                                  WebkitBoxOrient: "vertical",
-                                  overflow: isExpanded ? "visible" : "hidden",
-                                  mt: 0.25,
-                                }}
+                                color={labelColor}
+                                fontWeight={600}
+                                sx={{ display: "block", mb: 0.25 }}
                               >
-                                Hook: {row.hook_text}
+                                {label} ({content.length} ký tự)
                               </Typography>
-                            )}
-                            {row.script_body && (
                               <Typography
                                 variant="caption"
-                                color="text.secondary"
+                                color={textColor}
                                 sx={{
-                                  display: isExpanded ? "block" : "-webkit-box",
-                                  WebkitLineClamp: isExpanded ? "unset" : 2,
+                                  display: "-webkit-box",
+                                  WebkitLineClamp: isExpanded ? "unset" : clampLines,
                                   WebkitBoxOrient: "vertical",
                                   overflow: isExpanded ? "visible" : "hidden",
                                   whiteSpace: isExpanded ? "pre-line" : "normal",
-                                  mt: 0.25,
+                                  fontStyle: italic ? "italic" : "normal",
+                                  lineHeight: 1.5,
                                 }}
                               >
-                                Body: {row.script_body}
+                                {content}
                               </Typography>
-                            )}
-                            {row.cta_text && (
-                              <Typography
-                                variant="caption"
-                                color="text.secondary"
-                                sx={{
-                                  display: isExpanded ? "block" : "-webkit-box",
-                                  WebkitLineClamp: isExpanded ? "unset" : 1,
-                                  WebkitBoxOrient: "vertical",
-                                  overflow: isExpanded ? "visible" : "hidden",
-                                  mt: 0.25,
-                                }}
-                              >
-                                CTA: {row.cta_text}
-                              </Typography>
-                            )}
-                            {row.script_notes && (
-                              <Typography
-                                variant="caption"
-                                color="info.main"
-                                sx={{
-                                  display: isExpanded ? "block" : "-webkit-box",
-                                  WebkitLineClamp: isExpanded ? "unset" : 1,
-                                  WebkitBoxOrient: "vertical",
-                                  overflow: isExpanded ? "visible" : "hidden",
-                                  fontStyle: "italic",
-                                  mt: 0.25,
-                                }}
-                              >
-                                Ghi chú: {row.script_notes}
-                              </Typography>
-                            )}
-                            {row.hashtags_used && (
+                            </Box>
+                          );
+                        };
+
+                        return (
+                          <Box>
+                            {renderBoxCard("Caption", capText, {
+                              labelColor: "primary.main",
+                              bgColor: "action.hover",
+                              textColor: "text.primary",
+                              clampLines: 1,
+                              mt: 0,
+                            })}
+
+                            {renderBoxCard("Hook (3s đầu)", hookText, {
+                              labelColor: "secondary.main",
+                              bgColor: "background.default",
+                              textColor: "text.primary",
+                              clampLines: 2,
+                              mt: capText ? 1 : 0,
+                            })}
+
+                            {renderBoxCard("Script Body", bodyText, {
+                              labelColor: "text.secondary",
+                              bgColor: "action.hover",
+                              textColor: "text.primary",
+                              clampLines: 2,
+                              mt: capText || hookText ? 1 : 0,
+                            })}
+
+                            {renderBoxCard("CTA", ctaText, {
+                              labelColor: "success.main",
+                              bgColor: "background.default",
+                              textColor: "text.primary",
+                              clampLines: 2,
+                              mt: capText || hookText || bodyText ? 1 : 0,
+                            })}
+
+                            {renderBoxCard("Ghi chú kịch bản / Cảnh quay / Nhịp đọc", notesText, {
+                              labelColor: "info.main",
+                              bgColor: "action.hover",
+                              textColor: "text.secondary",
+                              italic: true,
+                              clampLines: 2,
+                              mt: capText || hookText || bodyText || ctaText ? 1 : 0,
+                            })}
+
+                            {tagsText && (
                               <Typography
                                 variant="caption"
                                 color="primary.main"
@@ -895,30 +922,39 @@ export default function VideosTab({
                                   WebkitLineClamp: isExpanded ? "unset" : 1,
                                   WebkitBoxOrient: "vertical",
                                   overflow: isExpanded ? "visible" : "hidden",
-                                  mt: 0.25,
+                                  mt: 0.75,
+                                  fontWeight: 500,
                                 }}
                               >
-                                {row.hashtags_used}
+                                {tagsText}
                               </Typography>
                             )}
+
                             {isLong && (
                               <Button
                                 type="button"
                                 size="small"
                                 variant="text"
                                 onClick={() => toggleExpandRow(row.id)}
+                                startIcon={
+                                  isExpanded ? (
+                                    <ExpandLessIcon fontSize="small" />
+                                  ) : (
+                                    <ExpandMoreIcon fontSize="small" />
+                                  )
+                                }
                                 sx={{
                                   mt: 0.5,
-                                  px: 0.5,
-                                  py: 0.1,
-                                  minWidth: 0,
+                                  px: 0.75,
+                                  py: 0.25,
                                   fontSize: "0.75rem",
                                   textTransform: "none",
                                 }}
                               >
-                                {isExpanded ? "Thu gọn" : "Xem đầy đủ"}
+                                {isExpanded ? "Thu gọn nội dung" : "Xem đầy đủ nội dung"}
                               </Button>
                             )}
+
                             {audioSrc && (
                               <Box sx={{ mt: 1 }}>
                                 <audio controls src={audioSrc} style={{ width: "100%", maxWidth: 320, height: 32 }} />
