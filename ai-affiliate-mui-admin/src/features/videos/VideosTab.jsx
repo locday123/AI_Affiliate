@@ -445,7 +445,6 @@ export default function VideosTab({
                 startIcon={<SaveIcon fontSize="small" />}
                 disabled={savingConfig}
                 sx={{ height: 40, px: 2 }}
->>>>>>> 83482f9e3e02145304990d2ccc8e7676039437e3
               >
                 <MenuItem value="">Tự động (Prompt active mới nhất)</MenuItem>
                 {(prompts || []).map((pr) => (
