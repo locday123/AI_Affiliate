@@ -864,6 +864,13 @@ export default function VideosTab({
                       </TableCell>
                       <TableCell sx={{ verticalAlign: "top", pt: 1.5 }}>
                         <Stack spacing={0.55}>
+                          {(row.status === "generating" ||
+                            (!hookText && !bodyText) ||
+                            String(capText || "").startsWith("[AI đang tạo")) && (
+                            <Typography variant="caption" color="warning.main" fontWeight={700}>
+                              ⏳ AI đang tạo nội dung...
+                            </Typography>
+                          )}
                           <Typography
                             variant="body2"
                             fontWeight={600}

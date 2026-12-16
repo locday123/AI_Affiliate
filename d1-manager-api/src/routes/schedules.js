@@ -365,7 +365,6 @@ export async function planDailySchedulesForEnabledProducts(env, options = {}) {
       .all();
 
     const payload = buildQueuedSchedulePayload(prod, prodTags || [], slotObj.ms, slotObj.slot, dayStr);
-    const aiData = await generateAiScriptFromWorker(env, prod, promptForAi, payload.hashtags_used);
 
     const insertRes = await env.DB.prepare(
       `INSERT INTO videos (
@@ -377,11 +376,11 @@ export async function planDailySchedulesForEnabledProducts(env, options = {}) {
       .bind(
         payload.product_id,
         defaultPromptRow?.id ? Number(defaultPromptRow.id) : null,
-        aiData?.title_caption || payload.title_caption,
-        aiData?.hook_text || payload.hook_text,
-        aiData?.script_body || payload.script_body,
-        aiData?.cta_text || payload.cta_text,
-        aiData?.hashtags_used || payload.hashtags_used,
+        `[AI đang tạo nội dung...] ${prod.title || ""}`.trim(),
+        "",
+        "",
+        "",
+        payload.hashtags_used,
         payload.thumbnail_url,
         payload.affiliate_link,
         payload.scheduled_at,
