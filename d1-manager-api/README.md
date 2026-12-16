@@ -6,7 +6,7 @@ Backend REST API quản lý toàn bộ 7 bảng của hệ thống **ai_affiliat
 - `prompts` (`GET /api/prompts/active/:prompt_key`)
 - `videos` & `publish_logs`
 
-## Cập nhật schema D1
+## Cập nhật schema D1 - new build api
 ```bash
 npx wrangler d1 execute ai_affiliate --remote --file=./schema.sql
 npx wrangler d1 execute ai_affiliate --remote --file=./seed.sql
