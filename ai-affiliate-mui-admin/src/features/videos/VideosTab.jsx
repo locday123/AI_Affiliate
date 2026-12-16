@@ -89,6 +89,11 @@ export default function VideosTab({
   const [formAudioUrl, setFormAudioUrl] = useState("");
   const [rowAudioMap, setRowAudioMap] = useState({});
   const [rowVoiceLoadingId, setRowVoiceLoadingId] = useState(null);
+  const [expandedRowIds, setExpandedRowIds] = useState({});
+
+  const toggleExpandRow = (id) => {
+    setExpandedRowIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   useEffect(() => {
     if (!auto24hConfig) return;
@@ -795,40 +800,133 @@ export default function VideosTab({
                         </Typography>
                       )}
                     </TableCell>
-                    <TableCell>
-                      <Typography variant="body2" fontWeight={600}>
-                        {row.title_caption || "(Chưa có caption)"}
-                      </Typography>
-                      {row.hook_text && (
-                        <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-                          Hook: {row.hook_text}
-                        </Typography>
-                      )}
-                      {row.script_body && (
-                        <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-                          Body: {row.script_body}
-                        </Typography>
-                      )}
-                      {row.cta_text && (
-                        <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-                          CTA: {row.cta_text}
-                        </Typography>
-                      )}
-                      {row.script_notes && (
-                        <Typography variant="caption" color="info.main" sx={{ display: "block", fontStyle: "italic" }}>
-                          Ghi chú: {row.script_notes}
-                        </Typography>
-                      )}
-                      {row.hashtags_used && (
-                        <Typography variant="caption" color="primary.main" sx={{ display: "block", mt: 0.25 }}>
-                          {row.hashtags_used}
-                        </Typography>
-                      )}
-                      {audioSrc && (
-                        <Box sx={{ mt: 1 }}>
-                          <audio controls src={audioSrc} style={{ width: "100%", maxWidth: 320, height: 32 }} />
-                        </Box>
-                      )}
+                    <TableCell sx={{ maxWidth: 480 }}>
+                      {(() => {
+                        const isExpanded = Boolean(expandedRowIds[row.id]);
+                        const totalLen =
+                          (row.hook_text || "").length +
+                          (row.script_body || "").length +
+                          (row.cta_text || "").length +
+                          (row.script_notes || "").length;
+                        const isLong = totalLen > 240;
+
+                        return (
+                          <Box>
+                            <Typography
+                              variant="body2"
+                              fontWeight={600}
+                              sx={{
+                                display: "-webkit-box",
+                                WebkitLineClamp: isExpanded ? "unset" : 1,
+                                WebkitBoxOrient: "vertical",
+                                overflow: isExpanded ? "visible" : "hidden",
+                              }}
+                            >
+                              {row.title_caption || "(Chưa có caption)"}
+                            </Typography>
+                            {row.hook_text && (
+                              <Typography
+                                variant="caption"
+                                color="text.secondary"
+                                sx={{
+                                  display: isExpanded ? "block" : "-webkit-box",
+                                  WebkitLineClamp: isExpanded ? "unset" : 1,
+                                  WebkitBoxOrient: "vertical",
+                                  overflow: isExpanded ? "visible" : "hidden",
+                                  mt: 0.25,
+                                }}
+                              >
+                                Hook: {row.hook_text}
+                              </Typography>
+                            )}
+                            {row.script_body && (
+                              <Typography
+                                variant="caption"
+                                color="text.secondary"
+                                sx={{
+                                  display: isExpanded ? "block" : "-webkit-box",
+                                  WebkitLineClamp: isExpanded ? "unset" : 2,
+                                  WebkitBoxOrient: "vertical",
+                                  overflow: isExpanded ? "visible" : "hidden",
+                                  whiteSpace: isExpanded ? "pre-line" : "normal",
+                                  mt: 0.25,
+                                }}
+                              >
+                                Body: {row.script_body}
+                              </Typography>
+                            )}
+                            {row.cta_text && (
+                              <Typography
+                                variant="caption"
+                                color="text.secondary"
+                                sx={{
+                                  display: isExpanded ? "block" : "-webkit-box",
+                                  WebkitLineClamp: isExpanded ? "unset" : 1,
+                                  WebkitBoxOrient: "vertical",
+                                  overflow: isExpanded ? "visible" : "hidden",
+                                  mt: 0.25,
+                                }}
+                              >
+                                CTA: {row.cta_text}
+                              </Typography>
+                            )}
+                            {row.script_notes && (
+                              <Typography
+                                variant="caption"
+                                color="info.main"
+                                sx={{
+                                  display: isExpanded ? "block" : "-webkit-box",
+                                  WebkitLineClamp: isExpanded ? "unset" : 1,
+                                  WebkitBoxOrient: "vertical",
+                                  overflow: isExpanded ? "visible" : "hidden",
+                                  fontStyle: "italic",
+                                  mt: 0.25,
+                                }}
+                              >
+                                Ghi chú: {row.script_notes}
+                              </Typography>
+                            )}
+                            {row.hashtags_used && (
+                              <Typography
+                                variant="caption"
+                                color="primary.main"
+                                sx={{
+                                  display: isExpanded ? "block" : "-webkit-box",
+                                  WebkitLineClamp: isExpanded ? "unset" : 1,
+                                  WebkitBoxOrient: "vertical",
+                                  overflow: isExpanded ? "visible" : "hidden",
+                                  mt: 0.25,
+                                }}
+                              >
+                                {row.hashtags_used}
+                              </Typography>
+                            )}
+                            {isLong && (
+                              <Button
+                                type="button"
+                                size="small"
+                                variant="text"
+                                onClick={() => toggleExpandRow(row.id)}
+                                sx={{
+                                  mt: 0.5,
+                                  px: 0.5,
+                                  py: 0.1,
+                                  minWidth: 0,
+                                  fontSize: "0.75rem",
+                                  textTransform: "none",
+                                }}
+                              >
+                                {isExpanded ? "Thu gọn" : "Xem đầy đủ"}
+                              </Button>
+                            )}
+                            {audioSrc && (
+                              <Box sx={{ mt: 1 }}>
+                                <audio controls src={audioSrc} style={{ width: "100%", maxWidth: 320, height: 32 }} />
+                              </Box>
+                            )}
+                          </Box>
+                        );
+                      })()}
                     </TableCell>
                     <TableCell>
                       <Chip
