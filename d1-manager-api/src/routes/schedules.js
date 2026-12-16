@@ -337,6 +337,20 @@ export async function planDailySchedulesForEnabledProducts(env, options = {}) {
   const targetCount = Math.min(remainingQuota, availableSlots.length);
   const createdVideos = [];
 
+  const defaultPromptRow = config?.prompt_id
+    ? await env.DB.prepare("SELECT * FROM prompts WHERE id = ? LIMIT 1")
+        .bind(Number(config.prompt_id))
+        .first()
+    : await env.DB.prepare(
+        `SELECT * FROM prompts
+         WHERE prompt_key = 'script_hook_cta' AND is_active = 1
+         ORDER BY version DESC, id DESC LIMIT 1`
+      ).first();
+
+  const promptForAi = config?.model_name
+    ? { ...(defaultPromptRow || {}), model_name: config.model_name }
+    : defaultPromptRow;
+
   for (let i = 0; i < targetCount; i += 1) {
     const prod = orderedPool[i % orderedPool.length];
     const slotObj = availableSlots[i];
@@ -351,21 +365,23 @@ export async function planDailySchedulesForEnabledProducts(env, options = {}) {
       .all();
 
     const payload = buildQueuedSchedulePayload(prod, prodTags || [], slotObj.ms, slotObj.slot, dayStr);
+    const aiData = await generateAiScriptFromWorker(env, prod, promptForAi, payload.hashtags_used);
 
     const insertRes = await env.DB.prepare(
       `INSERT INTO videos (
-        product_id, title_caption, hook_text, script_body, cta_text,
+        product_id, prompt_id, title_caption, hook_text, script_body, cta_text,
         hashtags_used, thumbnail_url, affiliate_link, scheduled_at, status,
         created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
     )
       .bind(
         payload.product_id,
-        payload.title_caption,
-        payload.hook_text,
-        payload.script_body,
-        payload.cta_text,
-        payload.hashtags_used,
+        defaultPromptRow?.id ? Number(defaultPromptRow.id) : null,
+        aiData?.title_caption || payload.title_caption,
+        aiData?.hook_text || payload.hook_text,
+        aiData?.script_body || payload.script_body,
+        aiData?.cta_text || payload.cta_text,
+        aiData?.hashtags_used || payload.hashtags_used,
         payload.thumbnail_url,
         payload.affiliate_link,
         payload.scheduled_at,
@@ -409,8 +425,9 @@ async function generateAiScriptFromWorker(env, productInfo, promptRow, tagText) 
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         product: productInfo,
+        hashtags_used: tagText || "",
         prompt: promptRow || null,
-        hashtags_used: tagText,
+        prompts: promptRow ? [promptRow] : [],
       }),
     });
     if (!res.ok) return null;

@@ -491,7 +491,7 @@ export default function App() {
                   await loadAllData();
                 }}
                 onRunDueNow={async () => {
-                  const res = await d1Api.runScheduledNow(null);
+                  const res = await d1Api.runScheduledNow(null, { ignoreScheduleTime: true });
                   const count = res?.data?.total_videos_updated ?? 0;
                   const created = res?.data?.auto_plan?.created_count ?? 0;
                   notify(

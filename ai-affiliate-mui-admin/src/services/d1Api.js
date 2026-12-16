@@ -65,9 +65,12 @@ export const d1Api = {
     request(`/api/ai/schedules/${id}`, {
       method: "DELETE",
     }),
-  runScheduledNow: (scheduleId = null) =>
+  runScheduledNow: (scheduleId = null, options = {}) =>
     request("/api/ai/run-scheduled", {
       method: "POST",
-      body: JSON.stringify(scheduleId ? { schedule_id: scheduleId } : {}),
+      body: JSON.stringify({
+        ...(scheduleId ? { schedule_id: scheduleId } : {}),
+        ...(options || {}),
+      }),
     }),
 };
