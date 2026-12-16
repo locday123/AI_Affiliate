@@ -437,6 +437,25 @@ export default function VideosTab({
                 >
                   {savingConfig ? "Đang lưu..." : "Lưu cấu hình"}
                 </Button>
+                {onRunDueNow && (
+                  <Button
+                    type="button"
+                    variant="outlined"
+                    color="warning"
+                    disabled={runningAutoNow}
+                    onClick={async () => {
+                      try {
+                        setRunningAutoNow(true);
+                        await onRunDueNow();
+                      } finally {
+                        setRunningAutoNow(false);
+                      }
+                    }}
+                    sx={{ height: 40, px: 2, whiteSpace: "nowrap" }}
+                  >
+                    {runningAutoNow ? "Đang chạy..." : "Chạy tự động ngay"}
+                  </Button>
+                )}
               </Stack>
             </Box>
           </Box>
@@ -484,7 +503,7 @@ export default function VideosTab({
               >
                 {generatingFormVoice ? "Đang tạo thoại..." : "Tạo thoại ElevenLabs"}
               </Button>
-
+                
               <Button
                 type="button"
                 size="small"
@@ -495,6 +514,25 @@ export default function VideosTab({
               >
                 {runningDue ? "Đang quét..." : "Quét các mục tới giờ ngay"}
               </Button>
+              {onRunDueNow && (
+                  <Button
+                    type="button"
+                    variant="outlined"
+                    color="warning"
+                    disabled={runningAutoNow}
+                    onClick={async () => {
+                      try {
+                        setRunningAutoNow(true);
+                        await onRunDueNow();
+                      } finally {
+                        setRunningAutoNow(false);
+                      }
+                    }}
+                    sx={{ height: 40, px: 2, whiteSpace: "nowrap" }}
+                  >
+                    {runningAutoNow ? "Đang chạy..." : "Chạy tự động ngay"}
+                  </Button>
+                )}
             </Stack>
           </Stack>
 
