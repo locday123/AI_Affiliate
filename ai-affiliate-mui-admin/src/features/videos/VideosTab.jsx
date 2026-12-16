@@ -55,6 +55,8 @@ const INITIAL_CONFIG_FORM = {
   daily_video_limit: 6,
   slots_text: "08:30,11:30,14:30,17:30,20:00,21:30",
   min_gap_minutes: 90,
+  prompt_id: "",
+  model_name: "",
 };
 
 function formatScheduleDateTime(raw) {
@@ -121,6 +123,8 @@ export default function VideosTab({
           ? auto24hConfig.slots.join(",")
           : INITIAL_CONFIG_FORM.slots_text),
       min_gap_minutes: Number(auto24hConfig.min_gap_minutes ?? auto24hConfig.minGapMinutes ?? 90),
+      prompt_id: auto24hConfig.prompt_id ? String(auto24hConfig.prompt_id) : "",
+      model_name: auto24hConfig.model_name || "",
     });
   }, [auto24hConfig]);
 
@@ -305,6 +309,8 @@ export default function VideosTab({
         daily_video_limit: Number(cfgForm.daily_video_limit || 6),
         slots_text: cfgForm.slots_text,
         min_gap_minutes: Number(cfgForm.min_gap_minutes || 90),
+        prompt_id: cfgForm.prompt_id ? Number(cfgForm.prompt_id) : null,
+        model_name: String(cfgForm.model_name || "").trim(),
       });
     } finally {
       setSavingConfig(false);
@@ -392,6 +398,41 @@ export default function VideosTab({
                   setCfgForm((prev) => ({
                     ...prev,
                     min_gap_minutes: e.target.value,
+                  }))
+                }
+                fullWidth
+              />
+
+              <TextField
+                select
+                size="small"
+                label="Prompt AI mặc định"
+                value={cfgForm.prompt_id}
+                onChange={(e) =>
+                  setCfgForm((prev) => ({
+                    ...prev,
+                    prompt_id: e.target.value,
+                  }))
+                }
+                fullWidth
+              >
+                <MenuItem value="">Tự động (Prompt active mới nhất)</MenuItem>
+                {(prompts || []).map((pr) => (
+                  <MenuItem key={pr.id} value={String(pr.id)}>
+                    {pr.name} (v{pr.version})
+                  </MenuItem>
+                ))}
+              </TextField>
+
+              <TextField
+                size="small"
+                label="Model AI (OpenRouter)"
+                placeholder="Để trống = dùng theo Prompt"
+                value={cfgForm.model_name}
+                onChange={(e) =>
+                  setCfgForm((prev) => ({
+                    ...prev,
+                    model_name: e.target.value,
                   }))
                 }
                 fullWidth

@@ -66,9 +66,22 @@ export async function ensureSchema(env) {
       daily_video_limit INTEGER NOT NULL DEFAULT 6,
       slots_text TEXT NOT NULL DEFAULT '08:30,11:30,14:30,17:30,20:00,21:30',
       min_gap_minutes INTEGER NOT NULL DEFAULT 90,
+      prompt_id INTEGER,
+      model_name TEXT,
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`
   ).run();
+
+  try {
+    await env.DB.prepare(`ALTER TABLE auto_24h_config ADD COLUMN prompt_id INTEGER`).run();
+  } catch {
+    // Cột đã tồn tại
+  }
+  try {
+    await env.DB.prepare(`ALTER TABLE auto_24h_config ADD COLUMN model_name TEXT`).run();
+  } catch {
+    // Cột đã tồn tại
+  }
 
   await env.DB.prepare(
     `INSERT OR IGNORE INTO auto_24h_config (

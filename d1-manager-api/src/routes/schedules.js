@@ -118,6 +118,27 @@ function normalizeConfigRow(row, env, overrides = {}) {
       env?.AUTO_24H_SLOTS
   );
 
+  const promptIdRaw =
+    overrides.prompt_id !== undefined ? overrides.prompt_id : row?.prompt_id;
+  const promptIdNum = Number(promptIdRaw);
+  const promptId =
+    promptIdRaw !== null &&
+    promptIdRaw !== undefined &&
+    String(promptIdRaw).trim() !== "" &&
+    Number.isFinite(promptIdNum) &&
+    promptIdNum > 0
+      ? Math.floor(promptIdNum)
+      : null;
+
+  const modelNameRaw =
+    overrides.model_name !== undefined ? overrides.model_name : row?.model_name;
+  const modelName =
+    modelNameRaw !== null &&
+    modelNameRaw !== undefined &&
+    String(modelNameRaw).trim() !== ""
+      ? String(modelNameRaw).trim()
+      : "";
+
   return {
     id: row?.id ?? 1,
     enabled,
@@ -127,6 +148,8 @@ function normalizeConfigRow(row, env, overrides = {}) {
     slots_text: slots.join(","),
     minGapMinutes,
     min_gap_minutes: minGapMinutes,
+    prompt_id: promptId,
+    model_name: modelName,
     updated_at: row?.updated_at || null,
   };
 }
@@ -151,23 +174,29 @@ export async function saveAuto24hConfigToDb(env, body = {}) {
       body.slots_text ?? body.schedule_slots ?? body.slots ?? current.slots_text,
     min_gap_minutes:
       body.min_gap_minutes ?? body.minGapMinutes ?? current.minGapMinutes,
+    prompt_id: body.prompt_id !== undefined ? body.prompt_id : current.prompt_id,
+    model_name: body.model_name !== undefined ? body.model_name : current.model_name,
   });
 
   await env.DB.prepare(
-    `INSERT INTO auto_24h_config (id, enabled, daily_video_limit, slots_text, min_gap_minutes, updated_at)
-     VALUES (1, ?, ?, ?, ?, datetime('now'))
+    `INSERT INTO auto_24h_config (id, enabled, daily_video_limit, slots_text, min_gap_minutes, prompt_id, model_name, updated_at)
+     VALUES (1, ?, ?, ?, ?, ?, ?, datetime('now'))
      ON CONFLICT(id) DO UPDATE SET
        enabled = excluded.enabled,
        daily_video_limit = excluded.daily_video_limit,
        slots_text = excluded.slots_text,
        min_gap_minutes = excluded.min_gap_minutes,
+       prompt_id = excluded.prompt_id,
+       model_name = excluded.model_name,
        updated_at = datetime('now')`
   )
     .bind(
       next.enabled ? 1 : 0,
       next.dailyVideoLimit,
       next.slots_text,
-      next.minGapMinutes
+      next.minGapMinutes,
+      next.prompt_id,
+      next.model_name || null
     )
     .run();
 
@@ -366,8 +395,36 @@ export async function planDailySchedulesForEnabledProducts(env, options = {}) {
   };
 }
 
-function buildScheduledExecutionOutput(videoRow, product, promptRow, prodTags) {
+const DEFAULT_AI_WORKER_URL = "https://ai-affiliate-ai-worker.xuanloc060393phu.workers.dev";
+
+async function generateAiScriptFromWorker(env, productInfo, promptRow, tagText) {
+  const baseUrl = String(env?.AI_WORKER_URL || DEFAULT_AI_WORKER_URL)
+    .trim()
+    .replace(/\/+$/, "");
+  if (!baseUrl) return null;
+
+  try {
+    const res = await fetch(`${baseUrl}/api/ai/generate-script`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        product: productInfo,
+        prompt: promptRow || null,
+        hashtags_used: tagText,
+      }),
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    if (!json?.success || !json?.data) return null;
+    return json.data;
+  } catch {
+    return null;
+  }
+}
+
+function buildScheduledExecutionOutput(videoRow, product, promptRow, prodTags, aiData = null) {
   const tagText =
+    aiData?.hashtags_used ||
     videoRow.hashtags_used ||
     (Array.isArray(prodTags) && prodTags.length > 0
       ? prodTags.map((h) => (h.tag.startsWith("#") ? h.tag : `#${h.tag}`)).join(" ")
@@ -381,15 +438,21 @@ function buildScheduledExecutionOutput(videoRow, product, promptRow, prodTags) {
 
   return {
     title_caption:
-      videoRow.title_caption || `${titleText} (${priceText}) — Đã tới giờ chạy`,
+      aiData?.title_caption ||
+      videoRow.title_caption ||
+      `${titleText} (${priceText}) — Đã tới giờ chạy`,
     hook_text:
-      videoRow.hook_text || `Xem nhanh ${titleText} trước khi chốt đơn!`,
+      aiData?.hook_text ||
+      videoRow.hook_text ||
+      `Xem nhanh ${titleText} trước khi chốt đơn!`,
     script_body:
+      aiData?.script_body ||
       videoRow.script_body ||
       `${highlights} Giá tham khảo: ${priceText}.${
         promptRow?.name ? ` (Mẫu: ${promptRow.name})` : ""
       }`,
     cta_text:
+      aiData?.cta_text ||
       videoRow.cta_text ||
       "Kiểm tra thông tin sản phẩm và duyệt trạng thái đăng.",
     hashtags_used: tagText,
@@ -434,6 +497,7 @@ export async function runScheduledAiScripts(env, options = {}) {
     })
     .slice(0, batchSize);
 
+  const autoConfig = await getAuto24hConfigFromDb(env);
   let updatedCount = 0;
   const processedIds = [];
 
@@ -444,9 +508,10 @@ export async function runScheduledAiScripts(env, options = {}) {
       .bind(Number(vid.id))
       .run();
 
-    const promptRow = vid?.prompt_id
+    const targetPromptId = vid?.prompt_id || autoConfig?.prompt_id || null;
+    const promptRow = targetPromptId
       ? await env.DB.prepare("SELECT * FROM prompts WHERE id = ? LIMIT 1")
-          .bind(Number(vid.prompt_id))
+          .bind(Number(targetPromptId))
           .first()
       : await env.DB.prepare(
           `SELECT * FROM prompts
@@ -475,7 +540,18 @@ export async function runScheduledAiScripts(env, options = {}) {
       category: vid.product_category,
     };
 
-    const built = buildScheduledExecutionOutput(vid, productInfo, promptRow, prodTags || []);
+    const tagText =
+      vid.hashtags_used ||
+      (Array.isArray(prodTags) && prodTags.length > 0
+        ? prodTags.map((h) => (h.tag.startsWith("#") ? h.tag : `#${h.tag}`)).join(" ")
+        : "#xuhuong #banhang");
+
+    const promptForAi = autoConfig?.model_name
+      ? { ...(promptRow || {}), model_name: autoConfig.model_name }
+      : promptRow;
+
+    const aiData = await generateAiScriptFromWorker(env, productInfo, promptForAi, tagText);
+    const built = buildScheduledExecutionOutput(vid, productInfo, promptRow, prodTags || [], aiData);
 
     await env.DB.prepare(
       `UPDATE videos SET
