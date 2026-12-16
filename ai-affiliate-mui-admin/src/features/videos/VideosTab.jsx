@@ -178,6 +178,7 @@ export default function VideosTab({
         hook_text: d.hook_text || prev.hook_text,
         script_body: d.script_body || prev.script_body,
         cta_text: d.cta_text || prev.cta_text,
+        script_notes: d.script_notes || prev.script_notes,
         hashtags_used: d.hashtags_used || prev.hashtags_used,
       }));
       notify(
@@ -258,6 +259,7 @@ export default function VideosTab({
       hook_text: form.hook_text.trim() || null,
       script_body: form.script_body.trim() || null,
       cta_text: form.cta_text.trim() || null,
+      script_notes: form.script_notes.trim() || null,
     });
     setForm(INITIAL_FORM);
     setFormAudioUrl("");
@@ -809,6 +811,11 @@ export default function VideosTab({
                       {row.cta_text && (
                         <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
                           CTA: {row.cta_text}
+                        </Typography>
+                      )}
+                      {row.script_notes && (
+                        <Typography variant="caption" color="info.main" sx={{ display: "block", fontStyle: "italic" }}>
+                          Ghi chú: {row.script_notes}
                         </Typography>
                       )}
                       {row.hashtags_used && (

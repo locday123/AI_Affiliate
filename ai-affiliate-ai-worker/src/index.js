@@ -60,6 +60,7 @@ function buildFallbackScript(product, hashtagsUsed, extra = {}) {
       ? `${title} ghi điểm nhờ ${desc}. Mức giá tham khảo chỉ ${priceText}, dùng hằng ngày rất tiện.`
       : `Mình mới thử ${title} thấy khá gọn và dễ dùng mỗi ngày, mức giá tham khảo chỉ khoảng ${priceText}.`,
     cta_text: "Bấm ngay giỏ hàng góc trái để săn ưu đãi hôm nay nhé!",
+    script_notes: "0-3s: Quay cận cảnh sản phẩm mở hộp / trải nghiệm trực tiếp, nhịp nói dứt khoát. Giữa video: Chèn chữ nổi bật lợi ích chính. Cuối video: Chỉ tay về giỏ hàng góc trái.",
     hashtags_used: tags,
     provider: "local-template-fallback",
     ...extra,
@@ -181,12 +182,13 @@ function buildScriptPrompt(product, hashtagsUsed, promptConfig = null, promptsLi
 
   const userPrompt = `${baseInfoBlock}${extraPromptBlock}
 
-Hãy trả về DUY NHẤT một JSON hợp lệ (không bọc markdown) gồm đúng 5 trường:
+Hãy trả về DUY NHẤT một JSON hợp lệ (không bọc markdown) gồm đúng 6 trường:
 {
   "title_caption": "Caption đăng video thu hút, có điểm nhấn",
   "hook_text": "Câu mở đầu 3 giây đầu gây tò mò hoặc đánh trúng nhu cầu/nỗi đau",
   "script_body": "${scriptBodyInstruction}",
   "cta_text": "Lời kêu gọi hành động rõ ràng, tự nhiên, khuyến khích xem/bấm giỏ hàng",
+  "script_notes": "Gợi ý cảnh quay, góc máy, chữ hiển thị trên màn hình và nhịp đọc/nhấn giọng theo từng phân đoạn (không phải lời thoại đọc TTS)",
   "hashtags_used": "Chuỗi hashtags liên quan cách nhau bởi dấu cách"
 }`;
 
@@ -215,6 +217,7 @@ function parseScriptJson(rawText, product, hashtagsUsed, providerLabel) {
       hook_text: parsed.hook_text || "",
       script_body: parsed.script_body || "",
       cta_text: parsed.cta_text || "",
+      script_notes: parsed.script_notes || "",
       hashtags_used: parsed.hashtags_used || hashtagsUsed || "#xuhuong #review",
       provider: providerLabel,
     };
