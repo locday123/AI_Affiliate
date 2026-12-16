@@ -283,8 +283,8 @@ export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete })
                       background: "transparent",
                       color: "inherit",
                       fontFamily: "inherit",
-                      fontSize: "1rem",
-                      lineHeight: 1.4375,
+                      fontSize: "inherit",
+                      lineHeight: 1.5,
                       resize: "none",
                       display: "block",
                     }}

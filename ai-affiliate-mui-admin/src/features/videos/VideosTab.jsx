@@ -693,8 +693,8 @@ export default function VideosTab({
                         background: "transparent",
                         color: "inherit",
                         fontFamily: "inherit",
-                        fontSize: "1rem",
-                        lineHeight: 1.4375,
+                        fontSize: "inherit",
+                        lineHeight: 1.5,
                         resize: "none",
                         display: "block",
                       }}
@@ -717,9 +717,10 @@ export default function VideosTab({
                   "& .MuiInputBase-root": {
                     alignItems: "flex-start",
                   },
-                  "& .MuiInputBase-inputMultiline": {
+                  "& .MuiInputBase-input, & .MuiInputBase-inputMultiline": {
+                    fontSize: "inherit",
+                    lineHeight: 1.5,
                     overflowY: "auto !important",
-                    lineHeight: 1.55,
                   },
                 }}
               />
