@@ -1,0 +1,73 @@
+import { API_BASE_URL } from "./config.js";
+
+async function request(path, options = {}) {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.headers || {}),
+    },
+    ...options,
+  });
+
+  const json = await res.json();
+  if (!res.ok || json.success === false) {
+    throw new Error(json.error || `Lỗi HTTP ${res.status}`);
+  }
+  return json;
+}
+
+export const d1Api = {
+  list: (resource, limit = 100) => request(`/api/${resource}?limit=${limit}`),
+  getById: (resource, id) => request(`/api/${resource}/${id}`),
+  create: (resource, payload) =>
+    request(`/api/${resource}`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  update: (resource, id, payload) =>
+    request(`/api/${resource}/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  remove: (resource, id) =>
+    request(`/api/${resource}/${id}`, {
+      method: "DELETE",
+    }),
+  // Gắn / lấy bộ hashtag đi chung với sản phẩm
+  getProductHashtags: (productId) => request(`/api/products/${productId}/hashtags`),
+  syncProductHashtags: (productId, hashtagIds) =>
+    request(`/api/products/${productId}/hashtags`, {
+      method: "PUT",
+      body: JSON.stringify({ hashtag_ids: hashtagIds }),
+    }),
+  // Xem lịch sử snapshot crawl của sản phẩm
+  getProductSnapshots: (productId) => request(`/api/products/${productId}/snapshots`),
+  // Cấu hình tự động lên lịch 24h lưu trong D1
+  getAuto24hConfig: () => request("/api/auto-24h/config"),
+  updateAuto24hConfig: (payload) =>
+    request("/api/auto-24h/config", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  // Quản lý lịch tự động tạo kịch bản AI
+  listSchedules: () => request("/api/ai/schedules"),
+  createSchedule: (payload) =>
+    request("/api/ai/schedules", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateSchedule: (id, payload) =>
+    request(`/api/ai/schedules/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteSchedule: (id) =>
+    request(`/api/ai/schedules/${id}`, {
+      method: "DELETE",
+    }),
+  runScheduledNow: (scheduleId = null) =>
+    request("/api/ai/run-scheduled", {
+      method: "POST",
+      body: JSON.stringify(scheduleId ? { schedule_id: scheduleId } : {}),
+    }),
+};

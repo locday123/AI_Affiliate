@@ -1,0 +1,159 @@
+import {
+  handleCrudCreate,
+  handleCrudDelete,
+  handleCrudGetById,
+  handleCrudList,
+  handleCrudUpdate,
+} from "./lib/crud.js";
+import { ensureSchema } from "./lib/ensureSchema.js";
+import { handleOptions, jsonError, jsonOk } from "./lib/response.js";
+import {
+  handleCrawlerUpsertProduct,
+  handleGetProductHashtags,
+  handleSyncProductHashtags,
+} from "./routes/products.js";
+import { handleActivePromptByKey } from "./routes/prompts.js";
+import {
+  handleCreateSchedule,
+  handleDeleteSchedule,
+  handleGetAuto24hConfig,
+  handleRunSchedulesNow,
+  handleSchedulesList,
+  handleUpdateAuto24hConfig,
+  handleUpdateSchedule,
+  runScheduledAiScripts,
+} from "./routes/schedules.js";
+
+export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil((async () => { await ensureSchema(env); await runScheduledAiScripts(env); })());
+  },
+
+  async fetch(request, env) {
+    if (request.method === "OPTIONS") {
+      return handleOptions();
+    }
+
+    await ensureSchema(env);
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/\/+$/, "") || "/";
+
+    try {
+      // Kiểm tra sức khỏe API
+      if (path === "/" || path === "/api/health") {
+        return jsonOk({
+          service: "ai-affiliate-server",
+          database: "ai_affiliate",
+          version: "v14",
+        });
+      }
+
+      // Cấu hình tự động lên lịch 24h lưu trong D1: GET / PUT / PATCH /api/auto-24h/config
+      if (path === "/api/auto-24h/config") {
+        if (request.method === "GET") {
+          return handleGetAuto24hConfig(env);
+        }
+        if (request.method === "PUT" || request.method === "PATCH") {
+          const body = await request.json();
+          return handleUpdateAuto24hConfig(env, body);
+        }
+      }
+
+      // Chạy ngay các lịch tự động tạo kịch bản AI
+      if (path === "/api/ai/run-scheduled" && request.method === "POST") {
+        let body = {};
+        try {
+          body = await request.json();
+        } catch {
+          body = {};
+        }
+        return handleRunSchedulesNow(env, body);
+      }
+
+      // Quản lý lịch tự động tạo kịch bản AI: GET / POST /api/ai/schedules
+      if (path === "/api/ai/schedules") {
+        if (request.method === "GET") return handleSchedulesList(env);
+        if (request.method === "POST") {
+          const body = await request.json();
+          return handleCreateSchedule(env, body);
+        }
+      }
+
+      // Cập nhật / bật tắt / xóa lịch AI: PATCH / PUT / DELETE /api/ai/schedules/:id
+      const scheduleItemMatch = path.match(/^\/api\/ai\/schedules\/(\d+)$/);
+      if (scheduleItemMatch) {
+        const scheduleId = scheduleItemMatch[1];
+        if (request.method === "PATCH" || request.method === "PUT") {
+          const body = await request.json();
+          return handleUpdateSchedule(env, scheduleId, body);
+        }
+        if (request.method === "DELETE") {
+          return handleDeleteSchedule(env, scheduleId);
+        }
+      }
+
+      // Endpoint dành cho bot crawler đẩy dữ liệu Shopee/TikTok (tự UPSERT + lưu snapshot + tính hot_score)
+      if (path === "/api/crawler/products" && request.method === "POST") {
+        const body = await request.json();
+        return handleCrawlerUpsertProduct(env, body);
+      }
+
+      // Lấy prompt đang active theo key
+      const activePromptMatch = path.match(/^\/api\/prompts\/active\/([^/]+)$/);
+      if (activePromptMatch && request.method === "GET") {
+        return handleActivePromptByKey(env, decodeURIComponent(activePromptMatch[1]));
+      }
+
+      // Quản lý hashtag gắn theo từng sản phẩm: GET / PUT / api/products/:id/hashtags
+      const productHashtagsMatch = path.match(/^\/api\/products\/(\d+)\/hashtags$/);
+      if (productHashtagsMatch) {
+        const productId = productHashtagsMatch[1];
+        if (request.method === "GET") {
+          return handleGetProductHashtags(env, productId);
+        }
+        if (request.method === "PUT" || request.method === "POST") {
+          const body = await request.json();
+          return handleSyncProductHashtags(env, productId, body);
+        }
+      }
+
+      // Lấy lịch sử snapshot của 1 sản phẩm: GET /api/products/:id/snapshots
+      const productSnapshotsMatch = path.match(/^\/api\/products\/(\d+)\/snapshots$/);
+      if (productSnapshotsMatch && request.method === "GET") {
+        const productId = Number(productSnapshotsMatch[1]);
+        const { results } = await env.DB.prepare(
+          "SELECT * FROM product_snapshots WHERE product_id = ? ORDER BY crawled_at DESC, id DESC LIMIT 60"
+        )
+          .bind(productId)
+          .all();
+        return jsonOk(results || []);
+      }
+
+      // CRUD chuẩn cho /api/:table và /api/:table/:id
+      const itemMatch = path.match(/^\/api\/([a-z_]+)\/(\d+)$/);
+      if (itemMatch) {
+        const [, table, id] = itemMatch;
+        if (request.method === "GET") return handleCrudGetById(env, table, id);
+        if (request.method === "PATCH" || request.method === "PUT") {
+          const body = await request.json();
+          return handleCrudUpdate(env, table, id, body);
+        }
+        if (request.method === "DELETE") return handleCrudDelete(env, table, id);
+      }
+
+      const listMatch = path.match(/^\/api\/([a-z_]+)$/);
+      if (listMatch) {
+        const [, table] = listMatch;
+        if (request.method === "GET") return handleCrudList(env, table, url);
+        if (request.method === "POST") {
+          const body = await request.json();
+          return handleCrudCreate(env, table, body);
+        }
+      }
+
+      return jsonError(`Không tìm thấy endpoint: ${request.method} ${path}`, 404);
+    } catch (err) {
+      return jsonError(err?.message || "Lỗi máy chủ nội bộ", 500);
+    }
+  },
+};

@@ -1,0 +1,18 @@
+name = "ai-affiliate-server"
+main = "src/index.js"
+compatibility_date = "2026-03-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ai_affiliate"
+database_id = "ed424e0c-6595-4f74-bc50-5c0b27c37f36"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+AUTO_24H_ENABLED = "true"
+AUTO_24H_DAILY_LIMIT = "6"
+AUTO_24H_SLOTS = "08:30,11:30,14:30,17:30,20:00,21:30"
+AUTO_24H_MIN_GAP_MINUTES = "90"
