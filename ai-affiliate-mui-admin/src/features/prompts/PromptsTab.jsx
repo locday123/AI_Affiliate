@@ -19,6 +19,7 @@ import {
   TableRow,
   TextField,
   Tooltip,
+  TextareaAutosize,
   Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
@@ -210,7 +211,7 @@ export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete })
                   label: "System Prompt (Vai trò, giọng văn & quy tắc cốt lõi cho AI) *",
                   field: "system_prompt",
                   value: form.system_prompt,
-                  rows: 3,
+                  minRows: 3,
                 },
                 {
                   id: "prompt-user-template",
@@ -218,7 +219,7 @@ export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete })
                   label: "User Template (Hướng dẫn chi tiết & cách khai thác thông tin sản phẩm) *",
                   field: "user_template",
                   value: form.user_template,
-                  rows: 4,
+                  minRows: 4,
                 },
               ].map((item) => (
                 <Box
@@ -232,7 +233,7 @@ export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete })
                     py: 1.35,
                     backgroundColor: "background.paper",
                     "& textarea": {
-                      resize: "vertical",
+                      resize: "none !important",
                     },
                     "&:focus-within": {
                       borderColor: "primary.main",
@@ -257,17 +258,17 @@ export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete })
                   >
                     {item.label}
                   </Typography>
-                  <Box
-                    component="textarea"
+                  <TextareaAutosize
                     id={item.id}
                     name={item.name}
-                    rows={item.rows}
+                    minRows={item.minRows}
                     required
                     value={item.value}
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, [item.field]: e.target.value }))
                     }
-                    sx={{
+                    className="no-native-resize-textarea"
+                    style={{
                       width: "100%",
                       border: "none",
                       outline: "none",
@@ -276,7 +277,7 @@ export default function PromptsTab({ items = [], onCreate, onUpdate, onDelete })
                       fontFamily: "inherit",
                       fontSize: "1rem",
                       lineHeight: 1.4375,
-                      resize: "vertical",
+                      resize: "none",
                       display: "block",
                     }}
                   />
