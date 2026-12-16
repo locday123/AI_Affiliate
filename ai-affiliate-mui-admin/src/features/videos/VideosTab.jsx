@@ -439,35 +439,6 @@ export default function VideosTab({
                 fullWidth
               />
 
-              <Button
-                type="submit"
-                variant="contained"
-                startIcon={<SaveIcon fontSize="small" />}
-                disabled={savingConfig}
-                sx={{ height: 40, px: 2 }}
-              >
-                <MenuItem value="">Tự động (Prompt active mới nhất)</MenuItem>
-                {(prompts || []).map((pr) => (
-                  <MenuItem key={pr.id} value={String(pr.id)}>
-                    {pr.name} (v{pr.version})
-                  </MenuItem>
-                ))}
-              </TextField>
-
-              <TextField
-                size="small"
-                label="Model AI (OpenRouter)"
-                placeholder="Để trống = dùng theo Prompt"
-                value={cfgForm.model_name}
-                onChange={(e) =>
-                  setCfgForm((prev) => ({
-                    ...prev,
-                    model_name: e.target.value,
-                  }))
-                }
-                fullWidth
-              />
-
               <Stack direction="row" spacing={1} alignItems="center">
                 <Button
                   type="submit"
