@@ -61,6 +61,12 @@ export const d1Api = {
     }
     return json;
   },
+  // Lưu ảnh từ URL hoặc base64 lên Cloudinary (ảnh AI tạo)
+  uploadImageFromUrl: (source, folder = "ai-affiliate/videos") =>
+    request("/api/upload/image-from-url", {
+      method: "POST",
+      body: JSON.stringify({ source, folder }),
+    }),
   // Xem lịch sử snapshot crawl của sản phẩm
   getProductSnapshots: (productId) => request(`/api/products/${productId}/snapshots`),
   // Cấu hình tự động lên lịch 24h lưu trong D1

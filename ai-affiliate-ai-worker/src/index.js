@@ -15,6 +15,7 @@ function applyCorsHeaders(baseHeaders = {}) {
 }
 
 const DEFAULT_OPENROUTER_MODEL = "google/gemini-3.1-flash-lite";
+const DEFAULT_OPENROUTER_IMAGE_MODEL = "bytedance-seed/seedream-4.5";
 const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 
 function jsonOk(data, status = 200) {
@@ -399,6 +400,135 @@ async function handleGenerateVoice(env, body) {
   });
 }
 
+
+function renderImagePromptTemplate(template, product = {}, script = {}) {
+  if (!template) return "";
+  const replacements = {
+    "{{title}}": String(product?.title || ""),
+    "{{category}}": String(product?.category || ""),
+    "{{price}}": String(product?.price ?? ""),
+    "{{highlights}}": String(product?.description || product?.highlights || ""),
+    "{{description}}": String(product?.description || ""),
+    "{{hook_text}}": String(script?.hook_text || ""),
+    "{{script_body}}": String(script?.script_body || ""),
+    "{{cta_text}}": String(script?.cta_text || ""),
+    "{{title_caption}}": String(script?.title_caption || ""),
+  };
+  let out = String(template);
+  for (const [k, v] of Object.entries(replacements)) {
+    out = out.split(k).join(v);
+  }
+  return out.trim();
+}
+
+function buildFinalImagePrompt(product, script, promptConfig, extraPrompt) {
+  const parts = [];
+  if (promptConfig && typeof promptConfig === "object") {
+    const sys = renderImagePromptTemplate(promptConfig.system_prompt, product, script);
+    const tpl = renderImagePromptTemplate(promptConfig.user_template, product, script);
+    if (sys) parts.push(sys);
+    if (tpl) parts.push(tpl);
+  }
+  if (extraPrompt && String(extraPrompt).trim()) {
+    parts.push(String(extraPrompt).trim());
+  }
+  if (parts.length === 0) {
+    const title = String(product?.title || "sản phẩm").trim();
+    const hook = String(script?.hook_text || "").trim();
+    parts.push(
+      `Ảnh chụp quảng cáo sản phẩm chuyên nghiệp, ánh sáng studio đẹp, giữ nguyên hình dáng và chi tiết sản phẩm gốc "${title}".${hook ? ` Bối cảnh phù hợp với hook: ${hook}.` : ""} Phong cách sạch sẽ, bắt mắt cho video TikTok/Reels affiliate.`
+    );
+  }
+  return parts.join("\n\n");
+}
+
+async function handleGenerateImage(env, body) {
+  const apiKey = env?.OPENROUTER_API_KEY;
+  if (!apiKey) {
+    return jsonError("Chưa cấu hình OPENROUTER_API_KEY trên ai-affiliate-ai-worker", 400);
+  }
+
+  const product = body?.product && typeof body.product === "object" ? body.product : {};
+  const script = body?.script && typeof body.script === "object" ? body.script : {};
+  const promptConfig = body?.prompt && typeof body.prompt === "object" ? body.prompt : null;
+  const extraPrompt = String(body?.custom_prompt || "").trim();
+  const referenceImageUrl = String(body?.reference_image_url || "").trim();
+  const aspectRatio = String(body?.aspect_ratio || "9:16").trim();
+
+  const finalPrompt = buildFinalImagePrompt(product, script, promptConfig, extraPrompt);
+  const rawModel = String(
+    body?.model || promptConfig?.model_name || env?.OPENROUTER_IMAGE_MODEL || DEFAULT_OPENROUTER_IMAGE_MODEL
+  ).trim();
+  // Tránh vô tình gửi model chỉ sinh văn bản (như gemini-flash-lite) sang Image API
+  const isLikelyTextOnlyModel =
+    rawModel.toLowerCase().includes("flash-lite") && !rawModel.toLowerCase().includes("image");
+  const model = isLikelyTextOnlyModel
+    ? String(env?.OPENROUTER_IMAGE_MODEL || DEFAULT_OPENROUTER_IMAGE_MODEL).trim()
+    : rawModel;
+
+  const baseUrl = String(env?.OPENROUTER_BASE_URL || DEFAULT_OPENROUTER_BASE_URL)
+    .trim()
+    .replace(/\/+$/, "");
+
+  const headers = {
+    Authorization: `Bearer ${apiKey}`,
+    "Content-Type": "application/json",
+    "X-Title": env?.OPENROUTER_APP_NAME || "AI Affiliate Studio",
+  };
+  if (env?.OPENROUTER_SITE_URL) {
+    headers["HTTP-Referer"] = String(env.OPENROUTER_SITE_URL).trim();
+  }
+
+  const payload = {
+    model,
+    prompt: finalPrompt,
+    aspect_ratio: aspectRatio,
+    n: 1,
+    output_format: "png",
+  };
+
+  if (referenceImageUrl) {
+    payload.input_references = [
+      {
+        type: "image_url",
+        image_url: { url: referenceImageUrl },
+      },
+    ];
+  }
+
+  const res = await fetch(`${baseUrl}/images`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    return jsonError(`Lỗi OpenRouter Image API (${res.status}): ${errText.slice(0, 350)}`, 502);
+  }
+
+  const data = await res.json();
+  const first = Array.isArray(data?.data) ? data.data[0] : null;
+  if (!first || (!first.url && !first.b64_json)) {
+    return jsonError("OpenRouter không trả về dữ liệu ảnh hợp lệ", 502);
+  }
+
+  const mediaType = first.media_type || "image/png";
+  const imageDataUrl = first.b64_json
+    ? `data:${mediaType};base64,${first.b64_json}`
+    : null;
+
+  return jsonOk({
+    model,
+    prompt_used: finalPrompt,
+    reference_image_url: referenceImageUrl || null,
+    aspect_ratio: aspectRatio,
+    url: first.url || null,
+    image_data_url: imageDataUrl,
+    image_url: first.url || imageDataUrl,
+  });
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -417,6 +547,7 @@ export default {
           ai_provider: "openrouter",
           has_openrouter_key: Boolean(env?.OPENROUTER_API_KEY),
           openrouter_model: env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL,
+          openrouter_image_model: env?.OPENROUTER_IMAGE_MODEL || DEFAULT_OPENROUTER_IMAGE_MODEL,
           has_elevenlabs_key: Boolean(env?.ELEVENLABS_API_KEY),
           default_voice_id: env?.ELEVENLABS_VOICE_ID || "EXAVITQu4vr4xnSDxMaL",
         });
@@ -425,6 +556,11 @@ export default {
       if (path === "/api/ai/generate-script" && request.method === "POST") {
         const body = await request.json();
         return handleGenerateScript(env, body);
+      }
+
+      if (path === "/api/ai/generate-image" && request.method === "POST") {
+        const body = await request.json();
+        return handleGenerateImage(env, body);
       }
 
       if (path === "/api/ai/generate-voice" && request.method === "POST") {

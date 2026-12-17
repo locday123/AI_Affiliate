@@ -14,7 +14,7 @@ import {
   handleSyncProductImages,
 } from "./routes/products.js";
 import { handleActivePromptByKey } from "./routes/prompts.js";
-import { handleUploadProductImage } from "./routes/upload.js";
+import { handleUploadImageFromUrl, handleUploadProductImage } from "./routes/upload.js";
 import {
   handleCreateSchedule,
   handleDeleteSchedule,
@@ -91,6 +91,11 @@ export default {
         if (request.method === "DELETE") {
           return handleDeleteSchedule(env, scheduleId);
         }
+      }
+
+      // Lưu ảnh AI tạo (URL hoặc base64) lên Cloudinary: POST /api/upload/image-from-url
+      if (path === "/api/upload/image-from-url" && request.method === "POST") {
+        return handleUploadImageFromUrl(request, env);
       }
 
       // Upload ảnh sản phẩm lên Cloudinary: POST /api/upload/product-image

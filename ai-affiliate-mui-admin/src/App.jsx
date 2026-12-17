@@ -378,7 +378,7 @@ export default function App() {
 
         <Box component="main" sx={{ flexGrow: 1, py: 3 }}>
           <Toolbar sx={{ minHeight: 58 }} />
-          <Container maxWidth="xl">
+          <Container maxWidth={false} sx={{ px: { xs: 2, sm: 3 } }}>
             {activeTab === "dashboard" && (
               <DashboardTab stats={dashboardStats} />
             )}

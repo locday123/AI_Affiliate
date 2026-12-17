@@ -24,6 +24,11 @@ export const aiApi = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  generateImage: (payload) =>
+    aiRequest("/api/ai/generate-image", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   generateVoice: (payload) =>
     aiRequest("/api/ai/generate-voice", {
       method: "POST",

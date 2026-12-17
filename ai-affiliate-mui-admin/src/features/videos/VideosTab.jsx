@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  Avatar,
   Box,
+  CircularProgress,
   Button,
   Card,
   CardContent,
@@ -36,7 +38,9 @@ import RecordVoiceOverIcon from "@mui/icons-material/RecordVoiceOver";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
 import { aiApi } from "../../services/aiApi.js";
+import { d1Api } from "../../services/d1Api.js";
 
 const INITIAL_FORM = {
   product_id: "",
@@ -48,6 +52,7 @@ const INITIAL_FORM = {
   script_body: "",
   cta_text: "",
   script_notes: "",
+  thumbnail_url: "",
 };
 
 const INITIAL_CONFIG_FORM = {
@@ -92,6 +97,13 @@ export default function VideosTab({
   const [selectedPromptIds, setSelectedPromptIds] = useState([]);
   const [generatingFormVoice, setGeneratingFormVoice] = useState(false);
   const [formAudioUrl, setFormAudioUrl] = useState("");
+  const [productImages, setProductImages] = useState([]);
+  const [loadingProductImages, setLoadingProductImages] = useState(false);
+  const [selectedRefImageUrl, setSelectedRefImageUrl] = useState("");
+  const [imagePromptId, setImagePromptId] = useState("");
+  const [imageCustomPrompt, setImageCustomPrompt] = useState("");
+  const [imageAspectRatio, setImageAspectRatio] = useState("9:16");
+  const [generatingImage, setGeneratingImage] = useState(false);
   const [rowAudioMap, setRowAudioMap] = useState({});
   const [rowVoiceLoadingId, setRowVoiceLoadingId] = useState(null);
   const [expandedRowIds, setExpandedRowIds] = useState({});
@@ -165,7 +177,33 @@ export default function VideosTab({
       title_caption:
         prev.title_caption || (prod ? `${prod.title} — Demo kịch bản` : ""),
     }));
-    if (!productIdValue || !onFetchProductHashtags) return;
+    if (!productIdValue) {
+      setProductImages([]);
+      setSelectedRefImageUrl("");
+      return;
+    }
+
+    // Tự tải bộ ảnh sản phẩm để chọn làm ảnh tham chiếu cho AI tạo ảnh kịch bản
+    const fallbackImgs = prod?.thumbnail_url ? [prod.thumbnail_url] : [];
+    setProductImages(fallbackImgs);
+    setSelectedRefImageUrl(fallbackImgs[0] || "");
+    setLoadingProductImages(true);
+    d1Api
+      .getProductImages(Number(productIdValue))
+      .then((res) => {
+        const list = Array.isArray(res?.data) ? res.data : [];
+        const urls = list.map((it) => it.image_url).filter(Boolean);
+        if (urls.length > 0) {
+          setProductImages(urls);
+          setSelectedRefImageUrl(urls[0]);
+        }
+      })
+      .catch(() => {
+        // Giữ thumbnail_url làm fallback nếu không lấy được gallery
+      })
+      .finally(() => setLoadingProductImages(false));
+
+    if (!onFetchProductHashtags) return;
 
     const attached = await onFetchProductHashtags(Number(productIdValue));
     if (Array.isArray(attached) && attached.length > 0) {
@@ -263,6 +301,73 @@ export default function VideosTab({
     }
   };
 
+  const handleAiGenerateImage = async () => {
+    const prod = productMap.get(Number(form.product_id));
+    if (!prod) {
+      notify("Vui lòng chọn sản phẩm trước khi dùng AI tạo ảnh", "warning");
+      return;
+    }
+
+    const chosenPrompt = imagePromptId
+      ? prompts.find((p) => Number(p.id) === Number(imagePromptId)) || null
+      : null;
+
+    if (!selectedRefImageUrl && !chosenPrompt && !imageCustomPrompt.trim() && !form.hook_text.trim()) {
+      notify("Hãy chọn ít nhất 1 ảnh sản phẩm mẫu hoặc Prompt mô tả ảnh", "warning");
+      return;
+    }
+
+    setGeneratingImage(true);
+    try {
+      const res = await aiApi.generateImage({
+        product: prod,
+        reference_image_url: selectedRefImageUrl || prod.thumbnail_url || "",
+        prompt: chosenPrompt,
+        custom_prompt: imageCustomPrompt.trim(),
+        aspect_ratio: imageAspectRatio,
+        script: {
+          title_caption: form.title_caption,
+          hook_text: form.hook_text,
+          script_body: form.script_body,
+          cta_text: form.cta_text,
+        },
+      });
+
+      const generated = res?.data;
+      const rawImage = generated?.image_url || generated?.image_data_url || generated?.url;
+      if (!rawImage) {
+        throw new Error("AI Worker không trả về dữ liệu ảnh");
+      }
+
+      // Lưu ảnh kết quả lên Cloudinary để có link bền vững khi lưu kịch bản vào D1
+      let finalUrl = rawImage;
+      try {
+        const upRes = await d1Api.uploadImageFromUrl(
+          generated?.image_data_url || generated?.url || rawImage,
+          "ai-affiliate/videos"
+        );
+        if (upRes?.data?.url) {
+          finalUrl = upRes.data.url;
+        }
+      } catch (uploadErr) {
+        notify(
+          `Đã tạo ảnh nhưng chưa lưu được lên Cloudinary (${uploadErr.message}). Đang tạm hiển thị bản xem trước.`,
+          "warning"
+        );
+      }
+
+      setForm((prev) => ({ ...prev, thumbnail_url: finalUrl }));
+      notify(
+        `Đã tạo ảnh kịch bản bằng AI${generated?.model ? ` (${generated.model})` : ""}!`,
+        "success"
+      );
+    } catch (err) {
+      notify(err.message || "Lỗi gọi AI tạo ảnh", "error");
+    } finally {
+      setGeneratingImage(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.product_id) return;
@@ -284,9 +389,13 @@ export default function VideosTab({
       script_body: form.script_body.trim() || null,
       cta_text: form.cta_text.trim() || null,
       script_notes: form.script_notes.trim() || null,
+      thumbnail_url: form.thumbnail_url.trim() || null,
     });
     setForm(INITIAL_FORM);
     setFormAudioUrl("");
+    setProductImages([]);
+    setSelectedRefImageUrl("");
+    setImageCustomPrompt("");
   };
 
   const handleRunDue = async () => {
@@ -787,6 +896,210 @@ export default function VideosTab({
               </Paper>
             )}
 
+            <Paper variant="outlined" sx={{ p: 2, mt: 2, borderRadius: 2 }}>
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                spacing={1.5}
+                justifyContent="space-between"
+                alignItems={{ xs: "flex-start", sm: "center" }}
+                sx={{ mb: 1.5 }}
+              >
+                <Box>
+                  <Typography variant="subtitle2" fontWeight={700}>
+                    Hình ảnh kịch bản (AI tạo từ ảnh sản phẩm)
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Chọn ảnh gốc từ sản phẩm + chọn Prompt tùy chỉnh ở mục Prompts để AI tạo ảnh bìa/minh họa mới và lưu lên Cloudinary.
+                  </Typography>
+                </Box>
+                <Button
+                  variant="contained"
+                  color="secondary"
+                  size="small"
+                  startIcon={
+                    generatingImage ? <CircularProgress size={16} color="inherit" /> : <AutoAwesomeIcon />
+                  }
+                  disabled={!form.product_id || generatingImage}
+                  onClick={handleAiGenerateImage}
+                  sx={{ whiteSpace: "nowrap", flexShrink: 0 }}
+                >
+                  {generatingImage ? "Đang tạo ảnh AI..." : "AI tạo ảnh"}
+                </Button>
+              </Stack>
+
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: { xs: "1fr", md: "1.15fr 0.85fr" },
+                  gap: 2,
+                }}
+              >
+                <Stack spacing={1.25}>
+                  <Box>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
+                      1. Chọn ảnh tham chiếu từ sản phẩm
+                      {loadingProductImages ? " (đang tải...)" : ""}:
+                    </Typography>
+                    {!form.product_id ? (
+                      <Typography variant="caption" color="text.secondary">
+                        Hãy chọn sản phẩm ở trên để tải bộ ảnh gốc.
+                      </Typography>
+                    ) : productImages.length === 0 ? (
+                      <Typography variant="caption" color="warning.main">
+                        Sản phẩm này chưa có ảnh. Hãy thêm ảnh bên tab Sản phẩm hoặc dán URL thủ công bên dưới.
+                      </Typography>
+                    ) : (
+                      <Stack direction="row" spacing={1} sx={{ overflowX: "auto", pb: 0.5 }}>
+                        {productImages.map((url, idx) => {
+                          const active = selectedRefImageUrl === url;
+                          return (
+                            <Box
+                              key={`${url}-${idx}`}
+                              onClick={() => setSelectedRefImageUrl(url)}
+                              sx={{
+                                position: "relative",
+                                width: 64,
+                                height: 64,
+                                borderRadius: 1.5,
+                                overflow: "hidden",
+                                flexShrink: 0,
+                                cursor: "pointer",
+                                border: active ? "2px solid" : "1px solid",
+                                borderColor: active ? "primary.main" : "divider",
+                                opacity: active ? 1 : 0.72,
+                                transition: "all 0.15s ease",
+                                "&:hover": { opacity: 1 },
+                              }}
+                            >
+                              <Avatar src={url} variant="square" sx={{ width: "100%", height: "100%" }}>
+                                <ImageOutlinedIcon fontSize="small" />
+                              </Avatar>
+                              {active && (
+                                <Chip
+                                  label="Gốc"
+                                  size="small"
+                                  color="primary"
+                                  sx={{
+                                    position: "absolute",
+                                    bottom: 2,
+                                    left: 2,
+                                    height: 16,
+                                    fontSize: "0.58rem",
+                                    "& .MuiChip-label": { px: 0.5 },
+                                  }}
+                                />
+                              )}
+                            </Box>
+                          );
+                        })}
+                      </Stack>
+                    )}
+                  </Box>
+
+                  <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25}>
+                    <FormControl size="small" fullWidth>
+                      <InputLabel id="video-image-prompt-label">2. Prompt tạo ảnh (từ tab Prompts)</InputLabel>
+                      <Select
+                        labelId="video-image-prompt-label"
+                        label="2. Prompt tạo ảnh (từ tab Prompts)"
+                        value={imagePromptId}
+                        onChange={(e) => setImagePromptId(e.target.value)}
+                      >
+                        <MenuItem value="">
+                          <em>Dùng prompt mặc định tự động</em>
+                        </MenuItem>
+                        {(Array.isArray(prompts) ? prompts : []).map((pr) => (
+                          <MenuItem key={pr.id} value={String(pr.id)}>
+                            {pr.name} ({pr.prompt_key})
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                    <FormControl size="small" sx={{ minWidth: { xs: "100%", sm: 130 } }}>
+                      <InputLabel id="video-image-ratio-label">Tỉ lệ ảnh</InputLabel>
+                      <Select
+                        labelId="video-image-ratio-label"
+                        label="Tỉ lệ ảnh"
+                        value={imageAspectRatio}
+                        onChange={(e) => setImageAspectRatio(e.target.value)}
+                      >
+                        <MenuItem value="9:16">9:16 (Dọc)</MenuItem>
+                        <MenuItem value="1:1">1:1 (Vuông)</MenuItem>
+                        <MenuItem value="4:5">4:5 (Feed)</MenuItem>
+                        <MenuItem value="16:9">16:9 (Ngang)</MenuItem>
+                      </Select>
+                    </FormControl>
+                  </Stack>
+
+                  <TextField
+                    size="small"
+                    fullWidth
+                    label="Mô tả thêm bối cảnh / yêu cầu ảnh (tùy chọn)"
+                    placeholder="Ví dụ: Đặt trên bàn gỗ tối giản, ánh sáng nắng sớm, phong cách studio sang trọng..."
+                    value={imageCustomPrompt}
+                    onChange={(e) => setImageCustomPrompt(e.target.value)}
+                    multiline
+                    minRows={2}
+                  />
+
+                  <TextField
+                    size="small"
+                    fullWidth
+                    label="URL ảnh kịch bản (thumbnail_url)"
+                    placeholder="Tự điền sau khi AI tạo ảnh hoặc dán link ảnh thủ công"
+                    value={form.thumbnail_url}
+                    onChange={(e) => setForm({ ...form, thumbnail_url: e.target.value })}
+                  />
+                </Stack>
+
+                <Box
+                  sx={{
+                    border: "1px dashed",
+                    borderColor: "divider",
+                    borderRadius: 2,
+                    p: 1.5,
+                    minHeight: 200,
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 1,
+                    bgcolor: "action.hover",
+                  }}
+                >
+                  {form.thumbnail_url ? (
+                    <>
+                      <Box
+                        component="img"
+                        src={form.thumbnail_url}
+                        alt="Ảnh kịch bản AI"
+                        sx={{
+                          maxWidth: "100%",
+                          maxHeight: 240,
+                          borderRadius: 1.5,
+                          objectFit: "contain",
+                        }}
+                      />
+                      <Button
+                        size="small"
+                        color="inherit"
+                        onClick={() => setForm((prev) => ({ ...prev, thumbnail_url: "" }))}
+                      >
+                        Xóa ảnh kịch bản
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <ImageOutlinedIcon sx={{ fontSize: 40, opacity: 0.45 }} />
+                      <Typography variant="caption" color="text.secondary" align="center">
+                        Ảnh do AI tạo sẽ hiển thị xem trước tại đây và tự lưu vào kịch bản.
+                      </Typography>
+                    </>
+                  )}
+                </Box>
+              </Box>
+            </Paper>
+
             <Box sx={{ mt: 2.5, display: "flex", justifyContent: "flex-end" }}>
               <Button
                 type="submit"
@@ -842,12 +1155,24 @@ export default function VideosTab({
                       <TableCell sx={{ color: "text.secondary", verticalAlign: "top", pt: 1.75 }}>
                         #{row.id}
                       </TableCell>
-                      <TableCell sx={{ verticalAlign: "top", pt: 1.5, minWidth: 210 }}>
-                        <Typography variant="body2" fontWeight={600}>
-                          {matchedProduct
-                            ? `#${matchedProduct.id} — ${matchedProduct.title}`
-                            : `SP #${row.product_id}`}
-                        </Typography>
+                      <TableCell sx={{ verticalAlign: "top", pt: 1.5, minWidth: 230 }}>
+                        <Stack direction="row" spacing={1.25} alignItems="flex-start">
+                          {row.thumbnail_url && (
+                            <Avatar
+                              src={row.thumbnail_url}
+                              alt={`Video #${row.id}`}
+                              variant="rounded"
+                              sx={{ width: 44, height: 44, flexShrink: 0 }}
+                            >
+                              <ImageOutlinedIcon fontSize="small" />
+                            </Avatar>
+                          )}
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography variant="body2" fontWeight={600}>
+                              {matchedProduct
+                                ? `#${matchedProduct.id} — ${matchedProduct.title}`
+                                : `SP #${row.product_id}`}
+                            </Typography>
                         <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
                           Lịch: {formatScheduleDateTime(row.scheduled_at)}
                         </Typography>
@@ -860,6 +1185,8 @@ export default function VideosTab({
                             {row.video_url}
                           </Typography>
                         )}
+                          </Box>
+                        </Stack>
                       </TableCell>
                       <TableCell sx={{ verticalAlign: "top", pt: 1.5 }}>
                         <Stack spacing={0.55}>
