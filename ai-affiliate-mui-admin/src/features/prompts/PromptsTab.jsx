@@ -38,8 +38,8 @@ const SCRIPT_MODELS = [
 ];
 
 const IMAGE_MODELS = [
-  "marketing-studio/image",
-  "higgsfield-ai/soul/v2/standard",
+  "@cf/black-forest-labs/flux-1-schnell",
+  "@cf/black-forest-labs/flux-2-dev",
 ];
 
 const SCRIPT_KEYS = [

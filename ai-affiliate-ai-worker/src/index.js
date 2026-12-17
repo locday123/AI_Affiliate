@@ -15,8 +15,7 @@ function applyCorsHeaders(baseHeaders = {}) {
 }
 
 const DEFAULT_OPENROUTER_MODEL = "google/gemini-3.1-flash-lite";
-const DEFAULT_HIGGSFIELD_BASE_URL = "https://api.higgsfield.ai";
-const DEFAULT_HIGGSFIELD_IMAGE_MODEL = "marketing-studio/image";
+const DEFAULT_CF_IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 
 function jsonOk(data, status = 200) {
@@ -466,12 +465,29 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function aspectRatioToDimensions(aspectRatio) {
+  switch (aspectRatio) {
+    case "1:1":
+      return { width: 1024, height: 1024 };
+    case "4:5":
+      return { width: 768, height: 960 };
+    case "3:4":
+      return { width: 768, height: 1024 };
+    case "4:3":
+      return { width: 1024, height: 768 };
+    case "16:9":
+      return { width: 1024, height: 576 };
+    case "9:16":
+    default:
+      return { width: 576, height: 1024 };
+  }
+}
+
 async function handleGenerateImage(env, body) {
-  const credentials = String(env?.HF_CREDENTIALS || "").trim();
-  if (!credentials) {
+  if (!env?.AI) {
     return jsonError(
-      "Chưa cấu hình HF_CREDENTIALS trên ai-affiliate-ai-worker (định dạng key_id:key_secret).",
-      400
+      'Chưa gắn binding [ai] = "AI" trong wrangler.toml của ai-affiliate-ai-worker.',
+      500
     );
   }
 
@@ -480,107 +496,92 @@ async function handleGenerateImage(env, body) {
   const promptConfig = body?.prompt && typeof body.prompt === "object" ? body.prompt : null;
   const extraPrompt = String(body?.custom_prompt || "").trim();
   const referenceImageUrl = String(body?.reference_image_url || "").trim();
-  const allowedRatios = new Set(["auto", "1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9"]);
+  const allowedRatios = new Set(["1:1", "4:5", "3:4", "4:3", "16:9", "9:16"]);
   const requestedRatio = String(body?.aspect_ratio || "9:16").trim();
   const aspectRatio = allowedRatios.has(requestedRatio) ? requestedRatio : "9:16";
 
   const finalPrompt = buildFinalImagePrompt(product, script, promptConfig, extraPrompt);
 
-  // Chỉ dùng model_name từ Prompt nếu là model Higgsfield (không lấy nhầm slug google/* hay bytedance-seed/*)
+  // Chỉ nhận slug Cloudflare Workers AI (@cf/...), tránh dùng nhầm model cũ từ Prompt
   const rawPromptModel = String(body?.model || promptConfig?.model_name || "").trim();
-  const isLegacyNonHfModel =
-    !rawPromptModel ||
-    rawPromptModel.startsWith("google/") ||
-    rawPromptModel.startsWith("openai/") ||
-    rawPromptModel.startsWith("bytedance-seed/") ||
-    rawPromptModel.toLowerCase().includes("gemini");
-  const modelEndpoint = isLegacyNonHfModel
-    ? String(env?.HIGGSFIELD_IMAGE_MODEL || DEFAULT_HIGGSFIELD_IMAGE_MODEL).trim()
-    : rawPromptModel;
+  const modelId = rawPromptModel.startsWith("@cf/")
+    ? rawPromptModel
+    : String(env?.CF_IMAGE_MODEL || DEFAULT_CF_IMAGE_MODEL).trim();
 
-  const baseUrl = String(env?.HIGGSFIELD_BASE_URL || DEFAULT_HIGGSFIELD_BASE_URL)
-    .trim()
-    .replace(/\/+$/, "");
+  let cfRes;
+  let usedReference = false;
 
-  const authHeaders = {
-    Authorization: `Key ${credentials}`,
-    "Content-Type": "application/json",
-    Accept: "application/json",
-  };
+  // FLUX.2 [dev] hỗ trợ ảnh tham chiếu sản phẩm qua multipart FormData
+  if (modelId === "@cf/black-forest-labs/flux-2-dev") {
+    const dims = aspectRatioToDimensions(aspectRatio);
+    const form = new FormData();
+    form.append("prompt", finalPrompt);
+    form.append("width", String(dims.width));
+    form.append("height", String(dims.height));
 
-  const submitPayload = {
-    prompt: finalPrompt,
-    aspect_ratio: aspectRatio,
-    resolution: String(body?.resolution || env?.HIGGSFIELD_IMAGE_RESOLUTION || "1k").trim(),
-    quality: String(body?.quality || env?.HIGGSFIELD_IMAGE_QUALITY || "high").trim(),
-    enhance_prompt: false,
-  };
-  if (referenceImageUrl) {
-    submitPayload.image_urls = [referenceImageUrl];
-  }
-
-  const submitRes = await fetch(`${baseUrl}/${modelEndpoint.replace(/^\/+/, "")}`, {
-    method: "POST",
-    headers: authHeaders,
-    body: JSON.stringify(submitPayload),
-  });
-
-  if (!submitRes.ok) {
-    const errText = await submitRes.text();
-    return jsonError(`Lỗi Higgsfield API (${submitRes.status}): ${errText.slice(0, 350)}`, 502);
-  }
-
-  const submitData = await submitRes.json();
-  let imageUrl = extractHiggsfieldImageUrl(submitData);
-  let status = String(submitData?.status || "").toLowerCase();
-  const statusUrl =
-    submitData?.status_url ||
-    (submitData?.request_id ? `${baseUrl}/requests/${submitData.request_id}/status` : null);
-
-  // Poll kết quả bất đồng bộ (tối đa ~45 giây)
-  if (!imageUrl && statusUrl && status !== "failed" && status !== "canceled") {
-    const maxAttempts = 22;
-    for (let i = 0; i < maxAttempts; i++) {
-      await sleep(2000);
-      const pollRes = await fetch(statusUrl, {
-        method: "GET",
-        headers: {
-          Authorization: `Key ${credentials}`,
-          Accept: "application/json",
-        },
-      });
-      if (!pollRes.ok) {
-        const pollErr = await pollRes.text();
-        return jsonError(`Lỗi kiểm tra trạng thái Higgsfield (${pollRes.status}): ${pollErr.slice(0, 250)}`, 502);
-      }
-      const pollData = await pollRes.json();
-      status = String(pollData?.status || "").toLowerCase();
-      imageUrl = extractHiggsfieldImageUrl(pollData);
-
-      if (imageUrl || status === "completed") break;
-      if (status === "failed" || status === "canceled" || status === "nsfw") {
-        const reason = pollData?.error || pollData?.detail || status;
-        return jsonError(`Higgsfield tạo ảnh không thành công (${reason}).`, 502);
+    if (referenceImageUrl) {
+      try {
+        const refRes = await fetch(referenceImageUrl);
+        if (refRes.ok) {
+          const refBlob = await refRes.blob();
+          form.append("input_image_0", refBlob, "reference.jpg");
+          usedReference = true;
+        }
+      } catch (_) {
+        // Bỏ qua nếu không tải được ảnh gốc, tiếp tục tạo từ prompt
       }
     }
+
+    const req = new Request("https://workers-ai.internal/flux-2", {
+      method: "POST",
+      body: form,
+    });
+    const contentType = req.headers.get("content-type");
+    cfRes = await env.AI.run(modelId, {
+      multipart: {
+        body: req.body,
+        contentType,
+      },
+    });
+  } else {
+    // FLUX.1 [schnell] (mặc định): miễn phí 10,000 Neurons/ngày (~100-170 ảnh)
+    const steps = Math.min(Math.max(Number(body?.steps || 4), 1), 8);
+    cfRes = await env.AI.run(modelId, {
+      prompt: finalPrompt,
+      steps,
+    });
   }
 
-  if (!imageUrl) {
+  let dataUrl = "";
+  if (cfRes?.image && typeof cfRes.image === "string") {
+    const raw = cfRes.image.trim();
+    dataUrl = raw.startsWith("data:") ? raw : `data:image/jpeg;base64,${raw}`;
+  } else if (cfRes instanceof Uint8Array) {
+    dataUrl = `data:image/jpeg;base64,${arrayBufferToBase64(cfRes.buffer)}`;
+  } else if (cfRes instanceof ReadableStream) {
+    const buf = await new Response(cfRes).arrayBuffer();
+    dataUrl = `data:image/png;base64,${arrayBufferToBase64(buf)}`;
+  } else if (cfRes instanceof ArrayBuffer) {
+    dataUrl = `data:image/jpeg;base64,${arrayBufferToBase64(cfRes)}`;
+  }
+
+  if (!dataUrl) {
     return jsonError(
-      `Higgsfield chưa trả về URL ảnh (status: ${status || "unknown"}, request_id: ${submitData?.request_id || "n/a"}).`,
-      504
+      `Cloudflare Workers AI (${modelId}) không trả về dữ liệu ảnh.`,
+      502
     );
   }
 
   return jsonOk({
-    provider: "higgsfield",
-    model: modelEndpoint,
-    request_id: submitData?.request_id || null,
+    provider: "cloudflare-workers-ai",
+    model: modelId,
+    used_reference_image: usedReference,
     prompt_used: finalPrompt,
     reference_image_url: referenceImageUrl || null,
     aspect_ratio: aspectRatio,
-    url: imageUrl,
-    image_url: imageUrl,
+    url: dataUrl,
+    image_url: dataUrl,
+    image_data_url: dataUrl,
   });
 }
 
@@ -602,9 +603,9 @@ export default {
           ai_provider: "openrouter",
           has_openrouter_key: Boolean(env?.OPENROUTER_API_KEY),
           openrouter_model: env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL,
-          image_provider: "higgsfield",
-          has_hf_credentials: Boolean(env?.HF_CREDENTIALS),
-          higgsfield_image_model: env?.HIGGSFIELD_IMAGE_MODEL || DEFAULT_HIGGSFIELD_IMAGE_MODEL,
+          image_provider: "cloudflare-workers-ai",
+          has_ai_binding: Boolean(env?.AI),
+          cf_image_model: env?.CF_IMAGE_MODEL || DEFAULT_CF_IMAGE_MODEL,
           has_elevenlabs_key: Boolean(env?.ELEVENLABS_API_KEY),
           default_voice_id: env?.ELEVENLABS_VOICE_ID || "EXAVITQu4vr4xnSDxMaL",
         });
