@@ -7,6 +7,7 @@ import {
   Card,
   CardContent,
   Chip,
+  CircularProgress,
   Collapse,
   Dialog,
   DialogActions,
@@ -42,6 +43,8 @@ import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
 import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import CloseIcon from "@mui/icons-material/Close";
+import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import { d1Api } from "../../services/d1Api";
 
 const SOURCES = ["tiktok", "shopee", "manual"];
@@ -288,6 +291,12 @@ export default function ProductsTab({
   const [editForm, setEditForm] = useState(INITIAL_FORM);
   const [savingEdit, setSavingEdit] = useState(false);
   const [uploadingEditImage, setUploadingEditImage] = useState(false);
+  const [galleryOpen, setGalleryOpen] = useState(false);
+  const [galleryProduct, setGalleryProduct] = useState(null);
+  const [galleryImages, setGalleryImages] = useState([]);
+  const [galleryIndex, setGalleryIndex] = useState(0);
+  const [galleryLoading, setGalleryLoading] = useState(false);
+  const [touchStartX, setTouchStartX] = useState(null);
 
   const [hashtagModalOpen, setHashtagModalOpen] = useState(false);
   const [activeProduct, setActiveProduct] = useState(null);
@@ -484,6 +493,50 @@ export default function ProductsTab({
       setUploadingEditImage(false);
     }
   };
+
+  const openGalleryModal = async (product) => {
+    setGalleryProduct(product);
+    const fallback = product?.thumbnail_url ? [product.thumbnail_url] : [];
+    setGalleryImages(fallback);
+    setGalleryIndex(0);
+    setGalleryOpen(true);
+    setGalleryLoading(true);
+
+    try {
+      const res = await d1Api.getProductImages(product.id);
+      const list = Array.isArray(res?.data) ? res.data : [];
+      const urls = list.map((item) => item.image_url).filter(Boolean);
+      if (urls.length > 0) {
+        setGalleryImages(urls);
+        setGalleryIndex(0);
+      }
+    } catch {
+      // Giữ ảnh bìa hiện tại nếu không tải được danh sách
+    } finally {
+      setGalleryLoading(false);
+    }
+  };
+
+  const handleGalleryPrev = () => {
+    if (galleryImages.length <= 1) return;
+    setGalleryIndex((prev) => (prev - 1 + galleryImages.length) % galleryImages.length);
+  };
+
+  const handleGalleryNext = () => {
+    if (galleryImages.length <= 1) return;
+    setGalleryIndex((prev) => (prev + 1) % galleryImages.length);
+  };
+
+  useEffect(() => {
+    if (!galleryOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === "ArrowLeft") handleGalleryPrev();
+      else if (e.key === "ArrowRight") handleGalleryNext();
+      else if (e.key === "Escape") setGalleryOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [galleryOpen, galleryImages.length]);
 
   const openEditModal = async (product) => {
     setEditingProduct(product);
@@ -1050,14 +1103,28 @@ export default function ProductsTab({
                       <TableCell>#{p.id}</TableCell>
                       <TableCell>
                         <Stack direction="row" spacing={1.25} alignItems="center">
-                          <Avatar
-                            src={p.thumbnail_url || undefined}
-                            alt={p.title}
-                            variant="rounded"
-                            sx={{ width: 44, height: 44, bgcolor: "action.hover", flexShrink: 0 }}
-                          >
-                            <ImageOutlinedIcon fontSize="small" />
-                          </Avatar>
+                          <Tooltip title={p.thumbnail_url ? "Bấm để xem bộ ảnh sản phẩm" : "Chưa có ảnh (bấm để mở)"}>
+                            <Avatar
+                              src={p.thumbnail_url || undefined}
+                              alt={p.title}
+                              variant="rounded"
+                              onClick={() => openGalleryModal(p)}
+                              sx={{
+                                width: 44,
+                                height: 44,
+                                bgcolor: "action.hover",
+                                flexShrink: 0,
+                                cursor: "pointer",
+                                transition: "transform 0.15s ease, box-shadow 0.15s ease",
+                                "&:hover": {
+                                  transform: "scale(1.06)",
+                                  boxShadow: 2,
+                                },
+                              }}
+                            >
+                              <ImageOutlinedIcon fontSize="small" />
+                            </Avatar>
+                          </Tooltip>
                           <Box sx={{ minWidth: 0 }}>
                             <Typography variant="body2" fontWeight={600} color={headingColor}>
                               {p.title}
@@ -1395,6 +1462,186 @@ export default function ProductsTab({
           </Button>
           <Button variant="contained" onClick={handleSaveEdit} disabled={savingEdit}>
             {savingEdit ? "Đang lưu..." : "Lưu thay đổi"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={galleryOpen}
+        onClose={() => setGalleryOpen(false)}
+        maxWidth="md"
+        fullWidth
+      >
+        <DialogTitle
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 1,
+            pr: 1.5,
+          }}
+        >
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="subtitle1" fontWeight={700} noWrap>
+              {galleryProduct?.title || "Bộ ảnh sản phẩm"}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              {galleryImages.length > 0
+                ? `Ảnh ${galleryIndex + 1} / ${galleryImages.length}`
+                : "Chưa có ảnh"}
+              {galleryLoading ? " • Đang tải..." : ""}
+            </Typography>
+          </Box>
+          <IconButton size="small" onClick={() => setGalleryOpen(false)}>
+            <CloseIcon />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent dividers>
+          {galleryImages.length === 0 ? (
+            <Box
+              sx={{
+                py: 8,
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 1,
+                color: "text.secondary",
+              }}
+            >
+              {galleryLoading ? (
+                <CircularProgress size={28} />
+              ) : (
+                <>
+                  <ImageOutlinedIcon sx={{ fontSize: 48, opacity: 0.5 }} />
+                  <Typography variant="body2">
+                    Sản phẩm này chưa có ảnh. Bấm nút sửa để tải ảnh lên.
+                  </Typography>
+                </>
+              )}
+            </Box>
+          ) : (
+            <Box>
+              <Box
+                onTouchStart={(e) => setTouchStartX(e.touches[0]?.clientX ?? null)}
+                onTouchEnd={(e) => {
+                  if (touchStartX === null) return;
+                  const endX = e.changedTouches[0]?.clientX ?? touchStartX;
+                  const delta = endX - touchStartX;
+                  if (delta > 50) handleGalleryPrev();
+                  else if (delta < -50) handleGalleryNext();
+                  setTouchStartX(null);
+                }}
+                sx={{
+                  position: "relative",
+                  width: "100%",
+                  height: { xs: 300, sm: 420 },
+                  bgcolor: isDark ? "rgba(15,23,42,0.85)" : "#f1f5f9",
+                  borderRadius: 2,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  overflow: "hidden",
+                  userSelect: "none",
+                }}
+              >
+                <Box
+                  component="img"
+                  src={galleryImages[galleryIndex]}
+                  alt={`${galleryProduct?.title || "product"}-${galleryIndex + 1}`}
+                  sx={{
+                    maxWidth: "100%",
+                    maxHeight: "100%",
+                    objectFit: "contain",
+                    display: "block",
+                  }}
+                />
+                {galleryImages.length > 1 && (
+                  <>
+                    <IconButton
+                      onClick={handleGalleryPrev}
+                      sx={{
+                        position: "absolute",
+                        left: 10,
+                        bgcolor: "rgba(0,0,0,0.55)",
+                        color: "#fff",
+                        "&:hover": { bgcolor: "rgba(0,0,0,0.8)" },
+                      }}
+                    >
+                      <ChevronLeftIcon />
+                    </IconButton>
+                    <IconButton
+                      onClick={handleGalleryNext}
+                      sx={{
+                        position: "absolute",
+                        right: 10,
+                        bgcolor: "rgba(0,0,0,0.55)",
+                        color: "#fff",
+                        "&:hover": { bgcolor: "rgba(0,0,0,0.8)" },
+                      }}
+                    >
+                      <ChevronRightIcon />
+                    </IconButton>
+                  </>
+                )}
+              </Box>
+
+              {galleryImages.length > 1 && (
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  sx={{
+                    mt: 2,
+                    pb: 0.5,
+                    overflowX: "auto",
+                  }}
+                >
+                  {galleryImages.map((url, idx) => (
+                    <Box
+                      key={`${url}-${idx}`}
+                      onClick={() => setGalleryIndex(idx)}
+                      sx={{
+                        width: 68,
+                        height: 68,
+                        borderRadius: 1.5,
+                        overflow: "hidden",
+                        flexShrink: 0,
+                        cursor: "pointer",
+                        border: idx === galleryIndex ? "2px solid" : "1px solid",
+                        borderColor: idx === galleryIndex ? "primary.main" : "divider",
+                        opacity: idx === galleryIndex ? 1 : 0.65,
+                        transition: "opacity 0.15s ease, border-color 0.15s ease",
+                        "&:hover": { opacity: 1 },
+                      }}
+                    >
+                      <Avatar
+                        src={url}
+                        variant="square"
+                        sx={{ width: "100%", height: "100%" }}
+                      >
+                        <ImageOutlinedIcon fontSize="small" />
+                      </Avatar>
+                    </Box>
+                  ))}
+                </Stack>
+              )}
+            </Box>
+          )}
+        </DialogContent>
+        <DialogActions>
+          {galleryProduct && (
+            <Button
+              startIcon={<EditOutlinedIcon />}
+              onClick={() => {
+                const target = galleryProduct;
+                setGalleryOpen(false);
+                openEditModal(target);
+              }}
+            >
+              Chỉnh sửa ảnh
+            </Button>
+          )}
+          <Button variant="contained" onClick={() => setGalleryOpen(false)}>
+            Đóng
           </Button>
         </DialogActions>
       </Dialog>
