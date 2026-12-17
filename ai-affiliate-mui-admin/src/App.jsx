@@ -456,6 +456,7 @@ export default function App() {
             {activeTab === "prompts" && (
               <PromptsTab
                 items={prompts}
+                onNotify={notify}
                 onCreate={async (payload) => {
                   await d1Api.create("prompts", payload);
                   notify("Đã thêm Prompt mới cho AI!");
@@ -496,6 +497,11 @@ export default function App() {
                 onCreate={async (payload) => {
                   await d1Api.create("videos", payload);
                   notify("Đã lưu lịch Kịch bản / Video!");
+                  await loadAllData();
+                }}
+                onUpdate={async (id, payload) => {
+                  await d1Api.update("videos", id, payload);
+                  notify(`Đã cập nhật kịch bản #${id}`);
                   await loadAllData();
                 }}
                 onDelete={async (id) => {

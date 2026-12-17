@@ -2,15 +2,23 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Avatar,
   Box,
-  CircularProgress,
   Button,
   Card,
   CardContent,
+  Checkbox,
   Chip,
+  CircularProgress,
+  Collapse,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  Drawer,
+  FormControl,
   FormControlLabel,
   IconButton,
-  Checkbox,
-  FormControl,
+  InputAdornment,
   InputLabel,
   ListItemText,
   MenuItem,
@@ -18,27 +26,24 @@ import {
   Select,
   Stack,
   Switch,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   TextField,
   Tooltip,
-  TextareaAutosize,
   Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
-import PlayArrowIcon from "@mui/icons-material/PlayArrow";
-import SaveIcon from "@mui/icons-material/Save";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
-import RecordVoiceOverIcon from "@mui/icons-material/RecordVoiceOver";
-import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import ExpandLessIcon from "@mui/icons-material/ExpandLess";
+import CloseIcon from "@mui/icons-material/Close";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
+import PlayArrowIcon from "@mui/icons-material/PlayArrow";
+import RecordVoiceOverIcon from "@mui/icons-material/RecordVoiceOver";
+import SaveIcon from "@mui/icons-material/Save";
+import ScheduleIcon from "@mui/icons-material/Schedule";
+import SearchIcon from "@mui/icons-material/Search";
+import TuneIcon from "@mui/icons-material/Tune";
+import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import { aiApi } from "../../services/aiApi.js";
 import { d1Api } from "../../services/d1Api.js";
 
@@ -61,7 +66,15 @@ const INITIAL_CONFIG_FORM = {
   slots_text: "08:30,11:30,14:30,17:30,20:00,21:30",
   min_gap_minutes: 90,
   prompt_id: "",
-  model_name: "",
+};
+
+const STATUS_META = {
+  scheduled: { label: "Đã lên lịch", color: "warning" },
+  draft: { label: "Nháp", color: "default" },
+  generating: { label: "Đang xử lý", color: "info" },
+  pending_approval: { label: "Chờ duyệt", color: "secondary" },
+  published: { label: "Đã đăng", color: "success" },
+  failed: { label: "Lỗi", color: "error" },
 };
 
 function formatScheduleDateTime(raw) {
@@ -76,19 +89,48 @@ function formatScheduleDateTime(raw) {
   });
 }
 
+function toDatetimeLocalValue(raw) {
+  if (!raw) return "";
+  const s = String(raw).trim();
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) {
+    return s.slice(0, 16);
+  }
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+}
+
+function formatCharCount(n) {
+  return `${Number(n || 0).toLocaleString("vi-VN")} ký tự`;
+}
+
 export default function VideosTab({
-  items,
+  items = [],
   products = [],
   prompts = [],
   auto24hConfig,
   onSaveAuto24hConfig,
   onFetchProductHashtags,
   onCreate,
+  onUpdate,
   onDelete,
   onRunDueNow,
   onNotify,
 }) {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [configOpen, setConfigOpen] = useState(false);
+
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(INITIAL_FORM);
+  const [submitting, setSubmitting] = useState(false);
+
+  const [detailRow, setDetailRow] = useState(null);
+
   const [runningDue, setRunningDue] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
   const [cfgForm, setCfgForm] = useState(INITIAL_CONFIG_FORM);
@@ -97,6 +139,7 @@ export default function VideosTab({
   const [selectedPromptIds, setSelectedPromptIds] = useState([]);
   const [generatingFormVoice, setGeneratingFormVoice] = useState(false);
   const [formAudioUrl, setFormAudioUrl] = useState("");
+
   const [productImages, setProductImages] = useState([]);
   const [loadingProductImages, setLoadingProductImages] = useState(false);
   const [selectedRefImageUrl, setSelectedRefImageUrl] = useState("");
@@ -104,86 +147,88 @@ export default function VideosTab({
   const [imageCustomPrompt, setImageCustomPrompt] = useState("");
   const [imageAspectRatio, setImageAspectRatio] = useState("9:16");
   const [generatingImage, setGeneratingImage] = useState(false);
+
   const [rowAudioMap, setRowAudioMap] = useState({});
   const [rowVoiceLoadingId, setRowVoiceLoadingId] = useState(null);
-  const [expandedRowIds, setExpandedRowIds] = useState({});
 
-  const toggleExpandRow = (id) => {
-    setExpandedRowIds((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
-
-  const formatCompactText = (val) => String(val || "").replace(/\s+/g, " ").trim();
-  const formatCharCount = (n) => `${Number(n || 0).toLocaleString("vi-VN")} ký tự`;
-  const handleCopyScriptPart = async (label, val) => {
-    if (!val) return;
-    try {
-      await navigator.clipboard.writeText(val);
-      notify(`Đã sao chép ${label}`, "success");
-    } catch (_) {
-      // ignore clipboard errors
-    }
+  const notify = (msg, severity = "success") => {
+    if (typeof onNotify === "function") onNotify(msg, severity);
   };
 
   useEffect(() => {
     if (!auto24hConfig) return;
     setCfgForm({
       enabled: Boolean(auto24hConfig.enabled ?? true),
-      daily_video_limit: Number(auto24hConfig.daily_video_limit ?? auto24hConfig.dailyVideoLimit ?? 6),
+      daily_video_limit: Number(
+        auto24hConfig.daily_video_limit ?? auto24hConfig.dailyVideoLimit ?? 6
+      ),
       slots_text:
         auto24hConfig.slots_text ||
         (Array.isArray(auto24hConfig.slots)
           ? auto24hConfig.slots.join(",")
           : INITIAL_CONFIG_FORM.slots_text),
-      min_gap_minutes: Number(auto24hConfig.min_gap_minutes ?? auto24hConfig.minGapMinutes ?? 90),
+      min_gap_minutes: Number(
+        auto24hConfig.min_gap_minutes ?? auto24hConfig.minGapMinutes ?? 90
+      ),
       prompt_id: auto24hConfig.prompt_id ? String(auto24hConfig.prompt_id) : "",
-      model_name: auto24hConfig.model_name || "",
     });
   }, [auto24hConfig]);
 
   const productMap = useMemo(() => {
     const map = new Map();
-    products.forEach((p) => {
-      map.set(Number(p.id), p);
-    });
+    products.forEach((p) => map.set(Number(p.id), p));
     return map;
   }, [products]);
 
-  const activePrompts = useMemo(() => {
-    return (Array.isArray(prompts) ? prompts : []).filter(
-      (pr) => Number(pr.is_active ?? 1) === 1
-    );
-  }, [prompts]);
+  const activePrompts = useMemo(
+    () => (Array.isArray(prompts) ? prompts : []).filter((pr) => Number(pr.is_active ?? 1) === 1),
+    [prompts]
+  );
 
   const promptById = useMemo(() => {
     const map = new Map();
-    (Array.isArray(prompts) ? prompts : []).forEach((pr) => {
-      map.set(Number(pr.id), pr);
-    });
+    (Array.isArray(prompts) ? prompts : []).forEach((pr) => map.set(Number(pr.id), pr));
     return map;
   }, [prompts]);
 
-  const notify = (msg, severity = "success") => {
-    if (typeof onNotify === "function") {
-      onNotify(msg, severity);
-    }
-  };
+  const stats = useMemo(() => {
+    const list = Array.isArray(items) ? items : [];
+    return {
+      total: list.length,
+      scheduled: list.filter((r) => r.status === "scheduled").length,
+      pending: list.filter((r) => r.status === "pending_approval").length,
+      published: list.filter((r) => r.status === "published").length,
+    };
+  }, [items]);
 
-  const handleSelectProduct = async (productIdValue) => {
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return (Array.isArray(items) ? items : []).filter((row) => {
+      if (statusFilter !== "all" && row.status !== statusFilter) return false;
+      if (!q) return true;
+      const prod = productMap.get(Number(row.product_id));
+      const hay = [
+        `#${row.id}`,
+        prod?.title || "",
+        row.title_caption || "",
+        row.hook_text || "",
+        row.script_body || "",
+        row.cta_text || "",
+        row.hashtags_used || "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [items, searchQuery, statusFilter, productMap]);
+
+  const loadProductGallery = (productIdValue) => {
     const prod = productMap.get(Number(productIdValue));
-    setFormAudioUrl("");
-    setForm((prev) => ({
-      ...prev,
-      product_id: productIdValue,
-      title_caption:
-        prev.title_caption || (prod ? `${prod.title} — Demo kịch bản` : ""),
-    }));
     if (!productIdValue) {
       setProductImages([]);
       setSelectedRefImageUrl("");
       return;
     }
-
-    // Tự tải bộ ảnh sản phẩm để chọn làm ảnh tham chiếu cho AI tạo ảnh kịch bản
     const fallbackImgs = prod?.thumbnail_url ? [prod.thumbnail_url] : [];
     setProductImages(fallbackImgs);
     setSelectedRefImageUrl(fallbackImgs[0] || "");
@@ -198,13 +243,60 @@ export default function VideosTab({
           setSelectedRefImageUrl(urls[0]);
         }
       })
-      .catch(() => {
-        // Giữ thumbnail_url làm fallback nếu không lấy được gallery
-      })
+      .catch(() => {})
       .finally(() => setLoadingProductImages(false));
+  };
 
-    if (!onFetchProductHashtags) return;
+  const handleOpenCreateDrawer = () => {
+    setEditingId(null);
+    setForm(INITIAL_FORM);
+    setFormAudioUrl("");
+    setSelectedPromptIds([]);
+    setProductImages([]);
+    setSelectedRefImageUrl("");
+    setImagePromptId("");
+    setImageCustomPrompt("");
+    setDrawerOpen(true);
+  };
 
+  const handleOpenEditDrawer = (row) => {
+    setEditingId(row.id);
+    setForm({
+      product_id: row.product_id ? String(row.product_id) : "",
+      title_caption: row.title_caption || "",
+      hashtags_used: row.hashtags_used || "",
+      status: row.status || "scheduled",
+      scheduled_at: toDatetimeLocalValue(row.scheduled_at),
+      hook_text: row.hook_text || "",
+      script_body: row.script_body || "",
+      cta_text: row.cta_text || "",
+      script_notes: row.script_notes || "",
+      thumbnail_url: row.thumbnail_url || "",
+    });
+    setFormAudioUrl(rowAudioMap[row.id] || "");
+    setSelectedPromptIds(row.prompt_id ? [Number(row.prompt_id)] : []);
+    setImageCustomPrompt("");
+    if (row.product_id) {
+      loadProductGallery(String(row.product_id));
+    } else {
+      setProductImages([]);
+      setSelectedRefImageUrl("");
+    }
+    setDrawerOpen(true);
+  };
+
+  const handleSelectProduct = async (productIdValue) => {
+    const prod = productMap.get(Number(productIdValue));
+    setFormAudioUrl("");
+    setForm((prev) => ({
+      ...prev,
+      product_id: productIdValue,
+      title_caption:
+        prev.title_caption || (prod ? `${prod.title} — Demo kịch bản` : ""),
+    }));
+    loadProductGallery(productIdValue);
+
+    if (!productIdValue || !onFetchProductHashtags) return;
     const attached = await onFetchProductHashtags(Number(productIdValue));
     if (Array.isArray(attached) && attached.length > 0) {
       const joined = attached
@@ -220,7 +312,6 @@ export default function VideosTab({
       notify("Vui lòng chọn sản phẩm trước khi gọi AI viết kịch bản", "warning");
       return;
     }
-
     const chosenPrompts = selectedPromptIds
       .map((id) => promptById.get(Number(id)))
       .filter(Boolean);
@@ -261,7 +352,6 @@ export default function VideosTab({
       notify("Vui lòng nhập hoặc dùng AI tạo nội dung Hook / Script / CTA trước", "warning");
       return;
     }
-
     setGeneratingFormVoice(true);
     try {
       const res = await aiApi.generateVoice({
@@ -271,6 +361,9 @@ export default function VideosTab({
       });
       const audioUrl = res?.data?.audio_data_url || "";
       setFormAudioUrl(audioUrl);
+      if (editingId && audioUrl) {
+        setRowAudioMap((prev) => ({ ...prev, [editingId]: audioUrl }));
+      }
       notify(
         `Đã tạo thoại ElevenLabs (${res?.data?.character_count || 0} ký tự)!`,
         "success"
@@ -307,12 +400,16 @@ export default function VideosTab({
       notify("Vui lòng chọn sản phẩm trước khi dùng AI tạo ảnh", "warning");
       return;
     }
-
     const chosenPrompt = imagePromptId
       ? prompts.find((p) => Number(p.id) === Number(imagePromptId)) || null
       : null;
 
-    if (!selectedRefImageUrl && !chosenPrompt && !imageCustomPrompt.trim() && !form.hook_text.trim()) {
+    if (
+      !selectedRefImageUrl &&
+      !chosenPrompt &&
+      !imageCustomPrompt.trim() &&
+      !form.hook_text.trim()
+    ) {
       notify("Hãy chọn ít nhất 1 ảnh sản phẩm mẫu hoặc Prompt mô tả ảnh", "warning");
       return;
     }
@@ -339,7 +436,6 @@ export default function VideosTab({
         throw new Error("AI Worker không trả về dữ liệu ảnh");
       }
 
-      // Lưu ảnh kết quả lên Cloudinary để có link bền vững khi lưu kịch bản vào D1
       let finalUrl = rawImage;
       try {
         const upRes = await d1Api.uploadImageFromUrl(
@@ -374,11 +470,10 @@ export default function VideosTab({
 
     const normalizedStatus =
       form.scheduled_at && form.status === "draft" ? "scheduled" : form.status;
-
     const firstPromptId =
       selectedPromptIds.length > 0 ? Number(selectedPromptIds[0]) : null;
 
-    await onCreate({
+    const payload = {
       product_id: Number(form.product_id),
       prompt_id: firstPromptId,
       title_caption: form.title_caption.trim() || null,
@@ -390,21 +485,21 @@ export default function VideosTab({
       cta_text: form.cta_text.trim() || null,
       script_notes: form.script_notes.trim() || null,
       thumbnail_url: form.thumbnail_url.trim() || null,
-    });
-    setForm(INITIAL_FORM);
-    setFormAudioUrl("");
-    setProductImages([]);
-    setSelectedRefImageUrl("");
-    setImageCustomPrompt("");
-  };
+    };
 
-  const handleRunDue = async () => {
-    if (!onRunDueNow) return;
-    setRunningDue(true);
+    setSubmitting(true);
     try {
-      await onRunDueNow();
+      if (editingId && typeof onUpdate === "function") {
+        await onUpdate(editingId, payload);
+      } else if (typeof onCreate === "function") {
+        await onCreate(payload);
+      }
+      setDrawerOpen(false);
+      setEditingId(null);
+      setForm(INITIAL_FORM);
+      setFormAudioUrl("");
     } finally {
-      setRunningDue(false);
+      setSubmitting(false);
     }
   };
 
@@ -419,163 +514,536 @@ export default function VideosTab({
         slots_text: cfgForm.slots_text,
         min_gap_minutes: Number(cfgForm.min_gap_minutes || 90),
         prompt_id: cfgForm.prompt_id ? Number(cfgForm.prompt_id) : null,
-        model_name: String(cfgForm.model_name || "").trim(),
       });
     } finally {
       setSavingConfig(false);
     }
   };
 
+  const handleRunDue = async () => {
+    if (!onRunDueNow) return;
+    setRunningDue(true);
+    try {
+      await onRunDueNow();
+    } finally {
+      setRunningDue(false);
+    }
+  };
+
+  const handleCopyText = async (label, val) => {
+    if (!val) return;
+    try {
+      await navigator.clipboard.writeText(val);
+      notify(`Đã sao chép ${label}`, "success");
+    } catch {
+      notify("Trình duyệt không cho phép sao chép tự động", "warning");
+    }
+  };
+
+  const handleCopyFullScript = (row) => {
+    const parts = [];
+    if (row.title_caption) parts.push(`Caption:\n${row.title_caption}`);
+    if (row.hook_text) parts.push(`Hook:\n${row.hook_text}`);
+    if (row.script_body) parts.push(`Script Body:\n${row.script_body}`);
+    if (row.cta_text) parts.push(`CTA:\n${row.cta_text}`);
+    if (row.hashtags_used) parts.push(`Hashtags:\n${row.hashtags_used}`);
+    handleCopyText("toàn bộ kịch bản", parts.join("\n\n"));
+  };
+
   return (
-    <Stack spacing={3}>
-       <Card variant="outlined">
-        <CardContent sx={{ p: 3 }}>
-          <Stack
-            direction={{ xs: "column", sm: "row" }}
-            justifyContent="space-between"
-            alignItems={{ xs: "flex-start", sm: "center" }}
-            spacing={1.5}
-            sx={{ mb: 2 }}
+    <Stack spacing={2.5}>
+      {/* Header Toolbar */}
+      <Stack
+        direction={{ xs: "column", sm: "row" }}
+        justifyContent="space-between"
+        alignItems={{ xs: "flex-start", sm: "center" }}
+        spacing={1.5}
+      >
+        <Box>
+          <Typography variant="h6" fontWeight={700}>
+            Kịch bản &amp; Video
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            Lên lịch, viết kịch bản AI, tạo thoại ElevenLabs và tạo ảnh bìa từ sản phẩm.
+          </Typography>
+        </Box>
+
+        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+          <Button
+            size="small"
+            variant={configOpen ? "contained" : "outlined"}
+            color={configOpen ? "secondary" : "inherit"}
+            startIcon={<TuneIcon fontSize="small" />}
+            onClick={() => setConfigOpen((v) => !v)}
           >
-            <Box>
-              <Typography variant="subtitle1">
-                Cấu hình tự động lên lịch trong ngày (Lưu trên D1)
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                Áp dụng cho các sản phẩm bật công tắc tự động — lưu trực tiếp vào bảng <code>auto_24h_config</code> trên database D1.
-              </Typography>
-            </Box>
+            Cấu hình Auto 24h ({cfgForm.enabled ? "Bật" : "Tắt"})
+          </Button>
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={
+              runningDue ? <CircularProgress size={14} color="inherit" /> : <PlayArrowIcon fontSize="small" />
+            }
+            disabled={runningDue}
+            onClick={handleRunDue}
+          >
+            {runningDue ? "Đang quét..." : "Quét tới giờ ngay"}
+          </Button>
+          <Button
+            size="small"
+            variant="contained"
+            startIcon={<AddIcon fontSize="small" />}
+            onClick={handleOpenCreateDrawer}
+            sx={{ px: 2 }}
+          >
+            Tạo kịch bản
+          </Button>
+        </Stack>
+      </Stack>
 
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={cfgForm.enabled}
-                  onChange={(e) =>
-                    setCfgForm((prev) => ({ ...prev, enabled: e.target.checked }))
-                  }
-                />
-              }
-              label={cfgForm.enabled ? "Đang bật tự động 24h" : "Đang tắt tự động 24h"}
-            />
-          </Stack>
-
-          <Box component="form" onSubmit={handleSaveConfig}>
-            <Box
-              sx={{
-                display: "grid",
-                gridTemplateColumns: {
-                  xs: "1fr",
-                  sm: "repeat(2, 1fr)",
-                  md: "1fr 2.2fr 1fr auto",
-                },
-                gap: 2,
-                alignItems: "center",
-              }}
+      {/* Collapsible Auto-24h Config (no model_name override) */}
+      <Collapse in={configOpen}>
+        <Card variant="outlined" sx={{ borderRadius: 2 }}>
+          <CardContent sx={{ p: 2.5 }}>
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              justifyContent="space-between"
+              alignItems={{ xs: "flex-start", sm: "center" }}
+              spacing={1}
+              sx={{ mb: 2 }}
             >
-              <TextField name="video_s_l_ng_ng_y_1"
-                type="number"
-                size="small"
-                label="Số lượng / ngày"
-                inputProps={{ min: 1, max: 50 }}
-                value={cfgForm.daily_video_limit}
-                onChange={(e) =>
-                  setCfgForm((prev) => ({
-                    ...prev,
-                    daily_video_limit: e.target.value,
-                  }))
+              <Box>
+                <Typography variant="subtitle2" fontWeight={700}>
+                  Cấu hình tự động lên lịch trong ngày
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Lưu trực tiếp vào bảng <code>auto_24h_config</code> trên D1. Model AI sẽ tự lấy từ Prompt mặc định.
+                </Typography>
+              </Box>
+              <FormControlLabel
+                control={
+                  <Switch
+                    size="small"
+                    checked={cfgForm.enabled}
+                    onChange={(e) =>
+                      setCfgForm((prev) => ({ ...prev, enabled: e.target.checked }))
+                    }
+                  />
                 }
-                fullWidth
+                label={
+                  <Typography variant="caption" fontWeight={600}>
+                    {cfgForm.enabled ? "Đang bật tự động 24h" : "Đang tắt"}
+                  </Typography>
+                }
               />
+            </Stack>
 
-              <TextField name="video_danh_s_ch_khung_gi_hh_mm_2"
-                size="small"
-                label="Danh sách khung giờ (HH:mm, cách nhau dấu phẩy)"
-                value={cfgForm.slots_text}
-                onChange={(e) =>
-                  setCfgForm((prev) => ({ ...prev, slots_text: e.target.value }))
-                }
-                fullWidth
-              />
-
-              <TextField name="video_gi_n_c_ch_t_i_thi_u_ph_t_3"
-                type="number"
-                size="small"
-                label="Giãn cách tối thiểu (phút)"
-                inputProps={{ min: 15, max: 720 }}
-                value={cfgForm.min_gap_minutes}
-                onChange={(e) =>
-                  setCfgForm((prev) => ({
-                    ...prev,
-                    min_gap_minutes: e.target.value,
-                  }))
-                }
-                fullWidth
-              />
-
-              <TextField
-                select
-                size="small"
-                label="Prompt AI mặc định"
-                value={cfgForm.prompt_id}
-                onChange={(e) =>
-                  setCfgForm((prev) => ({
-                    ...prev,
-                    prompt_id: e.target.value,
-                  }))
-                }
-                fullWidth
+            <Box component="form" onSubmit={handleSaveConfig}>
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: {
+                    xs: "1fr",
+                    sm: "repeat(2, 1fr)",
+                    md: "0.7fr 1.8fr 0.8fr 1.4fr auto",
+                  },
+                  gap: 1.5,
+                  alignItems: "center",
+                }}
               >
-                <MenuItem value="">Tự động (Prompt active mới nhất)</MenuItem>
-                {(prompts || []).map((pr) => (
-                  <MenuItem key={pr.id} value={String(pr.id)}>
-                    {pr.name} (v{pr.version})
-                  </MenuItem>
-                ))}
-              </TextField>
+                <TextField
+                  type="number"
+                  size="small"
+                  label="Số lượng / ngày"
+                  inputProps={{ min: 1, max: 50 }}
+                  value={cfgForm.daily_video_limit}
+                  onChange={(e) =>
+                    setCfgForm((prev) => ({ ...prev, daily_video_limit: e.target.value }))
+                  }
+                  fullWidth
+                />
 
-        
+                <TextField
+                  size="small"
+                  label="Khung giờ (HH:mm, cách dấu phẩy)"
+                  value={cfgForm.slots_text}
+                  onChange={(e) =>
+                    setCfgForm((prev) => ({ ...prev, slots_text: e.target.value }))
+                  }
+                  fullWidth
+                />
 
-              <Stack direction="row" spacing={1} alignItems="center">
+                <TextField
+                  type="number"
+                  size="small"
+                  label="Giãn cách (phút)"
+                  inputProps={{ min: 15, max: 720 }}
+                  value={cfgForm.min_gap_minutes}
+                  onChange={(e) =>
+                    setCfgForm((prev) => ({ ...prev, min_gap_minutes: e.target.value }))
+                  }
+                  fullWidth
+                />
+
+                <TextField
+                  select
+                  size="small"
+                  label="Prompt AI mặc định"
+                  value={cfgForm.prompt_id}
+                  onChange={(e) =>
+                    setCfgForm((prev) => ({ ...prev, prompt_id: e.target.value }))
+                  }
+                  fullWidth
+                >
+                  <MenuItem value="">Tự động (Prompt active mới nhất)</MenuItem>
+                  {(prompts || []).map((pr) => (
+                    <MenuItem key={pr.id} value={String(pr.id)}>
+                      {pr.name} (v{pr.version})
+                    </MenuItem>
+                  ))}
+                </TextField>
+
                 <Button
                   type="submit"
                   variant="contained"
                   startIcon={<SaveIcon fontSize="small" />}
                   disabled={savingConfig}
-                  sx={{ height: 40, px: 2, whiteSpace: "nowrap" }}
+                  sx={{ height: 40, whiteSpace: "nowrap" }}
                 >
                   {savingConfig ? "Đang lưu..." : "Lưu cấu hình"}
                 </Button>
-              </Stack>
+              </Box>
             </Box>
-          </Box>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      </Collapse>
 
-      <Card variant="outlined">
-        <CardContent sx={{ p: 3 }}>
+      {/* KPI summary */}
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "repeat(2, 1fr)", md: "repeat(4, 1fr)" },
+          gap: 1.5,
+        }}
+      >
+        {[
+          { label: "Tổng kịch bản", value: stats.total, color: "text.primary" },
+          { label: "Đã lên lịch", value: stats.scheduled, color: "warning.main" },
+          { label: "Chờ duyệt", value: stats.pending, color: "secondary.main" },
+          { label: "Đã đăng", value: stats.published, color: "success.main" },
+        ].map((stat) => (
+          <Card key={stat.label} variant="outlined" sx={{ borderRadius: 2 }}>
+            <CardContent sx={{ py: 1.5, px: 2, "&:last-child": { pb: 1.5 } }}>
+              <Typography variant="caption" color="text.secondary">
+                {stat.label}
+              </Typography>
+              <Typography variant="h5" fontWeight={700} color={stat.color} sx={{ mt: 0.25 }}>
+                {stat.value}
+              </Typography>
+            </CardContent>
+          </Card>
+        ))}
+      </Box>
+
+      {/* Search & Status Filters */}
+      <Stack
+        direction={{ xs: "column", md: "row" }}
+        justifyContent="space-between"
+        alignItems={{ xs: "stretch", md: "center" }}
+        spacing={1.5}
+      >
+        <TextField
+          size="small"
+          placeholder="Tìm theo sản phẩm, caption, hook, hashtags..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          sx={{ maxWidth: { xs: "100%", md: 360 }, width: "100%" }}
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <SearchIcon fontSize="small" color="action" />
+              </InputAdornment>
+            ),
+          }}
+        />
+
+        <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+          {[
+            { id: "all", label: "Tất cả" },
+            { id: "scheduled", label: "Đã lên lịch" },
+            { id: "draft", label: "Nháp" },
+            { id: "pending_approval", label: "Chờ duyệt" },
+            { id: "published", label: "Đã đăng" },
+            { id: "failed", label: "Lỗi" },
+          ].map((pill) => (
+            <Chip
+              key={pill.id}
+              label={pill.label}
+              size="small"
+              clickable
+              color={statusFilter === pill.id ? "primary" : "default"}
+              variant={statusFilter === pill.id ? "filled" : "outlined"}
+              onClick={() => setStatusFilter(pill.id)}
+            />
+          ))}
+        </Stack>
+      </Stack>
+
+      {/* Card Grid */}
+      {filteredItems.length === 0 ? (
+        <Card variant="outlined" sx={{ borderRadius: 2 }}>
+          <CardContent sx={{ py: 6, textAlign: "center" }}>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+              {items.length === 0
+                ? "Chưa có kịch bản/video nào. Bấm 'Tạo kịch bản' để bắt đầu."
+                : "Không tìm thấy kịch bản phù hợp với bộ lọc."}
+            </Typography>
+            {items.length === 0 && (
+              <Button variant="outlined" startIcon={<AddIcon />} onClick={handleOpenCreateDrawer}>
+                Tạo kịch bản đầu tiên
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      ) : (
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: {
+              xs: "1fr",
+              md: "repeat(2, 1fr)",
+              xl: "repeat(3, 1fr)",
+            },
+            gap: 2,
+          }}
+        >
+          {filteredItems.map((row) => {
+            const matchedProduct = productMap.get(Number(row.product_id));
+            const thumb = row.thumbnail_url || matchedProduct?.thumbnail_url || "";
+            const statusInfo = STATUS_META[row.status] || { label: row.status || "—", color: "default" };
+            const audioSrc = rowAudioMap[row.id];
+            const totalChars =
+              (row.hook_text || "").length +
+              (row.script_body || "").length +
+              (row.cta_text || "").length;
+
+            return (
+              <Card
+                key={row.id}
+                variant="outlined"
+                sx={{
+                  borderRadius: 2,
+                  display: "flex",
+                  flexDirection: "column",
+                  transition: "border-color 0.15s ease",
+                  "&:hover": { borderColor: "primary.main" },
+                }}
+              >
+                <CardContent sx={{ p: 2, flex: 1, display: "flex", flexDirection: "column", gap: 1.25 }}>
+                  {/* Header with thumbnail + title + status */}
+                  <Stack direction="row" spacing={1.5} alignItems="flex-start">
+                    <Avatar
+                      src={thumb || undefined}
+                      variant="rounded"
+                      sx={{
+                        width: 56,
+                        height: 56,
+                        flexShrink: 0,
+                        bgcolor: "action.hover",
+                        border: "1px solid",
+                        borderColor: "divider",
+                      }}
+                    >
+                      <ImageOutlinedIcon fontSize="small" color="action" />
+                    </Avatar>
+
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                      <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={0.5}>
+                        <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                          #{row.id}
+                        </Typography>
+                        <Chip
+                          size="small"
+                          label={statusInfo.label}
+                          color={statusInfo.color}
+                          variant="outlined"
+                          sx={{ height: 20, fontSize: "0.68rem" }}
+                        />
+                      </Stack>
+                      <Typography
+                        variant="subtitle2"
+                        fontWeight={700}
+                        noWrap
+                        sx={{ mt: 0.25 }}
+                        title={matchedProduct?.title || ""}
+                      >
+                        {matchedProduct ? matchedProduct.title : `Sản phẩm #${row.product_id}`}
+                      </Typography>
+                      <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.25 }}>
+                        <ScheduleIcon sx={{ fontSize: 13, color: "text.secondary" }} />
+                        <Typography variant="caption" color="text.secondary" noWrap>
+                          {formatScheduleDateTime(row.scheduled_at)}
+                        </Typography>
+                      </Stack>
+                    </Box>
+                  </Stack>
+
+                  {/* Caption & Hook preview */}
+                  <Box sx={{ flex: 1 }}>
+                    <Typography
+                      variant="body2"
+                      fontWeight={600}
+                      sx={{
+                        display: "-webkit-box",
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: "vertical",
+                        overflow: "hidden",
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      {row.title_caption || "(Chưa có caption)"}
+                    </Typography>
+
+                    {row.hook_text && (
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{
+                          mt: 0.75,
+                          display: "-webkit-box",
+                          WebkitLineClamp: 2,
+                          WebkitBoxOrient: "vertical",
+                          overflow: "hidden",
+                          lineHeight: 1.45,
+                        }}
+                      >
+                        <Box component="span" sx={{ color: "success.main", fontWeight: 600 }}>
+                          Hook:{" "}
+                        </Box>
+                        {row.hook_text}
+                      </Typography>
+                    )}
+
+                    {row.hashtags_used && (
+                      <Typography
+                        variant="caption"
+                        color="primary.main"
+                        noWrap
+                        sx={{ display: "block", mt: 0.75 }}
+                      >
+                        {row.hashtags_used}
+                      </Typography>
+                    )}
+                  </Box>
+
+                  {/* Audio player if generated */}
+                  {audioSrc && (
+                    <Box sx={{ pt: 0.25 }}>
+                      <audio controls src={audioSrc} style={{ width: "100%", height: 32 }} />
+                    </Box>
+                  )}
+
+                  <Divider />
+
+                  {/* Actions Footer */}
+                  <Stack direction="row" justifyContent="space-between" alignItems="center">
+                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: "0.7rem" }}>
+                      {formatCharCount(totalChars)}
+                    </Typography>
+
+                    <Stack direction="row" spacing={0.5} alignItems="center">
+                      <Button
+                        size="small"
+                        color="inherit"
+                        startIcon={<VisibilityOutlinedIcon sx={{ fontSize: 15 }} />}
+                        onClick={() => setDetailRow(row)}
+                        sx={{ minWidth: 0, px: 1, fontSize: "0.74rem" }}
+                      >
+                        Chi tiết
+                      </Button>
+                      <Tooltip title="Tạo thoại ElevenLabs">
+                        <span>
+                          <IconButton
+                            size="small"
+                            color="secondary"
+                            disabled={rowVoiceLoadingId === row.id}
+                            onClick={() => handleGenerateRowVoice(row)}
+                          >
+                            {rowVoiceLoadingId === row.id ? (
+                              <CircularProgress size={16} />
+                            ) : (
+                              <RecordVoiceOverIcon fontSize="small" />
+                            )}
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+                      <Tooltip title="Chỉnh sửa trong Studio">
+                        <IconButton
+                          size="small"
+                          color="primary"
+                          onClick={() => handleOpenEditDrawer(row)}
+                        >
+                          <EditOutlinedIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                      <Tooltip title="Xóa kịch bản">
+                        <IconButton
+                          size="small"
+                          color="error"
+                          onClick={() => onDelete && onDelete(row.id)}
+                        >
+                          <DeleteOutlineIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    </Stack>
+                  </Stack>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </Box>
+      )}
+
+      {/* Slide-over Studio Drawer (Create & Edit) */}
+      <Drawer
+        anchor="right"
+        open={drawerOpen}
+        onClose={() => !submitting && setDrawerOpen(false)}
+        PaperProps={{
+          sx: {
+            width: { xs: "100vw", md: "88vw", lg: 1220 },
+            maxWidth: "100vw",
+            backgroundImage: "none",
+            display: "flex",
+            flexDirection: "column",
+          },
+        }}
+      >
+        {/* Drawer Header */}
+        <Box sx={{ px: 3, py: 2, borderBottom: "1px solid", borderColor: "divider" }}>
           <Stack
             direction={{ xs: "column", sm: "row" }}
             justifyContent="space-between"
             alignItems={{ xs: "flex-start", sm: "center" }}
             spacing={1.5}
-            sx={{ mb: 2.5 }}
           >
             <Box>
-              <Typography variant="subtitle1">
-                Lên lịch Kịch bản / Video &amp; Tạo thoại AI
+              <Typography variant="subtitle1" fontWeight={700}>
+                {editingId ? `Chỉnh sửa Kịch bản #${editingId}` : "Tạo Kịch bản / Video mới"}
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                Bố cục Studio 2 cột: bên trái cấu hình sản phẩm, lịch chạy &amp; prompt AI; bên phải soạn nhịp kịch bản &amp; ghi chú đạo diễn.
+                Studio 3 cột: Cấu hình ngữ cảnh · Soạn kịch bản &amp; thoại · Tạo ảnh AI từ sản phẩm.
               </Typography>
             </Box>
 
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
               <Button
-                type="button"
                 size="small"
                 variant="outlined"
                 color="secondary"
-                startIcon={<AutoAwesomeIcon fontSize="small" />}
+                startIcon={
+                  generatingScript ? <CircularProgress size={14} color="inherit" /> : <AutoAwesomeIcon fontSize="small" />
+                }
                 disabled={!form.product_id || generatingScript}
                 onClick={handleAiGenerateScript}
               >
@@ -583,474 +1051,366 @@ export default function VideosTab({
               </Button>
 
               <Button
-                type="button"
                 size="small"
                 variant="outlined"
-                startIcon={<RecordVoiceOverIcon fontSize="small" />}
+                startIcon={
+                  generatingFormVoice ? <CircularProgress size={14} color="inherit" /> : <RecordVoiceOverIcon fontSize="small" />
+                }
                 disabled={generatingFormVoice}
                 onClick={handleGenerateFormVoice}
               >
-                {generatingFormVoice ? "Đang tạo thoại..." : "Tạo thoại ElevenLabs"}
+                {generatingFormVoice ? "Đang tạo thoại..." : "Tạo thoại"}
               </Button>
 
-              <Button
-                type="button"
-                size="small"
-                variant="outlined"
-                startIcon={<PlayArrowIcon fontSize="small" />}
-                disabled={runningDue}
-                onClick={handleRunDue}
-              >
-                {runningDue ? "Đang quét..." : "Quét các mục tới giờ ngay"}
-              </Button>
+              <IconButton size="small" onClick={() => setDrawerOpen(false)} disabled={submitting}>
+                <CloseIcon fontSize="small" />
+              </IconButton>
             </Stack>
           </Stack>
+        </Box>
 
-          <Box component="form" onSubmit={handleSubmit}>
-            <Box
-              sx={{
-                display: "grid",
-                gridTemplateColumns: { xs: "1fr", lg: "1fr 1.15fr" },
-                gap: 2.5,
-                alignItems: "start",
-              }}
-            >
-              {/* Cột trái: Ngữ cảnh sản phẩm, lịch chạy, caption/hashtags & prompt AI */}
-              <Paper
-                variant="outlined"
-                sx={{
-                  p: 2,
-                  borderRadius: 1.5,
-                  backgroundColor: "background.default",
-                }}
-              >
-                <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 2 }}>
-                  Cấu hình &amp; Ngữ cảnh AI
-                </Typography>
+        {/* Drawer Body */}
+        <Box
+          component="form"
+          id="video-studio-form"
+          onSubmit={handleSubmit}
+          sx={{ flex: 1, overflowY: "auto", p: 3 }}
+        >
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", lg: "1fr 1.2fr 0.95fr" },
+              gap: 2.5,
+              alignItems: "start",
+            }}
+          >
+            {/* Column 1: Config & Context */}
+            <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+              <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 2 }}>
+                1. Cấu hình &amp; Ngữ cảnh AI
+              </Typography>
+              <Stack spacing={1.75}>
+                <TextField
+                  select
+                  size="small"
+                  label="Sản phẩm *"
+                  value={form.product_id}
+                  onChange={(e) => handleSelectProduct(e.target.value)}
+                  required
+                  fullWidth
+                >
+                  {products.length === 0 ? (
+                    <MenuItem value="" disabled>
+                      Không có sản phẩm nào
+                    </MenuItem>
+                  ) : (
+                    products.map((product) => (
+                      <MenuItem key={product.id} value={String(product.id)}>
+                        #{product.id} — {product.title}
+                      </MenuItem>
+                    ))
+                  )}
+                </TextField>
 
-                <Stack spacing={2}>
-                  <TextField
-                    name="video_s_n_ph_m_4"
-                    select
-                    size="small"
-                    label="Sản phẩm *"
-                    value={form.product_id}
-                    onChange={(e) => handleSelectProduct(e.target.value)}
-                    required
-                    fullWidth
-                    helperText={
-                      products.length === 0
-                        ? "Chưa có sản phẩm nào — hãy thêm ở tab Sản phẩm trước"
-                        : undefined
+                <TextField
+                  type="datetime-local"
+                  size="small"
+                  label="Ngày & giờ chạy"
+                  value={form.scheduled_at}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      scheduled_at: e.target.value,
+                      status:
+                        e.target.value && prev.status === "draft" ? "scheduled" : prev.status,
+                    }))
+                  }
+                  InputLabelProps={{ shrink: true }}
+                  fullWidth
+                />
+
+                <TextField
+                  select
+                  size="small"
+                  label="Trạng thái"
+                  value={form.status}
+                  onChange={(e) => setForm((prev) => ({ ...prev, status: e.target.value }))}
+                  fullWidth
+                >
+                  <MenuItem value="scheduled">scheduled (Đã lên lịch)</MenuItem>
+                  <MenuItem value="draft">draft (Nháp)</MenuItem>
+                  <MenuItem value="generating">generating (Đang xử lý)</MenuItem>
+                  <MenuItem value="pending_approval">pending_approval (Chờ duyệt)</MenuItem>
+                  <MenuItem value="published">published (Đã đăng)</MenuItem>
+                  <MenuItem value="failed">failed (Lỗi)</MenuItem>
+                </TextField>
+
+                <TextField
+                  size="small"
+                  label="Tiêu đề / Caption"
+                  value={form.title_caption}
+                  onChange={(e) => setForm((prev) => ({ ...prev, title_caption: e.target.value }))}
+                  multiline
+                  minRows={2}
+                  fullWidth
+                />
+
+                <TextField
+                  size="small"
+                  label="Hashtags sử dụng"
+                  placeholder="#xuhuong #affiliate..."
+                  value={form.hashtags_used}
+                  onChange={(e) => setForm((prev) => ({ ...prev, hashtags_used: e.target.value }))}
+                  fullWidth
+                />
+
+                <FormControl fullWidth size="small">
+                  <InputLabel id="drawer-multi-prompt-label">Chọn Prompt viết kịch bản</InputLabel>
+                  <Select
+                    labelId="drawer-multi-prompt-label"
+                    multiple
+                    label="Chọn Prompt viết kịch bản"
+                    value={selectedPromptIds}
+                    onChange={(e) =>
+                      setSelectedPromptIds(
+                        (Array.isArray(e.target.value) ? e.target.value : []).map(Number)
+                      )
                     }
+                    renderValue={(selected) => {
+                      const list = Array.isArray(selected) ? selected : [];
+                      if (list.length === 0) {
+                        return (
+                          <Typography variant="body2" color="text.secondary">
+                            Mặc định (AI dùng hướng dẫn chuẩn)
+                          </Typography>
+                        );
+                      }
+                      return (
+                        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
+                          {list.map((id) => {
+                            const pr = promptById.get(Number(id));
+                            return (
+                              <Chip
+                                key={id}
+                                size="small"
+                                color="primary"
+                                variant="outlined"
+                                label={pr ? pr.name : `Prompt #${id}`}
+                              />
+                            );
+                          })}
+                        </Box>
+                      );
+                    }}
                   >
-                    {products.length === 0 ? (
-                      <MenuItem value="" disabled>
-                        Không có sản phẩm nào
+                    {activePrompts.length === 0 ? (
+                      <MenuItem disabled value="">
+                        Chưa có Prompt active nào
                       </MenuItem>
                     ) : (
-                      products.map((product) => (
-                        <MenuItem key={product.id} value={String(product.id)}>
-                          #{product.id} — {product.title}
-                        </MenuItem>
-                      ))
+                      activePrompts.map((pr) => {
+                        const idNum = Number(pr.id);
+                        return (
+                          <MenuItem key={pr.id} value={idNum}>
+                            <Checkbox size="small" checked={selectedPromptIds.includes(idNum)} />
+                            <ListItemText
+                              primary={pr.name}
+                              secondary={`${pr.prompt_key || ""} · ${pr.model_name || ""}`}
+                            />
+                          </MenuItem>
+                        );
+                      })
                     )}
-                  </TextField>
+                  </Select>
+                </FormControl>
+              </Stack>
+            </Paper>
 
+            {/* Column 2: Script & Notes */}
+            <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+                <Typography variant="subtitle2" fontWeight={700}>
+                  2. Kịch bản thoại &amp; Ghi chú
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {formatCharCount(
+                    (form.hook_text || "").length +
+                      (form.script_body || "").length +
+                      (form.cta_text || "").length
+                  )}
+                </Typography>
+              </Stack>
+
+              <Stack spacing={1.75}>
+                <TextField
+                  size="small"
+                  label="Hook (3s đầu)"
+                  value={form.hook_text}
+                  onChange={(e) => setForm((prev) => ({ ...prev, hook_text: e.target.value }))}
+                  multiline
+                  minRows={2}
+                  maxRows={6}
+                  fullWidth
+                />
+
+                <TextField
+                  size="small"
+                  label="Script Body"
+                  value={form.script_body}
+                  onChange={(e) => setForm((prev) => ({ ...prev, script_body: e.target.value }))}
+                  multiline
+                  minRows={6}
+                  maxRows={14}
+                  fullWidth
+                />
+
+                <TextField
+                  size="small"
+                  label="CTA"
+                  value={form.cta_text}
+                  onChange={(e) => setForm((prev) => ({ ...prev, cta_text: e.target.value }))}
+                  multiline
+                  minRows={2}
+                  maxRows={5}
+                  fullWidth
+                />
+
+                <TextField
+                  size="small"
+                  label="Ghi chú cảnh quay / Nhịp đọc (không gửi TTS)"
+                  value={form.script_notes}
+                  onChange={(e) => setForm((prev) => ({ ...prev, script_notes: e.target.value }))}
+                  multiline
+                  minRows={2}
+                  maxRows={5}
+                  fullWidth
+                />
+
+                {formAudioUrl && (
                   <Box
                     sx={{
-                      display: "grid",
-                      gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
-                      gap: 2,
+                      p: 1.25,
+                      borderRadius: 1.5,
+                      border: "1px solid",
+                      borderColor: "divider",
+                      bgcolor: "background.default",
                     }}
                   >
-                    <TextField
-                      type="datetime-local"
-                      size="small"
-                      label="Ngày & giờ chạy"
-                      value={form.scheduled_at}
-                      onChange={(e) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          scheduled_at: e.target.value,
-                          status:
-                            e.target.value && prev.status === "draft"
-                              ? "scheduled"
-                              : prev.status,
-                        }))
-                      }
-                      InputLabelProps={{ shrink: true }}
-                      fullWidth
-                    />
-
-                    <TextField
-                      name="video_tr_ng_th_i_5"
-                      select
-                      size="small"
-                      label="Trạng thái"
-                      value={form.status}
-                      onChange={(e) => setForm({ ...form, status: e.target.value })}
-                      fullWidth
-                    >
-                      <MenuItem value="scheduled">scheduled (Đã lên lịch)</MenuItem>
-                      <MenuItem value="draft">draft (Nháp)</MenuItem>
-                      <MenuItem value="generating">generating (Đang xử lý)</MenuItem>
-                      <MenuItem value="pending_approval">pending_approval (Xong - Chờ duyệt)</MenuItem>
-                      <MenuItem value="published">published (Đã đăng)</MenuItem>
-                      <MenuItem value="failed">failed (Lỗi)</MenuItem>
-                    </TextField>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.5 }}>
+                      Bản nghe thử ElevenLabs:
+                    </Typography>
+                    <audio controls src={formAudioUrl} style={{ width: "100%", height: 34 }} />
                   </Box>
+                )}
+              </Stack>
+            </Paper>
 
-                  <TextField
-                    size="small"
-                    label="Tiêu đề / Caption"
-                    value={form.title_caption}
-                    onChange={(e) => setForm({ ...form, title_caption: e.target.value })}
-                    fullWidth
-                  />
-
-                  <TextField
-                    name="video_hashtags_s_d_ng_t_i_n_t__6"
-                    size="small"
-                    label="Hashtags sử dụng (tự điền từ sản phẩm nếu có)"
-                    placeholder="#xuhuong #demoaffiliate..."
-                    value={form.hashtags_used}
-                    onChange={(e) => setForm({ ...form, hashtags_used: e.target.value })}
-                    fullWidth
-                  />
-
-                  <FormControl fullWidth size="small">
-                    <InputLabel id="multi-prompt-select-label" htmlFor="multi-prompt-select">
-                      Chọn Prompt cho AI đọc (có thể chọn nhiều Prompt)
-                    </InputLabel>
-                    <Select
-                      id="multi-prompt-select"
-                      name="video_ch_n_prompt_cho_ai_c_c_t_7"
-                      labelId="multi-prompt-select-label"
-                      multiple
-                      label="Chọn Prompt cho AI đọc (có thể chọn nhiều Prompt)"
-                      value={selectedPromptIds}
-                      onChange={(e) =>
-                        setSelectedPromptIds(
-                          (Array.isArray(e.target.value) ? e.target.value : []).map((v) =>
-                            Number(v)
-                          )
-                        )
-                      }
-                      renderValue={(selected) => {
-                        const list = Array.isArray(selected) ? selected : [];
-                        if (list.length === 0) {
-                          return (
-                            <Typography variant="body2" color="text.secondary">
-                              Mặc định (chưa chọn Prompt riêng — AI dùng hướng dẫn chuẩn)
-                            </Typography>
-                          );
-                        }
-                        return (
-                          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-                            {list.map((id) => {
-                              const pr = promptById.get(Number(id));
-                              return (
-                                <Chip
-                                  key={id}
-                                  size="small"
-                                  color="primary"
-                                  variant="outlined"
-                                  label={pr ? pr.name : `Prompt #${id}`}
-                                />
-                              );
-                            })}
-                          </Box>
-                        );
-                      }}
-                    >
-                      {activePrompts.length === 0 ? (
-                        <MenuItem disabled value="">
-                          Chưa có Prompt active nào (hãy thêm ở menu Prompts)
-                        </MenuItem>
-                      ) : (
-                        activePrompts.map((pr) => {
-                          const idNum = Number(pr.id);
-                          const checked = selectedPromptIds.includes(idNum);
-                          return (
-                            <MenuItem key={pr.id} value={idNum}>
-                              <Checkbox size="small" checked={checked} />
-                              <ListItemText
-                                primary={pr.name}
-                                secondary={`${pr.prompt_key || "script_hook_cta"} · ${
-                                  pr.model_name || "google/gemini-3.1-flash-lite"
-                                }`}
-                              />
-                            </MenuItem>
-                          );
-                        })
-                      )}
-                    </Select>
-                  </FormControl>
-                </Stack>
-              </Paper>
-
-              {/* Cột phải: Nhịp kịch bản (Hook / Script Body / CTA) & Ghi chú */}
-              <Paper
-                variant="outlined"
-                sx={{
-                  p: 2,
-                  borderRadius: 1.5,
-                  backgroundColor: "background.default",
-                }}
-              >
-                <Stack
-                  direction="row"
-                  justifyContent="space-between"
-                  alignItems="center"
-                  sx={{ mb: 2 }}
-                >
-                  <Typography variant="subtitle2" fontWeight={700}>
-                    Kịch bản thoại &amp; Ghi chú
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    Tổng thoại:{" "}
-                    {formatCharCount(
-                      (form.hook_text || "").length +
-                        (form.script_body || "").length +
-                        (form.cta_text || "").length
-                    )}
-                  </Typography>
-                </Stack>
-
-                <Stack spacing={2}>
-                  {[
-                    {
-                      name: "video_hook_3s_u_8",
-                      label: "Hook (3s đầu)",
-                      field: "hook_text",
-                      value: form.hook_text,
-                      minRows: 2,
-                    },
-                    {
-                      name: "video_script_body_9",
-                      label: "Script Body",
-                      field: "script_body",
-                      value: form.script_body,
-                      minRows: 4,
-                    },
-                    {
-                      name: "video_cta_10",
-                      label: "CTA",
-                      field: "cta_text",
-                      value: form.cta_text,
-                      minRows: 2,
-                    },
-                  ].map((item) => (
-                    <TextField
-                      key={item.field}
-                      id={item.name}
-                      name={item.name}
-                      label={item.label}
-                      value={item.value}
-                      onChange={(e) => setForm({ ...form, [item.field]: e.target.value })}
-                      multiline
-                      minRows={item.minRows}
-                      maxRows={10}
-                      fullWidth
-                      sx={{
-                        "& .MuiInputBase-root": {
-                          alignItems: "flex-start",
-                        },
-                        "& textarea": {
-                          resize: "none !important",
-                        },
-                      }}
-                    />
-                  ))}
-
-                  <TextField
-                    name="video_note_extra_11"
-                    label="Ghi chú kịch bản / Cảnh quay / Nhịp đọc (tùy chọn — không gửi TTS)"
-                    placeholder="Ví dụ: Cảnh quay cận cảnh sản phẩm, nhịp nói chậm rãi ở đoạn giải đáp băn khoăn..."
-                    value={form.script_notes || ""}
-                    onChange={(e) => setForm({ ...form, script_notes: e.target.value })}
-                    multiline
-                    minRows={2}
-                    maxRows={8}
-                    fullWidth
-                    sx={{
-                      "& .MuiInputBase-root": {
-                        alignItems: "flex-start",
-                      },
-                      "& textarea": {
-                        resize: "none !important",
-                      },
-                    }}
-                  />
-                </Stack>
-              </Paper>
-            </Box>
-
-            {formAudioUrl && (
-              <Paper variant="outlined" sx={{ p: 1.5, mt: 2 }}>
-                <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
-                  Bản nghe thử thoại ElevenLabs:
+            {/* Column 3: AI Image Generation */}
+            <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+                <Typography variant="subtitle2" fontWeight={700}>
+                  3. Ảnh kịch bản (AI)
                 </Typography>
-                <audio controls src={formAudioUrl} style={{ width: "100%", height: 36 }} />
-              </Paper>
-            )}
-
-            <Paper variant="outlined" sx={{ p: 2, mt: 2, borderRadius: 2 }}>
-              <Stack
-                direction={{ xs: "column", sm: "row" }}
-                spacing={1.5}
-                justifyContent="space-between"
-                alignItems={{ xs: "flex-start", sm: "center" }}
-                sx={{ mb: 1.5 }}
-              >
-                <Box>
-                  <Typography variant="subtitle2" fontWeight={700}>
-                    Hình ảnh kịch bản (AI tạo từ ảnh sản phẩm)
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    Chọn ảnh gốc từ sản phẩm + chọn Prompt tùy chỉnh ở mục Prompts để AI tạo ảnh bìa/minh họa mới và lưu lên Cloudinary.
-                  </Typography>
-                </Box>
                 <Button
+                  size="small"
                   variant="contained"
                   color="secondary"
-                  size="small"
                   startIcon={
-                    generatingImage ? <CircularProgress size={16} color="inherit" /> : <AutoAwesomeIcon />
+                    generatingImage ? <CircularProgress size={14} color="inherit" /> : <AutoAwesomeIcon fontSize="small" />
                   }
                   disabled={!form.product_id || generatingImage}
                   onClick={handleAiGenerateImage}
-                  sx={{ whiteSpace: "nowrap", flexShrink: 0 }}
                 >
-                  {generatingImage ? "Đang tạo ảnh AI..." : "AI tạo ảnh"}
+                  {generatingImage ? "Đang tạo..." : "Tạo ảnh AI"}
                 </Button>
               </Stack>
 
-              <Box
-                sx={{
-                  display: "grid",
-                  gridTemplateColumns: { xs: "1fr", md: "1.15fr 0.85fr" },
-                  gap: 2,
-                }}
-              >
-                <Stack spacing={1.25}>
-                  <Box>
-                    <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
-                      1. Chọn ảnh tham chiếu từ sản phẩm
-                      {loadingProductImages ? " (đang tải...)" : ""}:
+              <Stack spacing={1.5}>
+                <Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
+                    Ảnh gốc sản phẩm{loadingProductImages ? " (đang tải...)" : ""}:
+                  </Typography>
+                  {!form.product_id ? (
+                    <Typography variant="caption" color="text.secondary">
+                      Chọn sản phẩm ở cột 1 để tải ảnh mẫu.
                     </Typography>
-                    {!form.product_id ? (
-                      <Typography variant="caption" color="text.secondary">
-                        Hãy chọn sản phẩm ở trên để tải bộ ảnh gốc.
-                      </Typography>
-                    ) : productImages.length === 0 ? (
-                      <Typography variant="caption" color="warning.main">
-                        Sản phẩm này chưa có ảnh. Hãy thêm ảnh bên tab Sản phẩm hoặc dán URL thủ công bên dưới.
-                      </Typography>
-                    ) : (
-                      <Stack direction="row" spacing={1} sx={{ overflowX: "auto", pb: 0.5 }}>
-                        {productImages.map((url, idx) => {
-                          const active = selectedRefImageUrl === url;
-                          return (
-                            <Box
-                              key={`${url}-${idx}`}
-                              onClick={() => setSelectedRefImageUrl(url)}
-                              sx={{
-                                position: "relative",
-                                width: 64,
-                                height: 64,
-                                borderRadius: 1.5,
-                                overflow: "hidden",
-                                flexShrink: 0,
-                                cursor: "pointer",
-                                border: active ? "2px solid" : "1px solid",
-                                borderColor: active ? "primary.main" : "divider",
-                                opacity: active ? 1 : 0.72,
-                                transition: "all 0.15s ease",
-                                "&:hover": { opacity: 1 },
-                              }}
-                            >
-                              <Avatar src={url} variant="square" sx={{ width: "100%", height: "100%" }}>
-                                <ImageOutlinedIcon fontSize="small" />
-                              </Avatar>
-                              {active && (
-                                <Chip
-                                  label="Gốc"
-                                  size="small"
-                                  color="primary"
-                                  sx={{
-                                    position: "absolute",
-                                    bottom: 2,
-                                    left: 2,
-                                    height: 16,
-                                    fontSize: "0.58rem",
-                                    "& .MuiChip-label": { px: 0.5 },
-                                  }}
-                                />
-                              )}
-                            </Box>
-                          );
-                        })}
-                      </Stack>
-                    )}
-                  </Box>
+                  ) : productImages.length === 0 ? (
+                    <Typography variant="caption" color="warning.main">
+                      Sản phẩm chưa có ảnh gốc.
+                    </Typography>
+                  ) : (
+                    <Stack direction="row" spacing={1} sx={{ overflowX: "auto", pb: 0.5 }}>
+                      {productImages.map((url, idx) => {
+                        const active = selectedRefImageUrl === url;
+                        return (
+                          <Box
+                            key={`${url}-${idx}`}
+                            onClick={() => setSelectedRefImageUrl(url)}
+                            sx={{
+                              width: 56,
+                              height: 56,
+                              borderRadius: 1.5,
+                              overflow: "hidden",
+                              flexShrink: 0,
+                              cursor: "pointer",
+                              border: active ? "2px solid" : "1px solid",
+                              borderColor: active ? "primary.main" : "divider",
+                              opacity: active ? 1 : 0.7,
+                            }}
+                          >
+                            <Avatar src={url} variant="square" sx={{ width: "100%", height: "100%" }}>
+                              <ImageOutlinedIcon fontSize="small" />
+                            </Avatar>
+                          </Box>
+                        );
+                      })}
+                    </Stack>
+                  )}
+                </Box>
 
-                  <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25}>
-                    <FormControl size="small" fullWidth>
-                      <InputLabel id="video-image-prompt-label">2. Prompt tạo ảnh (từ tab Prompts)</InputLabel>
-                      <Select
-                        labelId="video-image-prompt-label"
-                        label="2. Prompt tạo ảnh (từ tab Prompts)"
-                        value={imagePromptId}
-                        onChange={(e) => setImagePromptId(e.target.value)}
-                      >
-                        <MenuItem value="">
-                          <em>Dùng prompt mặc định tự động</em>
-                        </MenuItem>
-                        {(Array.isArray(prompts) ? prompts : []).map((pr) => (
-                          <MenuItem key={pr.id} value={String(pr.id)}>
-                            {pr.name} ({pr.prompt_key})
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
-                    <FormControl size="small" sx={{ minWidth: { xs: "100%", sm: 130 } }}>
-                      <InputLabel id="video-image-ratio-label">Tỉ lệ ảnh</InputLabel>
-                      <Select
-                        labelId="video-image-ratio-label"
-                        label="Tỉ lệ ảnh"
-                        value={imageAspectRatio}
-                        onChange={(e) => setImageAspectRatio(e.target.value)}
-                      >
-                        <MenuItem value="9:16">9:16 (Dọc)</MenuItem>
-                        <MenuItem value="1:1">1:1 (Vuông)</MenuItem>
-                        <MenuItem value="4:5">4:5 (Feed)</MenuItem>
-                        <MenuItem value="16:9">16:9 (Ngang)</MenuItem>
-                      </Select>
-                    </FormControl>
-                  </Stack>
+                <FormControl size="small" fullWidth>
+                  <InputLabel id="drawer-img-prompt-label">Prompt tạo ảnh</InputLabel>
+                  <Select
+                    labelId="drawer-img-prompt-label"
+                    label="Prompt tạo ảnh"
+                    value={imagePromptId}
+                    onChange={(e) => setImagePromptId(e.target.value)}
+                  >
+                    <MenuItem value="">
+                      <em>Prompt mặc định tự động</em>
+                    </MenuItem>
+                    {(Array.isArray(prompts) ? prompts : []).map((pr) => (
+                      <MenuItem key={pr.id} value={String(pr.id)}>
+                        {pr.name}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
 
-                  <TextField
-                    size="small"
-                    fullWidth
-                    label="Mô tả thêm bối cảnh / yêu cầu ảnh (tùy chọn)"
-                    placeholder="Ví dụ: Đặt trên bàn gỗ tối giản, ánh sáng nắng sớm, phong cách studio sang trọng..."
-                    value={imageCustomPrompt}
-                    onChange={(e) => setImageCustomPrompt(e.target.value)}
-                    multiline
-                    minRows={2}
-                  />
+                <FormControl size="small" fullWidth>
+                  <InputLabel id="drawer-img-ratio-label">Tỉ lệ ảnh</InputLabel>
+                  <Select
+                    labelId="drawer-img-ratio-label"
+                    label="Tỉ lệ ảnh"
+                    value={imageAspectRatio}
+                    onChange={(e) => setImageAspectRatio(e.target.value)}
+                  >
+                    <MenuItem value="9:16">9:16 (Dọc - TikTok)</MenuItem>
+                    <MenuItem value="1:1">1:1 (Vuông)</MenuItem>
+                    <MenuItem value="4:5">4:5 (Feed)</MenuItem>
+                    <MenuItem value="16:9">16:9 (Ngang)</MenuItem>
+                  </Select>
+                </FormControl>
 
-                  <TextField
-                    size="small"
-                    fullWidth
-                    label="URL ảnh kịch bản (thumbnail_url)"
-                    placeholder="Tự điền sau khi AI tạo ảnh hoặc dán link ảnh thủ công"
-                    value={form.thumbnail_url}
-                    onChange={(e) => setForm({ ...form, thumbnail_url: e.target.value })}
-                  />
-                </Stack>
+                <TextField
+                  size="small"
+                  label="Yêu cầu bối cảnh thêm (tùy chọn)"
+                  value={imageCustomPrompt}
+                  onChange={(e) => setImageCustomPrompt(e.target.value)}
+                  multiline
+                  minRows={2}
+                  fullWidth
+                />
 
                 <Box
                   sx={{
@@ -1058,13 +1418,13 @@ export default function VideosTab({
                     borderColor: "divider",
                     borderRadius: 2,
                     p: 1.5,
-                    minHeight: 200,
+                    minHeight: 170,
                     display: "flex",
                     flexDirection: "column",
                     alignItems: "center",
                     justifyContent: "center",
                     gap: 1,
-                    bgcolor: "action.hover",
+                    bgcolor: "background.default",
                   }}
                 >
                   {form.thumbnail_url ? (
@@ -1072,10 +1432,10 @@ export default function VideosTab({
                       <Box
                         component="img"
                         src={form.thumbnail_url}
-                        alt="Ảnh kịch bản AI"
+                        alt="Preview ảnh kịch bản"
                         sx={{
                           maxWidth: "100%",
-                          maxHeight: 240,
+                          maxHeight: 200,
                           borderRadius: 1.5,
                           objectFit: "contain",
                         }}
@@ -1085,386 +1445,199 @@ export default function VideosTab({
                         color="inherit"
                         onClick={() => setForm((prev) => ({ ...prev, thumbnail_url: "" }))}
                       >
-                        Xóa ảnh kịch bản
+                        Xóa ảnh
                       </Button>
                     </>
                   ) : (
                     <>
-                      <ImageOutlinedIcon sx={{ fontSize: 40, opacity: 0.45 }} />
+                      <ImageOutlinedIcon sx={{ fontSize: 34, opacity: 0.4 }} />
                       <Typography variant="caption" color="text.secondary" align="center">
-                        Ảnh do AI tạo sẽ hiển thị xem trước tại đây và tự lưu vào kịch bản.
+                        Ảnh AI tạo sẽ hiển thị tại đây.
                       </Typography>
                     </>
                   )}
                 </Box>
-              </Box>
+
+                <TextField
+                  size="small"
+                  label="URL ảnh kịch bản"
+                  value={form.thumbnail_url}
+                  onChange={(e) => setForm((prev) => ({ ...prev, thumbnail_url: e.target.value }))}
+                  fullWidth
+                />
+              </Stack>
             </Paper>
-
-            <Box sx={{ mt: 2.5, display: "flex", justifyContent: "flex-end" }}>
-              <Button
-                type="submit"
-                variant="contained"
-                startIcon={<AddIcon />}
-                disabled={!form.product_id}
-                sx={{ px: 2.5, py: 1 }}
-              >
-                Lưu lịch Kịch bản / Video
-              </Button>
-            </Box>
           </Box>
-        </CardContent>
-      </Card>
+        </Box>
 
-      <TableContainer component={Paper} variant="outlined">
-        <Table>
-          <TableHead>
-            <TableRow>
-              <TableCell width={64}>ID</TableCell>
-              <TableCell>Sản phẩm &amp; Lịch chạy</TableCell>
-              <TableCell>Tóm tắt Caption, Hook &amp; Kịch bản</TableCell>
-              <TableCell width={150}>Trạng thái</TableCell>
-              <TableCell align="right" width={110}>Thao tác</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {items.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={5} align="center" sx={{ py: 5, color: "text.secondary" }}>
-                  Chưa có kịch bản/video nào
-                </TableCell>
-              </TableRow>
-            ) : (
-              items.map((row) => {
-                const matchedProduct = productMap.get(Number(row.product_id));
-                const audioSrc = rowAudioMap[row.id];
-                const isExpanded = Boolean(expandedRowIds[row.id]);
-                const capText = row.title_caption || "";
-                const hookText = row.hook_text || "";
-                const bodyText = row.script_body || "";
-                const ctaText = row.cta_text || "";
-                const notesText = row.script_notes || "";
-                const tagsText = row.hashtags_used || "";
+        {/* Sticky Drawer Footer */}
+        <Stack
+          direction="row"
+          justifyContent="flex-end"
+          spacing={1.5}
+          sx={{ px: 3, py: 2, borderTop: "1px solid", borderColor: "divider" }}
+        >
+          <Button color="inherit" onClick={() => setDrawerOpen(false)} disabled={submitting}>
+            Hủy
+          </Button>
+          <Button
+            type="submit"
+            form="video-studio-form"
+            variant="contained"
+            startIcon={<SaveIcon fontSize="small" />}
+            disabled={!form.product_id || submitting}
+            sx={{ px: 2.5 }}
+          >
+            {submitting
+              ? "Đang lưu..."
+              : editingId
+              ? "Cập nhật kịch bản"
+              : "Lưu lịch Kịch bản / Video"}
+          </Button>
+        </Stack>
+      </Drawer>
 
-                return (
-                  <React.Fragment key={row.id}>
-                    <TableRow
-                      hover
-                      onClick={() => toggleExpandRow(row.id)}
-                      sx={{ cursor: "pointer" }}
-                    >
-                      <TableCell sx={{ color: "text.secondary", verticalAlign: "top", pt: 1.75 }}>
-                        #{row.id}
-                      </TableCell>
-                      <TableCell sx={{ verticalAlign: "top", pt: 1.5, minWidth: 230 }}>
-                        <Stack direction="row" spacing={1.25} alignItems="flex-start">
-                          {row.thumbnail_url && (
-                            <Avatar
-                              src={row.thumbnail_url}
-                              alt={`Video #${row.id}`}
-                              variant="rounded"
-                              sx={{ width: 44, height: 44, flexShrink: 0 }}
-                            >
-                              <ImageOutlinedIcon fontSize="small" />
-                            </Avatar>
-                          )}
-                          <Box sx={{ minWidth: 0 }}>
-                            <Typography variant="body2" fontWeight={600}>
-                              {matchedProduct
-                                ? `#${matchedProduct.id} — ${matchedProduct.title}`
-                                : `SP #${row.product_id}`}
-                            </Typography>
-                        <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
-                          Lịch: {formatScheduleDateTime(row.scheduled_at)}
-                        </Typography>
-                        {row.video_url && (
-                          <Typography
-                            variant="caption"
-                            color="secondary.main"
-                            sx={{ display: "block", wordBreak: "break-all", mt: 0.25 }}
-                          >
-                            {row.video_url}
-                          </Typography>
-                        )}
-                          </Box>
-                        </Stack>
-                      </TableCell>
-                      <TableCell sx={{ verticalAlign: "top", pt: 1.5 }}>
-                        <Stack spacing={0.55}>
-                          {(row.status === "generating" ||
-                            (!hookText && !bodyText) ||
-                            String(capText || "").startsWith("[AI đang tạo")) && (
-                            <Typography variant="caption" color="warning.main" fontWeight={700}>
-                              ⏳ AI đang tạo nội dung...
-                            </Typography>
-                          )}
-                          <Typography
-                            variant="body2"
-                            fontWeight={600}
-                            sx={{
-                              lineHeight: 1.4,
-                              display: "-webkit-box",
-                              WebkitLineClamp: 1,
-                              WebkitBoxOrient: "vertical",
-                              overflow: "hidden",
-                            }}
-                          >
-                            {formatCompactText(capText) || "(Chưa có caption)"}
-                          </Typography>
-                          {hookText && (
-                            <Typography
-                              variant="caption"
-                              color="text.secondary"
-                              sx={{
-                                lineHeight: 1.4,
-                                display: "-webkit-box",
-                                WebkitLineClamp: 1,
-                                WebkitBoxOrient: "vertical",
-                                overflow: "hidden",
-                              }}
-                            >
-                              <Box component="span" sx={{ color: "secondary.main", fontWeight: 600 }}>
-                                Hook ({formatCharCount(hookText.length)}):{" "}
-                              </Box>
-                              {formatCompactText(hookText)}
-                            </Typography>
-                          )}
-                          {bodyText && (
-                            <Typography
-                              variant="caption"
-                              color="text.secondary"
-                              sx={{
-                                lineHeight: 1.4,
-                                display: "-webkit-box",
-                                WebkitLineClamp: 2,
-                                WebkitBoxOrient: "vertical",
-                                overflow: "hidden",
-                              }}
-                            >
-                              <Box component="span" sx={{ color: "primary.main", fontWeight: 600 }}>
-                                Body ({formatCharCount(bodyText.length)}):{" "}
-                              </Box>
-                              {formatCompactText(bodyText)}
-                            </Typography>
-                          )}
-                          {tagsText && (
-                            <Typography
-                              variant="caption"
-                              color="primary.main"
-                              sx={{
-                                fontWeight: 500,
-                                display: "-webkit-box",
-                                WebkitLineClamp: 1,
-                                WebkitBoxOrient: "vertical",
-                                overflow: "hidden",
-                              }}
-                            >
-                              {formatCompactText(tagsText)}
-                            </Typography>
-                          )}
-                          <Box>
-                            <Button
-                              type="button"
-                              size="small"
-                              variant="text"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleExpandRow(row.id);
-                              }}
-                              startIcon={
-                                isExpanded ? (
-                                  <ExpandLessIcon fontSize="small" />
-                                ) : (
-                                  <ExpandMoreIcon fontSize="small" />
-                                )
-                              }
-                              sx={{
-                                px: 0.5,
-                                py: 0.15,
-                                minWidth: 0,
-                                fontSize: "0.75rem",
-                                textTransform: "none",
-                              }}
-                            >
-                              {isExpanded ? "Thu gọn 2 cột" : "Mở 2 cột chi tiết"}
-                            </Button>
-                          </Box>
-                          {audioSrc && (
-                            <Box sx={{ pt: 0.5 }} onClick={(e) => e.stopPropagation()}>
-                              <audio controls src={audioSrc} style={{ width: "100%", maxWidth: 320, height: 32 }} />
-                            </Box>
-                          )}
-                        </Stack>
-                      </TableCell>
-                      <TableCell sx={{ verticalAlign: "top", pt: 1.75 }}>
-                        <Chip
-                          label={
-                            row.status === "pending_approval" ||
-                            row.status === "published"
-                              ? `${row.status} · Đã chạy`
-                              : row.status === "failed"
-                              ? `${row.status} · Lỗi`
-                              : `${row.status} · Chờ tới giờ`
-                          }
-                          size="small"
-                          color={
-                            row.status === "pending_approval" || row.status === "published"
-                              ? "success"
-                              : row.status === "failed"
-                              ? "error"
-                              : "warning"
-                          }
-                          variant="outlined"
-                        />
-                      </TableCell>
-                      <TableCell
-                        align="right"
-                        onClick={(e) => e.stopPropagation()}
-                        sx={{ whiteSpace: "nowrap", verticalAlign: "top", pt: 1.5 }}
-                      >
-                        <Tooltip title="Tạo thoại ElevenLabs cho kịch bản này">
-                          <span>
-                            <IconButton
-                              size="small"
-                              color="primary"
-                              disabled={rowVoiceLoadingId === row.id}
-                              onClick={() => handleGenerateRowVoice(row)}
-                            >
-                              <RecordVoiceOverIcon fontSize="small" />
-                            </IconButton>
-                          </span>
-                        </Tooltip>
-                        <IconButton size="small" color="error" onClick={() => onDelete(row.id)}>
-                          <DeleteOutlineIcon fontSize="small" />
-                        </IconButton>
-                      </TableCell>
-                    </TableRow>
+      {/* Detail Modal with Copy actions */}
+      <Dialog
+        open={Boolean(detailRow)}
+        onClose={() => setDetailRow(null)}
+        maxWidth="md"
+        fullWidth
+        PaperProps={{ sx: { borderRadius: 2.5, backgroundImage: "none" } }}
+      >
+        {detailRow && (() => {
+          const prod = productMap.get(Number(detailRow.product_id));
+          const st = STATUS_META[detailRow.status] || { label: detailRow.status, color: "default" };
+          const thumb = detailRow.thumbnail_url || prod?.thumbnail_url || "";
+          const audioSrc = rowAudioMap[detailRow.id];
 
-                    {isExpanded && (
-                      <TableRow sx={{ backgroundColor: "action.hover" }}>
-                        <TableCell colSpan={5} sx={{ p: 2 }}>
-                          <Box
-                            sx={{
-                              display: "grid",
-                              gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
-                              gap: 2,
-                            }}
-                          >
-                            <Paper
-                              variant="outlined"
-                              sx={{ p: 1.5, backgroundColor: "background.paper" }}
-                            >
-                              <Stack
-                                direction="row"
-                                justifyContent="space-between"
-                                alignItems="center"
-                                sx={{ mb: 1 }}
-                              >
-                                <Typography variant="caption" color="secondary.main" fontWeight={700}>
-                                  Hook &amp; Script Body ({formatCharCount(hookText.length + bodyText.length)})
-                                </Typography>
-                                <Button
-                                  type="button"
-                                  size="small"
-                                  startIcon={<ContentCopyIcon sx={{ fontSize: 13 }} />}
-                                  onClick={() =>
-                                    handleCopyScriptPart(
-                                      "Hook & Script Body",
-                                      [hookText, bodyText].filter(Boolean).join("\n\n")
-                                    )
-                                  }
-                                  sx={{ textTransform: "none", fontSize: "0.72rem", py: 0.1 }}
-                                >
-                                  Copy
-                                </Button>
-                              </Stack>
-                              <Stack spacing={1.25}>
-                                <Box>
-                                  <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ display: "block" }}>
-                                    Hook (3s đầu):
-                                  </Typography>
-                                  <Typography variant="caption" color="text.primary" sx={{ whiteSpace: "pre-wrap", lineHeight: 1.5 }}>
-                                    {hookText || "(Trống)"}
-                                  </Typography>
-                                </Box>
-                                <Box>
-                                  <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ display: "block" }}>
-                                    Script Body:
-                                  </Typography>
-                                  <Typography variant="caption" color="text.primary" sx={{ whiteSpace: "pre-wrap", lineHeight: 1.5 }}>
-                                    {bodyText || "(Trống)"}
-                                  </Typography>
-                                </Box>
-                              </Stack>
-                            </Paper>
-
-                            <Paper
-                              variant="outlined"
-                              sx={{ p: 1.5, backgroundColor: "background.paper" }}
-                            >
-                              <Stack
-                                direction="row"
-                                justifyContent="space-between"
-                                alignItems="center"
-                                sx={{ mb: 1 }}
-                              >
-                                <Typography variant="caption" color="success.main" fontWeight={700}>
-                                  CTA, Caption &amp; Ghi chú ({formatCharCount(ctaText.length + capText.length + notesText.length)})
-                                </Typography>
-                                <Button
-                                  type="button"
-                                  size="small"
-                                  startIcon={<ContentCopyIcon sx={{ fontSize: 13 }} />}
-                                  onClick={() =>
-                                    handleCopyScriptPart(
-                                      "CTA & Caption",
-                                      [ctaText, capText, tagsText].filter(Boolean).join("\n\n")
-                                    )
-                                  }
-                                  sx={{ textTransform: "none", fontSize: "0.72rem", py: 0.1 }}
-                                >
-                                  Copy
-                                </Button>
-                              </Stack>
-                              <Stack spacing={1}>
-                                <Box>
-                                  <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ display: "block" }}>
-                                    CTA:
-                                  </Typography>
-                                  <Typography variant="caption" color="text.primary" sx={{ whiteSpace: "pre-wrap", lineHeight: 1.5 }}>
-                                    {ctaText || "(Trống)"}
-                                  </Typography>
-                                </Box>
-                                <Box>
-                                  <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ display: "block" }}>
-                                    Caption &amp; Hashtags:
-                                  </Typography>
-                                  <Typography variant="caption" color="text.primary" sx={{ whiteSpace: "pre-wrap", lineHeight: 1.5 }}>
-                                    {[capText, tagsText].filter(Boolean).join("\n") || "(Trống)"}
-                                  </Typography>
-                                </Box>
-                                {notesText && (
-                                  <Box>
-                                    <Typography variant="caption" color="info.main" fontWeight={600} sx={{ display: "block" }}>
-                                      Ghi chú kịch bản / Cảnh quay:
-                                    </Typography>
-                                    <Typography variant="caption" color="text.secondary" sx={{ fontStyle: "italic", whiteSpace: "pre-wrap", lineHeight: 1.5 }}>
-                                      {notesText}
-                                    </Typography>
-                                  </Box>
-                                )}
-                              </Stack>
-                            </Paper>
-                          </Box>
-                        </TableCell>
-                      </TableRow>
+          return (
+            <>
+              <DialogTitle sx={{ pb: 1.5 }}>
+                <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
+                  <Stack direction="row" spacing={1.5} alignItems="center">
+                    {thumb && (
+                      <Avatar src={thumb} variant="rounded" sx={{ width: 48, height: 48 }} />
                     )}
-                  </React.Fragment>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+                    <Box>
+                      <Typography variant="subtitle1" fontWeight={700}>
+                        #{detailRow.id} — {prod ? prod.title : `Sản phẩm #${detailRow.product_id}`}
+                      </Typography>
+                      <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.25 }}>
+                        <Chip size="small" label={st.label} color={st.color} variant="outlined" sx={{ height: 20, fontSize: "0.68rem" }} />
+                        <Typography variant="caption" color="text.secondary">
+                          {formatScheduleDateTime(detailRow.scheduled_at)}
+                        </Typography>
+                      </Stack>
+                    </Box>
+                  </Stack>
+                  <IconButton size="small" onClick={() => setDetailRow(null)}>
+                    <CloseIcon fontSize="small" />
+                  </IconButton>
+                </Stack>
+              </DialogTitle>
+
+              <Divider />
+
+              <DialogContent sx={{ pt: 2.25 }}>
+                <Stack spacing={2}>
+                  {audioSrc && (
+                    <Box sx={{ p: 1.25, borderRadius: 1.5, border: "1px solid", borderColor: "divider", bgcolor: "background.default" }}>
+                      <audio controls src={audioSrc} style={{ width: "100%", height: 34 }} />
+                    </Box>
+                  )}
+
+                  {[
+                    { label: "Caption", value: detailRow.title_caption },
+                    { label: "Hook (3s đầu)", value: detailRow.hook_text },
+                    { label: "Script Body", value: detailRow.script_body },
+                    { label: "CTA", value: detailRow.cta_text },
+                    { label: "Hashtags", value: detailRow.hashtags_used },
+                    { label: "Ghi chú cảnh quay", value: detailRow.script_notes },
+                  ]
+                    .filter((b) => Boolean(b.value))
+                    .map((block) => (
+                      <Box key={block.label}>
+                        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.5 }}>
+                          <Typography variant="caption" fontWeight={700} color="text.secondary">
+                            {block.label}
+                          </Typography>
+                          <Button
+                            size="small"
+                            startIcon={<ContentCopyIcon sx={{ fontSize: 13 }} />}
+                            onClick={() => handleCopyText(block.label, block.value)}
+                            sx={{ fontSize: "0.72rem", py: 0.15 }}
+                          >
+                            Sao chép
+                          </Button>
+                        </Stack>
+                        <Box
+                          sx={{
+                            p: 1.5,
+                            borderRadius: 1.5,
+                            border: "1px solid",
+                            borderColor: "divider",
+                            bgcolor: "background.default",
+                            fontSize: "0.83rem",
+                            lineHeight: 1.55,
+                            whiteSpace: "pre-wrap",
+                          }}
+                        >
+                          {block.value}
+                        </Box>
+                      </Box>
+                    ))}
+                </Stack>
+              </DialogContent>
+
+              <Divider />
+
+              <DialogActions sx={{ px: 3, py: 1.5, justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
+                <Stack direction="row" spacing={1}>
+                  <Button
+                    color="inherit"
+                    startIcon={<ContentCopyIcon fontSize="small" />}
+                    onClick={() => handleCopyFullScript(detailRow)}
+                  >
+                    Sao chép toàn bộ
+                  </Button>
+                  <Button
+                    color="secondary"
+                    startIcon={
+                      rowVoiceLoadingId === detailRow.id ? (
+                        <CircularProgress size={14} color="inherit" />
+                      ) : (
+                        <RecordVoiceOverIcon fontSize="small" />
+                      )
+                    }
+                    disabled={rowVoiceLoadingId === detailRow.id}
+                    onClick={() => handleGenerateRowVoice(detailRow)}
+                  >
+                    Tạo thoại
+                  </Button>
+                </Stack>
+
+                <Stack direction="row" spacing={1}>
+                  <Button color="inherit" onClick={() => setDetailRow(null)}>
+                    Đóng
+                  </Button>
+                  <Button
+                    variant="contained"
+                    startIcon={<EditOutlinedIcon fontSize="small" />}
+                    onClick={() => {
+                      const r = detailRow;
+                      setDetailRow(null);
+                      handleOpenEditDrawer(r);
+                    }}
+                  >
+                    Chỉnh sửa
+                  </Button>
+                </Stack>
+              </DialogActions>
+            </>
+          );
+        })()}
+      </Dialog>
     </Stack>
   );
 }
