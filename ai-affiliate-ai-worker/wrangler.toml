@@ -6,7 +6,9 @@ compatibility_date = "2026-03-01"
 OPENROUTER_MODEL = "google/gemini-3.1-flash-lite"
 ELEVENLABS_VOICE_ID = "EXAVITQu4vr4xnSDxMaL"
 ELEVENLABS_MODEL_ID = "eleven_multilingual_v2"
+HIGGSFIELD_IMAGE_MODEL = "marketing-studio/image"
 
 # Secret (nhập qua CLI hoặc Cloudflare Dashboard, không ghi vào file new build):
 # npx wrangler secret put OPENROUTER_API_KEY
 # npx wrangler secret put ELEVENLABS_API_KEY
+# npx wrangler secret put HF_CREDENTIALS

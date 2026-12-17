@@ -15,7 +15,8 @@ function applyCorsHeaders(baseHeaders = {}) {
 }
 
 const DEFAULT_OPENROUTER_MODEL = "google/gemini-3.1-flash-lite";
-const DEFAULT_OPENROUTER_IMAGE_MODEL = "bytedance-seed/seedream-4.5";
+const DEFAULT_HIGGSFIELD_BASE_URL = "https://api.higgsfield.ai";
+const DEFAULT_HIGGSFIELD_IMAGE_MODEL = "marketing-studio/image";
 const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 
 function jsonOk(data, status = 200) {
@@ -442,10 +443,36 @@ function buildFinalImagePrompt(product, script, promptConfig, extraPrompt) {
   return parts.join("\n\n");
 }
 
+function extractHiggsfieldImageUrl(payload) {
+  if (!payload || typeof payload !== "object") return null;
+  if (typeof payload.image_url === "string" && payload.image_url) return payload.image_url;
+  if (Array.isArray(payload.images) && payload.images[0]?.url) return payload.images[0].url;
+  if (typeof payload.images?.[0] === "string") return payload.images[0];
+  if (payload.output?.url) return payload.output.url;
+  if (Array.isArray(payload.output) && payload.output[0]?.url) return payload.output[0].url;
+  if (typeof payload.output?.[0] === "string") return payload.output[0];
+  if (payload.results?.raw?.url) return payload.results.raw.url;
+  if (Array.isArray(payload.jobs) && payload.jobs[0]) {
+    const job = payload.jobs[0];
+    if (job?.results?.raw?.url) return job.results.raw.url;
+    if (job?.results?.min?.url) return job.results.min.url;
+  }
+  if (payload.data?.url) return payload.data.url;
+  if (Array.isArray(payload.data) && payload.data[0]?.url) return payload.data[0].url;
+  return null;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function handleGenerateImage(env, body) {
-  const apiKey = env?.OPENROUTER_API_KEY;
-  if (!apiKey) {
-    return jsonError("Chưa cấu hình OPENROUTER_API_KEY trên ai-affiliate-ai-worker", 400);
+  const credentials = String(env?.HF_CREDENTIALS || "").trim();
+  if (!credentials) {
+    return jsonError(
+      "Chưa cấu hình HF_CREDENTIALS trên ai-affiliate-ai-worker (định dạng key_id:key_secret).",
+      400
+    );
   }
 
   const product = body?.product && typeof body.product === "object" ? body.product : {};
@@ -453,79 +480,107 @@ async function handleGenerateImage(env, body) {
   const promptConfig = body?.prompt && typeof body.prompt === "object" ? body.prompt : null;
   const extraPrompt = String(body?.custom_prompt || "").trim();
   const referenceImageUrl = String(body?.reference_image_url || "").trim();
-  const aspectRatio = String(body?.aspect_ratio || "9:16").trim();
+  const allowedRatios = new Set(["auto", "1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9"]);
+  const requestedRatio = String(body?.aspect_ratio || "9:16").trim();
+  const aspectRatio = allowedRatios.has(requestedRatio) ? requestedRatio : "9:16";
 
   const finalPrompt = buildFinalImagePrompt(product, script, promptConfig, extraPrompt);
-  const rawModel = String(
-    body?.model || promptConfig?.model_name || env?.OPENROUTER_IMAGE_MODEL || DEFAULT_OPENROUTER_IMAGE_MODEL
-  ).trim();
-  // Tránh vô tình gửi model chỉ sinh văn bản (như gemini-flash-lite) sang Image API
-  const isLikelyTextOnlyModel =
-    rawModel.toLowerCase().includes("flash-lite") && !rawModel.toLowerCase().includes("image");
-  const model = isLikelyTextOnlyModel
-    ? String(env?.OPENROUTER_IMAGE_MODEL || DEFAULT_OPENROUTER_IMAGE_MODEL).trim()
-    : rawModel;
 
-  const baseUrl = String(env?.OPENROUTER_BASE_URL || DEFAULT_OPENROUTER_BASE_URL)
+  // Chỉ dùng model_name từ Prompt nếu là model Higgsfield (không lấy nhầm slug google/* hay bytedance-seed/*)
+  const rawPromptModel = String(body?.model || promptConfig?.model_name || "").trim();
+  const isLegacyNonHfModel =
+    !rawPromptModel ||
+    rawPromptModel.startsWith("google/") ||
+    rawPromptModel.startsWith("openai/") ||
+    rawPromptModel.startsWith("bytedance-seed/") ||
+    rawPromptModel.toLowerCase().includes("gemini");
+  const modelEndpoint = isLegacyNonHfModel
+    ? String(env?.HIGGSFIELD_IMAGE_MODEL || DEFAULT_HIGGSFIELD_IMAGE_MODEL).trim()
+    : rawPromptModel;
+
+  const baseUrl = String(env?.HIGGSFIELD_BASE_URL || DEFAULT_HIGGSFIELD_BASE_URL)
     .trim()
     .replace(/\/+$/, "");
 
-  const headers = {
-    Authorization: `Bearer ${apiKey}`,
+  const authHeaders = {
+    Authorization: `Key ${credentials}`,
     "Content-Type": "application/json",
-    "X-Title": env?.OPENROUTER_APP_NAME || "AI Affiliate Studio",
+    Accept: "application/json",
   };
-  if (env?.OPENROUTER_SITE_URL) {
-    headers["HTTP-Referer"] = String(env.OPENROUTER_SITE_URL).trim();
-  }
 
-  const payload = {
-    model,
+  const submitPayload = {
     prompt: finalPrompt,
     aspect_ratio: aspectRatio,
-    n: 1,
-    output_format: "png",
+    resolution: String(body?.resolution || env?.HIGGSFIELD_IMAGE_RESOLUTION || "1k").trim(),
+    quality: String(body?.quality || env?.HIGGSFIELD_IMAGE_QUALITY || "high").trim(),
+    enhance_prompt: false,
   };
-
   if (referenceImageUrl) {
-    payload.input_references = [
-      {
-        type: "image_url",
-        image_url: { url: referenceImageUrl },
-      },
-    ];
+    submitPayload.image_urls = [referenceImageUrl];
   }
 
-  const res = await fetch(`${baseUrl}/images`, {
+  const submitRes = await fetch(`${baseUrl}/${modelEndpoint.replace(/^\/+/, "")}`, {
     method: "POST",
-    headers,
-    body: JSON.stringify(payload),
+    headers: authHeaders,
+    body: JSON.stringify(submitPayload),
   });
 
-  if (!res.ok) {
-    const errText = await res.text();
-    return jsonError(`Lỗi OpenRouter Image API (${res.status}): ${errText.slice(0, 350)}`, 502);
+  if (!submitRes.ok) {
+    const errText = await submitRes.text();
+    return jsonError(`Lỗi Higgsfield API (${submitRes.status}): ${errText.slice(0, 350)}`, 502);
   }
 
-  const data = await res.json();
-  const first = Array.isArray(data?.data) ? data.data[0] : null;
-  if (!first || (!first.url && !first.b64_json)) {
-    return jsonError("OpenRouter không trả về dữ liệu ảnh hợp lệ", 502);
+  const submitData = await submitRes.json();
+  let imageUrl = extractHiggsfieldImageUrl(submitData);
+  let status = String(submitData?.status || "").toLowerCase();
+  const statusUrl =
+    submitData?.status_url ||
+    (submitData?.request_id ? `${baseUrl}/requests/${submitData.request_id}/status` : null);
+
+  // Poll kết quả bất đồng bộ (tối đa ~45 giây)
+  if (!imageUrl && statusUrl && status !== "failed" && status !== "canceled") {
+    const maxAttempts = 22;
+    for (let i = 0; i < maxAttempts; i++) {
+      await sleep(2000);
+      const pollRes = await fetch(statusUrl, {
+        method: "GET",
+        headers: {
+          Authorization: `Key ${credentials}`,
+          Accept: "application/json",
+        },
+      });
+      if (!pollRes.ok) {
+        const pollErr = await pollRes.text();
+        return jsonError(`Lỗi kiểm tra trạng thái Higgsfield (${pollRes.status}): ${pollErr.slice(0, 250)}`, 502);
+      }
+      const pollData = await pollRes.json();
+      status = String(pollData?.status || "").toLowerCase();
+      imageUrl = extractHiggsfieldImageUrl(pollData);
+
+      if (imageUrl || status === "completed") break;
+      if (status === "failed" || status === "canceled" || status === "nsfw") {
+        const reason = pollData?.error || pollData?.detail || status;
+        return jsonError(`Higgsfield tạo ảnh không thành công (${reason}).`, 502);
+      }
+    }
   }
 
-  const mediaType = first.media_type || "image/png";
-  const imageDataUrl = first.b64_json
-    ? `data:${mediaType};base64,${first.b64_json}`
-    : null;
+  if (!imageUrl) {
+    return jsonError(
+      `Higgsfield chưa trả về URL ảnh (status: ${status || "unknown"}, request_id: ${submitData?.request_id || "n/a"}).`,
+      504
+    );
+  }
 
   return jsonOk({
-    model,
+    provider: "higgsfield",
+    model: modelEndpoint,
+    request_id: submitData?.request_id || null,
     prompt_used: finalPrompt,
     reference_image_url: referenceImageUrl || null,
     aspect_ratio: aspectRatio,
-    url: first.url || null,
-    image_data_url: imageDataUrl,
-    image_url: first.url || imageDataUrl,
+    url: imageUrl,
+    image_url: imageUrl,
   });
 }
 
@@ -547,7 +602,9 @@ export default {
           ai_provider: "openrouter",
           has_openrouter_key: Boolean(env?.OPENROUTER_API_KEY),
           openrouter_model: env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL,
-          openrouter_image_model: env?.OPENROUTER_IMAGE_MODEL || DEFAULT_OPENROUTER_IMAGE_MODEL,
+          image_provider: "higgsfield",
+          has_hf_credentials: Boolean(env?.HF_CREDENTIALS),
+          higgsfield_image_model: env?.HIGGSFIELD_IMAGE_MODEL || DEFAULT_HIGGSFIELD_IMAGE_MODEL,
           has_elevenlabs_key: Boolean(env?.ELEVENLABS_API_KEY),
           default_voice_id: env?.ELEVENLABS_VOICE_ID || "EXAVITQu4vr4xnSDxMaL",
         });
