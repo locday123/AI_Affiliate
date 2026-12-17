@@ -239,20 +239,53 @@ export async function handleCrawlerUpsertProduct(env, body) {
   return jsonOk(saved, existing ? 200 : 201);
 }
 
+async function createProductImagesTable(env) {
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS product_images (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      product_id INTEGER NOT NULL,
+      image_url TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+    )`
+  ).run();
+  await env.DB.prepare(
+    `CREATE INDEX IF NOT EXISTS idx_product_images_product
+      ON product_images(product_id, sort_order ASC, id ASC)`
+  ).run();
+}
+
+function isMissingTableError(err) {
+  const msg = String(err?.message || err || "").toLowerCase();
+  return msg.includes("no such table") && msg.includes("product_images");
+}
+
 /**
  * Lấy danh sách ảnh (gallery) của một sản phẩm
  */
 export async function handleGetProductImages(env, productId) {
   const pid = Number(productId);
-  const { results } = await env.DB.prepare(
-    `SELECT * FROM product_images
-     WHERE product_id = ?
-     ORDER BY sort_order ASC, id ASC`
-  )
-    .bind(pid)
-    .all();
+  const runQuery = () =>
+    env.DB.prepare(
+      `SELECT * FROM product_images
+       WHERE product_id = ?
+       ORDER BY sort_order ASC, id ASC`
+    )
+      .bind(pid)
+      .all();
 
-  return jsonOk(results || []);
+  try {
+    const { results } = await runQuery();
+    return jsonOk(results || []);
+  } catch (err) {
+    if (isMissingTableError(err)) {
+      await createProductImagesTable(env);
+      const { results } = await runQuery();
+      return jsonOk(results || []);
+    }
+    throw err;
+  }
 }
 
 /**
@@ -276,18 +309,31 @@ export async function handleSyncProductImages(env, productId, body) {
   }
 
   const coverUrl = urls.length > 0 ? urls[0] : null;
-  const statements = [
-    env.DB.prepare("DELETE FROM product_images WHERE product_id = ?").bind(pid),
-    ...urls.map((url, idx) =>
+  const runSync = async () => {
+    const statements = [
+      env.DB.prepare("DELETE FROM product_images WHERE product_id = ?").bind(pid),
+      ...urls.map((url, idx) =>
+        env.DB.prepare(
+          "INSERT INTO product_images (product_id, image_url, sort_order) VALUES (?, ?, ?)"
+        ).bind(pid, url, idx)
+      ),
       env.DB.prepare(
-        "INSERT INTO product_images (product_id, image_url, sort_order) VALUES (?, ?, ?)"
-      ).bind(pid, url, idx)
-    ),
-    env.DB.prepare(
-      "UPDATE products SET thumbnail_url = ?, updated_at = datetime('now') WHERE id = ?"
-    ).bind(coverUrl, pid),
-  ];
+        "UPDATE products SET thumbnail_url = ?, updated_at = datetime('now') WHERE id = ?"
+      ).bind(coverUrl, pid),
+    ];
+    await env.DB.batch(statements);
+  };
 
-  await env.DB.batch(statements);
+  try {
+    await runSync();
+  } catch (err) {
+    if (isMissingTableError(err)) {
+      await createProductImagesTable(env);
+      await runSync();
+    } else {
+      throw err;
+    }
+  }
+
   return handleGetProductImages(env, pid);
 }
