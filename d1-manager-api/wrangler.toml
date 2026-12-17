@@ -24,12 +24,5 @@ AUTO_24H_MIN_GAP_MINUTES = "90"
 CLOUDINARY_CLOUD_NAME = "yt5xzfzl"
 CLOUDINARY_API_KEY = "187843736394621"
 
-# Cấu hình upload ảnh Cloudinary (miễn phí, không cần thẻ)
-# Chọn 1 trong 2 cách:
-# - Cách 1 (Signed upload - khuyên dùng): thêm vào [vars] CLOUDINARY_CLOUD_NAME, rồi chạy:
-#     npx wrangler secret put CLOUDINARY_API_KEY
-#     npx wrangler secret put CLOUDINARY_API_SECRET
-# - Cách 2 (Unsigned preset): thêm vào [vars]:
-#     CLOUDINARY_CLOUD_NAME = "your_cloud_name"
-#     CLOUDINARY_UPLOAD_PRESET = "your_unsigned_preset"
-#     CLOUDINARY_FOLDER = "ai-affiliate/products"
+# Lưu CLOUDINARY_API_SECRET bằng Secret (không ghi vào file):
+# npx wrangler secret put CLOUDINARY_API_SECRET
