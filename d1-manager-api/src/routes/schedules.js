@@ -1,4 +1,3 @@
-import { ensureSchema } from "../lib/ensureSchema.js";
 import { jsonError, jsonOk } from "../lib/response.js";
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -155,7 +154,6 @@ function normalizeConfigRow(row, env, overrides = {}) {
 }
 
 export async function getAuto24hConfigFromDb(env, overrides = {}) {
-  await ensureSchema(env);
   let row = null;
   if (env?.DB) {
     row = await env.DB.prepare("SELECT * FROM auto_24h_config WHERE id = 1").first();
@@ -164,7 +162,6 @@ export async function getAuto24hConfigFromDb(env, overrides = {}) {
 }
 
 export async function saveAuto24hConfigToDb(env, body = {}) {
-  await ensureSchema(env);
   const current = await getAuto24hConfigFromDb(env);
   const next = normalizeConfigRow(null, env, {
     enabled: body.enabled ?? body.auto_24h_enabled ?? current.enabled,
@@ -245,7 +242,6 @@ function buildQueuedSchedulePayload(product, prodTags, slotMs, slotStr, dayStr) 
 }
 
 export async function planDailySchedulesForEnabledProducts(env, options = {}) {
-  await ensureSchema(env);
   const config = await getAuto24hConfigFromDb(env, options);
   const nowMs = Number(options?.nowMs || Date.now());
 
@@ -486,7 +482,6 @@ function buildScheduledExecutionOutput(videoRow, product, promptRow, prodTags, a
 }
 
 export async function runScheduledAiScripts(env, options = {}) {
-  await ensureSchema(env);
   const nowMs = Number(options?.nowMs || Date.now());
   const autoPlan =
     options?.skipAutoPlan === true

@@ -5,7 +5,6 @@ import {
   handleCrudList,
   handleCrudUpdate,
 } from "./lib/crud.js";
-import { ensureSchema } from "./lib/ensureSchema.js";
 import { handleOptions, jsonError, jsonOk } from "./lib/response.js";
 import {
   handleCrawlerUpsertProduct,
@@ -26,7 +25,7 @@ import {
 
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil((async () => { await ensureSchema(env); await runScheduledAiScripts(env); })());
+    ctx.waitUntil(runScheduledAiScripts(env));
   },
 
   async fetch(request, env) {
@@ -34,7 +33,6 @@ export default {
       return handleOptions();
     }
 
-    await ensureSchema(env);
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
 

@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Schema hoàn chỉnh cho database D1: ai_affiliate (v13)
--- Bao gồm 7 bảng: products, product_snapshots, hashtags, product_hashtags,
--- prompts, videos, publish_logs
+-- Bao gồm 9 bảng: products, product_snapshots, hashtags, product_hashtags,
+-- prompts, videos, publish_logs, ai_schedules, auto_24h_config
 -- =====================================================================
 
 PRAGMA foreign_keys = ON;
@@ -159,3 +159,25 @@ CREATE TABLE IF NOT EXISTS ai_schedules (
 
 CREATE INDEX IF NOT EXISTS idx_ai_schedules_active
   ON ai_schedules(is_active, id DESC);
+
+-- 9. Bảng cấu hình tự động lên lịch 24h
+CREATE TABLE IF NOT EXISTS auto_24h_config (
+  id INTEGER PRIMARY KEY,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  daily_video_limit INTEGER NOT NULL DEFAULT 6,
+  slots_text TEXT NOT NULL DEFAULT '08:30,11:30,14:30,17:30,20:00,21:30',
+  min_gap_minutes INTEGER NOT NULL DEFAULT 90,
+  prompt_id INTEGER,
+  model_name TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+INSERT OR IGNORE INTO auto_24h_config (
+  id, enabled, daily_video_limit, slots_text, min_gap_minutes
+) VALUES (
+  1,
+  1,
+  6,
+  '08:30,11:30,14:30,17:30,20:00,21:30',
+  90
+);
