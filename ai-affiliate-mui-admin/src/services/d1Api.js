@@ -40,7 +40,7 @@ export const d1Api = {
       method: "PUT",
       body: JSON.stringify({ hashtag_ids: hashtagIds }),
     }),
-  // Upload ảnh sản phẩm lên Cloudflare R2
+  // Upload ảnh sản phẩm lên Cloudinary
   uploadProductImage: async (file) => {
     const formData = new FormData();
     formData.append("file", file);

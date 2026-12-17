@@ -1,21 +1,43 @@
 import { jsonError, jsonOk } from "../lib/response.js";
 
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
-const ALLOWED_MIME_TO_EXT = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-  "image/gif": "gif",
-};
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB (giới hạn Cloudinary Free)
+const ALLOWED_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
+
+async function sha1Hex(input) {
+  const bytes = new TextEncoder().encode(input);
+  const digest = await crypto.subtle.digest("SHA-1", bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
 
 /**
- * Upload ảnh sản phẩm lên Cloudflare R2 bucket (binding: MEDIA_BUCKET)
+ * Upload ảnh sản phẩm lên Cloudinary
  * POST /api/upload/product-image (multipart/form-data, field: file)
+ *
+ * Cấu hình hỗ trợ (chọn 1 trong 2):
+ * 1) Signed upload (khuyên dùng): CLOUDINARY_CLOUD_NAME + CLOUDINARY_API_KEY + CLOUDINARY_API_SECRET
+ * 2) Unsigned preset (nhanh hơn): CLOUDINARY_CLOUD_NAME + CLOUDINARY_UPLOAD_PRESET
+ * Tùy chọn: CLOUDINARY_FOLDER (mặc định: "ai-affiliate/products")
  */
 export async function handleUploadProductImage(request, env) {
-  if (!env?.MEDIA_BUCKET) {
+  const cloudName = String(env?.CLOUDINARY_CLOUD_NAME || "").trim();
+  const apiKey = String(env?.CLOUDINARY_API_KEY || "").trim();
+  const apiSecret = String(env?.CLOUDINARY_API_SECRET || "").trim();
+  const uploadPreset = String(env?.CLOUDINARY_UPLOAD_PRESET || "").trim();
+  const folder = String(env?.CLOUDINARY_FOLDER || "ai-affiliate/products").trim();
+
+  const hasSignedConfig = Boolean(cloudName && apiKey && apiSecret);
+  const hasUnsignedConfig = Boolean(cloudName && uploadPreset);
+
+  if (!hasSignedConfig && !hasUnsignedConfig) {
     return jsonError(
-      "Chưa cấu hình R2 bucket (MEDIA_BUCKET). Vui lòng tạo bucket R2 và bật binding trong wrangler.toml.",
+      "Chưa cấu hình Cloudinary. Hãy đặt CLOUDINARY_CLOUD_NAME cùng bộ (CLOUDINARY_API_KEY + CLOUDINARY_API_SECRET) hoặc CLOUDINARY_UPLOAD_PRESET.",
       503
     );
   }
@@ -33,8 +55,7 @@ export async function handleUploadProductImage(request, env) {
   }
 
   const mimeType = String(file.type || "").toLowerCase();
-  const ext = ALLOWED_MIME_TO_EXT[mimeType];
-  if (!ext) {
+  if (!ALLOWED_MIME_TYPES.has(mimeType)) {
     return jsonError(
       "Định dạng ảnh không được hỗ trợ. Chỉ chấp nhận JPG, PNG, WebP hoặc GIF.",
       400
@@ -42,48 +63,46 @@ export async function handleUploadProductImage(request, env) {
   }
 
   if (file.size > MAX_FILE_SIZE_BYTES) {
-    return jsonError("Kích thước ảnh vượt quá giới hạn 5 MB.", 400);
+    return jsonError("Kích thước ảnh vượt quá giới hạn 10 MB của gói Cloudinary Free.", 400);
   }
 
-  const key = `products/${Date.now()}-${crypto.randomUUID()}.${ext}`;
-  await env.MEDIA_BUCKET.put(key, file.stream(), {
-    httpMetadata: {
-      contentType: mimeType,
-      cacheControl: "public, max-age=31536000, immutable",
-    },
+  const outForm = new FormData();
+  outForm.append("file", file, file.name || "product-image");
+
+  if (hasSignedConfig) {
+    const timestamp = Math.floor(Date.now() / 1000);
+    const paramsToSign = `folder=${folder}&timestamp=${timestamp}${apiSecret}`;
+    const signature = await sha1Hex(paramsToSign);
+    outForm.append("api_key", apiKey);
+    outForm.append("timestamp", String(timestamp));
+    outForm.append("folder", folder);
+    outForm.append("signature", signature);
+  } else {
+    outForm.append("upload_preset", uploadPreset);
+    if (folder) outForm.append("folder", folder);
+  }
+
+  const uploadUrl = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`;
+  const res = await fetch(uploadUrl, {
+    method: "POST",
+    body: outForm,
   });
 
-  const publicBase = String(env?.MEDIA_PUBLIC_URL || "").trim().replace(/\/+$/, "");
-  const origin = new URL(request.url).origin;
-  const url = publicBase ? `${publicBase}/${key}` : `${origin}/api/media/${key}`;
-
-  return jsonOk({ key, url, content_type: mimeType, size: file.size }, 201);
-}
-
-/**
- * Phục vụ ảnh từ Cloudflare R2 qua Worker (dùng khi chưa bật R2 Public URL)
- * GET /api/media/:key
- */
-export async function handleServeMedia(env, rawKey) {
-  if (!env?.MEDIA_BUCKET) {
-    return jsonError("Chưa cấu hình R2 bucket (MEDIA_BUCKET).", 503);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.secure_url) {
+    const errMsg = data?.error?.message || `Lỗi upload Cloudinary (HTTP ${res.status})`;
+    return jsonError(errMsg, 502);
   }
 
-  const key = decodeURIComponent(String(rawKey || "")).replace(/^\/+/, "");
-  if (!key || key.includes("..")) {
-    return jsonError("Đường dẫn file không hợp lệ.", 400);
-  }
-
-  const obj = await env.MEDIA_BUCKET.get(key);
-  if (!obj) {
-    return jsonError("Không tìm thấy file ảnh.", 404);
-  }
-
-  const headers = new Headers();
-  obj.writeHttpMetadata(headers);
-  headers.set("Access-Control-Allow-Origin", "*");
-  headers.set("Cache-Control", headers.get("Cache-Control") || "public, max-age=31536000, immutable");
-  headers.set("ETag", obj.httpEtag);
-
-  return new Response(obj.body, { status: 200, headers });
+  return jsonOk(
+    {
+      url: data.secure_url,
+      public_id: data.public_id,
+      format: data.format,
+      width: data.width,
+      height: data.height,
+      bytes: data.bytes,
+    },
+    201
+  );
 }

@@ -22,10 +22,12 @@ AUTO_24H_DAILY_LIMIT = "6"
 AUTO_24H_SLOTS = "08:30,11:30,14:30,17:30,20:00,21:30"
 AUTO_24H_MIN_GAP_MINUTES = "90"
 
-# (Tùy chọn) Bật sau khi chạy: npx wrangler r2 bucket create ai-affiliate-media
-# [[r2_buckets]]
-# binding = "MEDIA_BUCKET"
-# bucket_name = "ai-affiliate-media"
-#
-# Nếu bật Public Access hoặc custom domain cho R2, thêm vào [vars]:
-# MEDIA_PUBLIC_URL = "https://pub-xxxxx.r2.dev"
+# Cấu hình upload ảnh Cloudinary (miễn phí, không cần thẻ)
+# Chọn 1 trong 2 cách:
+# - Cách 1 (Signed upload - khuyên dùng): thêm vào [vars] CLOUDINARY_CLOUD_NAME, rồi chạy:
+#     npx wrangler secret put CLOUDINARY_API_KEY
+#     npx wrangler secret put CLOUDINARY_API_SECRET
+# - Cách 2 (Unsigned preset): thêm vào [vars]:
+#     CLOUDINARY_CLOUD_NAME = "your_cloud_name"
+#     CLOUDINARY_UPLOAD_PRESET = "your_unsigned_preset"
+#     CLOUDINARY_FOLDER = "ai-affiliate/products"

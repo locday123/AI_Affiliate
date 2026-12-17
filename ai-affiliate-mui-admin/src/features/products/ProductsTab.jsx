@@ -255,12 +255,12 @@ export default function ProductsTab({
       const uploadedUrl = res?.data?.url;
       if (uploadedUrl) {
         handleFieldChange("thumbnail_url", uploadedUrl);
-        notifyUser("Đã tải ảnh sản phẩm lên R2", "success");
+        notifyUser("Đã tải ảnh sản phẩm lên Cloudinary", "success");
       } else {
         throw new Error("API upload không trả về URL ảnh");
       }
     } catch (err) {
-      notifyUser(err.message || "Lỗi tải ảnh lên R2", "error");
+      notifyUser(err.message || "Lỗi tải ảnh lên Cloudinary", "error");
     } finally {
       setUploadingImage(false);
     }
@@ -697,7 +697,7 @@ export default function ProductsTab({
                   size="small"
                   fullWidth
                   label="URL ảnh sản phẩm (thumbnail_url)"
-                  placeholder="Dán link ảnh hoặc bấm Tải ảnh lên (R2)"
+                  placeholder="Dán link ảnh hoặc bấm Tải ảnh lên (Cloudinary)"
                   value={form.thumbnail_url}
                   onChange={(e) => handleFieldChange("thumbnail_url", e.target.value)}
                 />
