@@ -40,6 +40,13 @@ export const d1Api = {
       method: "PUT",
       body: JSON.stringify({ hashtag_ids: hashtagIds }),
     }),
+  // Quản lý gallery nhiều ảnh cho sản phẩm
+  getProductImages: (productId) => request(`/api/products/${productId}/images`),
+  syncProductImages: (productId, images) =>
+    request(`/api/products/${productId}/images`, {
+      method: "PUT",
+      body: JSON.stringify({ images }),
+    }),
   // Upload ảnh sản phẩm lên Cloudinary
   uploadProductImage: async (file) => {
     const formData = new FormData();

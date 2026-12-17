@@ -238,3 +238,56 @@ export async function handleCrawlerUpsertProduct(env, body) {
 
   return jsonOk(saved, existing ? 200 : 201);
 }
+
+/**
+ * Lấy danh sách ảnh (gallery) của một sản phẩm
+ */
+export async function handleGetProductImages(env, productId) {
+  const pid = Number(productId);
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM product_images
+     WHERE product_id = ?
+     ORDER BY sort_order ASC, id ASC`
+  )
+    .bind(pid)
+    .all();
+
+  return jsonOk(results || []);
+}
+
+/**
+ * Thay thế toàn bộ danh sách ảnh của một sản phẩm và đồng bộ ảnh bìa (thumbnail_url)
+ * Body: { images: ["https://...", "https://..."] }
+ */
+export async function handleSyncProductImages(env, productId, body) {
+  const pid = Number(productId);
+  const product = await env.DB.prepare("SELECT id FROM products WHERE id = ?").bind(pid).first();
+  if (!product) return jsonError(`Không tìm thấy sản phẩm #${pid}`, 404);
+
+  const rawList = Array.isArray(body?.images) ? body.images : [];
+  const seen = new Set();
+  const urls = [];
+  for (const item of rawList) {
+    const url = String(typeof item === "string" ? item : item?.image_url || "").trim();
+    if (url && !seen.has(url)) {
+      seen.add(url);
+      urls.push(url);
+    }
+  }
+
+  const coverUrl = urls.length > 0 ? urls[0] : null;
+  const statements = [
+    env.DB.prepare("DELETE FROM product_images WHERE product_id = ?").bind(pid),
+    ...urls.map((url, idx) =>
+      env.DB.prepare(
+        "INSERT INTO product_images (product_id, image_url, sort_order) VALUES (?, ?, ?)"
+      ).bind(pid, url, idx)
+    ),
+    env.DB.prepare(
+      "UPDATE products SET thumbnail_url = ?, updated_at = datetime('now') WHERE id = ?"
+    ).bind(coverUrl, pid),
+  ];
+
+  await env.DB.batch(statements);
+  return handleGetProductImages(env, pid);
+}

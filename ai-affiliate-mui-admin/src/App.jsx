@@ -388,13 +388,26 @@ export default function App() {
                 items={products}
                 products={products}
                 hashtags={hashtags}
-                onCreate={async ({ productPayload, hashtagIds }) => {
+                onCreate={async ({ productPayload, hashtagIds, images }) => {
                   const res = await d1Api.create("products", productPayload);
                   const createdProduct = res.data;
-                  if (createdProduct?.id && Array.isArray(hashtagIds) && hashtagIds.length > 0) {
-                    await d1Api.syncProductHashtags(createdProduct.id, hashtagIds);
+                  if (createdProduct?.id) {
+                    if (Array.isArray(hashtagIds) && hashtagIds.length > 0) {
+                      await d1Api.syncProductHashtags(createdProduct.id, hashtagIds);
+                    }
+                    if (Array.isArray(images) && images.length > 0) {
+                      await d1Api.syncProductImages(createdProduct.id, images);
+                    }
                   }
                   notify("Đã thêm sản phẩm mới!");
+                  await loadAllData();
+                }}
+                onUpdate={async ({ id, productPayload, images }) => {
+                  await d1Api.update("products", id, productPayload);
+                  if (Array.isArray(images)) {
+                    await d1Api.syncProductImages(id, images);
+                  }
+                  notify(`Đã cập nhật sản phẩm #${id}`);
                   await loadAllData();
                 }}
                 onDelete={async (id) => {

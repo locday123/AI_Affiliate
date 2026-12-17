@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Schema hoàn chỉnh cho database D1: ai_affiliate (v13)
--- Bao gồm 9 bảng: products, product_snapshots, hashtags, product_hashtags,
--- prompts, videos, publish_logs, ai_schedules, auto_24h_config
+-- Bao gồm 10 bảng: products, product_snapshots, hashtags, product_hashtags,
+-- prompts, videos, publish_logs, ai_schedules, auto_24h_config, product_images
 -- =====================================================================
 
 PRAGMA foreign_keys = ON;
@@ -181,3 +181,16 @@ INSERT OR IGNORE INTO auto_24h_config (
   '08:30,11:30,14:30,17:30,20:00,21:30',
   90
 );
+
+-- 10. Bảng gallery nhiều ảnh cho mỗi sản phẩm
+CREATE TABLE IF NOT EXISTS product_images (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  product_id INTEGER NOT NULL,
+  image_url TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_product_images_product
+  ON product_images(product_id, sort_order ASC, id ASC);

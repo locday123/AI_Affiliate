@@ -9,7 +9,9 @@ import { handleOptions, jsonError, jsonOk } from "./lib/response.js";
 import {
   handleCrawlerUpsertProduct,
   handleGetProductHashtags,
+  handleGetProductImages,
   handleSyncProductHashtags,
+  handleSyncProductImages,
 } from "./routes/products.js";
 import { handleActivePromptByKey } from "./routes/prompts.js";
 import { handleUploadProductImage } from "./routes/upload.js";
@@ -118,6 +120,19 @@ export default {
         if (request.method === "PUT" || request.method === "POST") {
           const body = await request.json();
           return handleSyncProductHashtags(env, productId, body);
+        }
+      }
+
+      // Quản lý gallery nhiều ảnh cho sản phẩm: GET / PUT /api/products/:id/images
+      const productImagesMatch = path.match(/^\/api\/products\/(\d+)\/images$/);
+      if (productImagesMatch) {
+        const productId = productImagesMatch[1];
+        if (request.method === "GET") {
+          return handleGetProductImages(env, productId);
+        }
+        if (request.method === "PUT" || request.method === "POST") {
+          const body = await request.json();
+          return handleSyncProductImages(env, productId, body);
         }
       }
 
