@@ -494,13 +494,28 @@ export default function App() {
                   const res = await d1Api.getProductHashtags(productId);
                   return res.data || [];
                 }}
-                onCreate={async (payload) => {
-                  await d1Api.create("videos", payload);
+                onCreate={async (payload, images) => {
+                  const res = await d1Api.create("videos", payload);
+                  const createdId = res?.data?.id;
+                  if (createdId && Array.isArray(images) && images.length > 0) {
+                    try {
+                      await d1Api.syncVideoImages(createdId, images);
+                    } catch (err) {
+                      notify(`Đã lưu kịch bản nhưng lỗi lưu bộ ảnh (${err.message})`, "warning");
+                    }
+                  }
                   notify("Đã lưu lịch Kịch bản / Video!");
                   await loadAllData();
                 }}
-                onUpdate={async (id, payload) => {
+                onUpdate={async (id, payload, images) => {
                   await d1Api.update("videos", id, payload);
+                  if (Array.isArray(images)) {
+                    try {
+                      await d1Api.syncVideoImages(id, images);
+                    } catch (err) {
+                      notify(`Đã cập nhật kịch bản nhưng lỗi lưu bộ ảnh (${err.message})`, "warning");
+                    }
+                  }
                   notify(`Đã cập nhật kịch bản #${id}`);
                   await loadAllData();
                 }}

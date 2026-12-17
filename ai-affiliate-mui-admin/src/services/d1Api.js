@@ -40,6 +40,13 @@ export const d1Api = {
       method: "PUT",
       body: JSON.stringify({ hashtag_ids: hashtagIds }),
     }),
+  // Quản lý gallery nhiều ảnh cảnh quay (storyboard) cho kịch bản/video
+  getVideoImages: (videoId) => request(`/api/videos/${videoId}/images`),
+  syncVideoImages: (videoId, images) =>
+    request(`/api/videos/${videoId}/images`, {
+      method: "PUT",
+      body: JSON.stringify({ images }),
+    }),
   // Quản lý gallery nhiều ảnh cho sản phẩm
   getProductImages: (productId) => request(`/api/products/${productId}/images`),
   syncProductImages: (productId, images) =>

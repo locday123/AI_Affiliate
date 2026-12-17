@@ -194,3 +194,17 @@ CREATE TABLE IF NOT EXISTS product_images (
 
 CREATE INDEX IF NOT EXISTS idx_product_images_product
   ON product_images(product_id, sort_order ASC, id ASC);
+
+
+CREATE TABLE IF NOT EXISTS video_images (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  video_id INTEGER NOT NULL,
+  image_url TEXT NOT NULL,
+  scene_label TEXT,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_video_images_video
+  ON video_images(video_id, sort_order ASC, id ASC);

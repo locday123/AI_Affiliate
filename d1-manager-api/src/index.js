@@ -13,6 +13,7 @@ import {
   handleSyncProductHashtags,
   handleSyncProductImages,
 } from "./routes/products.js";
+import { handleGetVideoImages, handleSyncVideoImages } from "./routes/videoImages.js";
 import { handleActivePromptByKey } from "./routes/prompts.js";
 import { handleUploadImageFromUrl, handleUploadProductImage } from "./routes/upload.js";
 import {
@@ -129,6 +130,19 @@ export default {
       }
 
       // Quản lý gallery nhiều ảnh cho sản phẩm: GET / PUT /api/products/:id/images
+      // Quản lý gallery nhiều ảnh cảnh quay cho video/kịch bản: GET / PUT /api/videos/:id/images
+      const videoImagesMatch = path.match(/^\/api\/videos\/(\d+)\/images$/);
+      if (videoImagesMatch) {
+        const videoId = videoImagesMatch[1];
+        if (request.method === "GET") {
+          return handleGetVideoImages(env, videoId);
+        }
+        if (request.method === "PUT") {
+          const body = await request.json();
+          return handleSyncVideoImages(env, videoId, body);
+        }
+      }
+
       const productImagesMatch = path.match(/^\/api\/products\/(\d+)\/images$/);
       if (productImagesMatch) {
         const productId = productImagesMatch[1];

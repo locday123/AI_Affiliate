@@ -44,6 +44,11 @@ import ScheduleIcon from "@mui/icons-material/Schedule";
 import SearchIcon from "@mui/icons-material/Search";
 import TuneIcon from "@mui/icons-material/Tune";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
+import UploadFileOutlinedIcon from "@mui/icons-material/UploadFileOutlined";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
+import StarOutlineIcon from "@mui/icons-material/StarOutline";
+import StarIcon from "@mui/icons-material/Star";
 import { aiApi } from "../../services/aiApi.js";
 import { d1Api } from "../../services/d1Api.js";
 
@@ -147,6 +152,12 @@ export default function VideosTab({
   const [imageCustomPrompt, setImageCustomPrompt] = useState("");
   const [imageAspectRatio, setImageAspectRatio] = useState("9:16");
   const [generatingImage, setGeneratingImage] = useState(false);
+  const [videoImages, setVideoImages] = useState([]);
+  const [loadingVideoImages, setLoadingVideoImages] = useState(false);
+  const [selectedVideoImgIdx, setSelectedVideoImgIdx] = useState(0);
+  const [newImageUrlInput, setNewImageUrlInput] = useState("");
+  const [uploadingVideoImage, setUploadingVideoImage] = useState(false);
+  const [detailImages, setDetailImages] = useState([]);
 
   const [rowAudioMap, setRowAudioMap] = useState({});
   const [rowVoiceLoadingId, setRowVoiceLoadingId] = useState(null);
@@ -256,6 +267,9 @@ export default function VideosTab({
     setSelectedRefImageUrl("");
     setImagePromptId("");
     setImageCustomPrompt("");
+    setVideoImages([]);
+    setSelectedVideoImgIdx(0);
+    setNewImageUrlInput("");
     setDrawerOpen(true);
   };
 
@@ -282,6 +296,31 @@ export default function VideosTab({
       setProductImages([]);
       setSelectedRefImageUrl("");
     }
+    const fallbackVideoImgs = row.thumbnail_url
+      ? [{ image_url: row.thumbnail_url, scene_label: "Cảnh 1" }]
+      : [];
+    setVideoImages(fallbackVideoImgs);
+    setSelectedVideoImgIdx(0);
+    setNewImageUrlInput("");
+    setLoadingVideoImages(true);
+    d1Api
+      .getVideoImages(Number(row.id))
+      .then((res) => {
+        const list = Array.isArray(res?.data) ? res.data : [];
+        if (list.length > 0) {
+          setVideoImages(
+            list
+              .filter((it) => it?.image_url)
+              .map((it, i) => ({
+                image_url: it.image_url,
+                scene_label: it.scene_label || `Cảnh ${i + 1}`,
+              }))
+          );
+          setSelectedVideoImgIdx(0);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLoadingVideoImages(false));
     setDrawerOpen(true);
   };
 
@@ -452,7 +491,20 @@ export default function VideosTab({
         );
       }
 
-      setForm((prev) => ({ ...prev, thumbnail_url: finalUrl }));
+      setVideoImages((prev) => {
+        const exists = prev.some((it) => it.image_url === finalUrl);
+        if (exists) return prev;
+        const next = [
+          ...prev,
+          { image_url: finalUrl, scene_label: `Cảnh ${prev.length + 1}` },
+        ];
+        setSelectedVideoImgIdx(next.length - 1);
+        return next;
+      });
+      setForm((prev) => ({
+        ...prev,
+        thumbnail_url: prev.thumbnail_url || finalUrl,
+      }));
       notify(
         `Đã tạo ảnh kịch bản bằng AI${generated?.model ? ` (${generated.model})` : ""}!`,
         "success"
@@ -462,6 +514,113 @@ export default function VideosTab({
     } finally {
       setGeneratingImage(false);
     }
+  };
+
+  const handleAddImageUrl = () => {
+    const clean = newImageUrlInput.trim();
+    if (!clean) return;
+    setVideoImages((prev) => {
+      if (prev.some((it) => it.image_url === clean)) return prev;
+      const next = [...prev, { image_url: clean, scene_label: `Cảnh ${prev.length + 1}` }];
+      setSelectedVideoImgIdx(next.length - 1);
+      if (!prev.length) {
+        setForm((f) => ({ ...f, thumbnail_url: clean }));
+      }
+      return next;
+    });
+    setNewImageUrlInput("");
+  };
+
+  const handleUploadVideoImages = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length) return;
+    setUploadingVideoImage(true);
+    try {
+      const uploaded = [];
+      for (const file of files) {
+        const res = await d1Api.uploadProductImage(file);
+        if (res?.data?.url) uploaded.push(res.data.url);
+      }
+      if (uploaded.length > 0) {
+        setVideoImages((prev) => {
+          const existing = new Set(prev.map((it) => it.image_url));
+          const added = uploaded
+            .filter((u) => !existing.has(u))
+            .map((u, idx) => ({
+              image_url: u,
+              scene_label: `Cảnh ${prev.length + idx + 1}`,
+            }));
+          const next = [...prev, ...added];
+          setSelectedVideoImgIdx(next.length - 1);
+          if (prev.length === 0 && next[0]) {
+            setForm((f) => ({ ...f, thumbnail_url: next[0].image_url }));
+          }
+          return next;
+        });
+        notify(`Đã tải lên ${uploaded.length} ảnh cảnh quay!`, "success");
+      }
+    } catch (err) {
+      notify(err.message || "Lỗi tải ảnh lên Cloudinary", "error");
+    } finally {
+      setUploadingVideoImage(false);
+    }
+  };
+
+  const handleRemoveVideoImage = (idx) => {
+    setVideoImages((prev) => {
+      const next = prev.filter((_, i) => i !== idx);
+      setSelectedVideoImgIdx((cur) =>
+        next.length === 0 ? 0 : Math.min(cur, next.length - 1)
+      );
+      setForm((f) => ({ ...f, thumbnail_url: next[0]?.image_url || "" }));
+      return next;
+    });
+  };
+
+  const handleSetCoverVideoImage = (idx) => {
+    if (idx <= 0) return;
+    setVideoImages((prev) => {
+      const next = [...prev];
+      const [picked] = next.splice(idx, 1);
+      next.unshift(picked);
+      setSelectedVideoImgIdx(0);
+      setForm((f) => ({ ...f, thumbnail_url: picked.image_url }));
+      return next;
+    });
+  };
+
+  const handleMoveVideoImage = (idx, dir) => {
+    setVideoImages((prev) => {
+      const target = idx + dir;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      [next[idx], next[target]] = [next[target], next[idx]];
+      setSelectedVideoImgIdx(target);
+      setForm((f) => ({ ...f, thumbnail_url: next[0]?.image_url || "" }));
+      return next;
+    });
+  };
+
+  const handleUpdateSceneLabel = (idx, val) => {
+    setVideoImages((prev) =>
+      prev.map((it, i) => (i === idx ? { ...it, scene_label: val } : it))
+    );
+  };
+
+  const handleOpenDetail = (row) => {
+    setDetailRow(row);
+    const fallback = row.thumbnail_url
+      ? [{ image_url: row.thumbnail_url, scene_label: "Cảnh 1" }]
+      : [];
+    setDetailImages(fallback);
+    d1Api
+      .getVideoImages(Number(row.id))
+      .then((res) => {
+        const list = Array.isArray(res?.data) ? res.data : [];
+        if (list.length > 0) setDetailImages(list);
+      })
+      .catch(() => {});
   };
 
   const handleSubmit = async (e) => {
@@ -484,19 +643,20 @@ export default function VideosTab({
       script_body: form.script_body.trim() || null,
       cta_text: form.cta_text.trim() || null,
       script_notes: form.script_notes.trim() || null,
-      thumbnail_url: form.thumbnail_url.trim() || null,
+      thumbnail_url: videoImages[0]?.image_url || form.thumbnail_url.trim() || null,
     };
 
     setSubmitting(true);
     try {
       if (editingId && typeof onUpdate === "function") {
-        await onUpdate(editingId, payload);
+        await onUpdate(editingId, payload, videoImages);
       } else if (typeof onCreate === "function") {
-        await onCreate(payload);
+        await onCreate(payload, videoImages);
       }
       setDrawerOpen(false);
       setEditingId(null);
       setForm(INITIAL_FORM);
+      setVideoImages([]);
       setFormAudioUrl("");
     } finally {
       setSubmitting(false);
@@ -956,7 +1116,7 @@ export default function VideosTab({
                         size="small"
                         color="inherit"
                         startIcon={<VisibilityOutlinedIcon sx={{ fontSize: 15 }} />}
-                        onClick={() => setDetailRow(row)}
+                        onClick={() => handleOpenDetail(row)}
                         sx={{ minWidth: 0, px: 1, fontSize: "0.74rem" }}
                       >
                         Chi tiết
@@ -1305,18 +1465,27 @@ export default function VideosTab({
               </Stack>
             </Paper>
 
-            {/* Column 3: AI Image Generation */}
+            {/* Column 3: Multi-image Storyboard & AI Image Generation */}
             <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
-              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
-                <Typography variant="subtitle2" fontWeight={700}>
-                  3. Ảnh kịch bản (AI)
-                </Typography>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.75 }}>
+                <Box>
+                  <Typography variant="subtitle2" fontWeight={700}>
+                    3. Ảnh cảnh quay ({videoImages.length})
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Ảnh đầu tiên sẽ làm ảnh bìa.
+                  </Typography>
+                </Box>
                 <Button
                   size="small"
                   variant="contained"
                   color="secondary"
                   startIcon={
-                    generatingImage ? <CircularProgress size={14} color="inherit" /> : <AutoAwesomeIcon fontSize="small" />
+                    generatingImage ? (
+                      <CircularProgress size={14} color="inherit" />
+                    ) : (
+                      <AutoAwesomeIcon fontSize="small" />
+                    )
                   }
                   disabled={!form.product_id || generatingImage}
                   onClick={handleAiGenerateImage}
@@ -1328,7 +1497,7 @@ export default function VideosTab({
               <Stack spacing={1.5}>
                 <Box>
                   <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
-                    Ảnh gốc sản phẩm{loadingProductImages ? " (đang tải...)" : ""}:
+                    Ảnh gốc sản phẩm tham chiếu{loadingProductImages ? " (đang tải...)" : ""}:
                   </Typography>
                   {!form.product_id ? (
                     <Typography variant="caption" color="text.secondary">
@@ -1347,8 +1516,8 @@ export default function VideosTab({
                             key={`${url}-${idx}`}
                             onClick={() => setSelectedRefImageUrl(url)}
                             sx={{
-                              width: 56,
-                              height: 56,
+                              width: 50,
+                              height: 50,
                               borderRadius: 1.5,
                               overflow: "hidden",
                               flexShrink: 0,
@@ -1368,39 +1537,41 @@ export default function VideosTab({
                   )}
                 </Box>
 
-                <FormControl size="small" fullWidth>
-                  <InputLabel id="drawer-img-prompt-label">Prompt tạo ảnh</InputLabel>
-                  <Select
-                    labelId="drawer-img-prompt-label"
-                    label="Prompt tạo ảnh"
-                    value={imagePromptId}
-                    onChange={(e) => setImagePromptId(e.target.value)}
-                  >
-                    <MenuItem value="">
-                      <em>Prompt mặc định tự động</em>
-                    </MenuItem>
-                    {(Array.isArray(prompts) ? prompts : []).map((pr) => (
-                      <MenuItem key={pr.id} value={String(pr.id)}>
-                        {pr.name}
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+                  <FormControl size="small" fullWidth>
+                    <InputLabel id="drawer-img-prompt-label">Prompt tạo ảnh</InputLabel>
+                    <Select
+                      labelId="drawer-img-prompt-label"
+                      label="Prompt tạo ảnh"
+                      value={imagePromptId}
+                      onChange={(e) => setImagePromptId(e.target.value)}
+                    >
+                      <MenuItem value="">
+                        <em>Mặc định tự động</em>
                       </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
+                      {(Array.isArray(prompts) ? prompts : []).map((pr) => (
+                        <MenuItem key={pr.id} value={String(pr.id)}>
+                          {pr.name}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
 
-                <FormControl size="small" fullWidth>
-                  <InputLabel id="drawer-img-ratio-label">Tỉ lệ ảnh</InputLabel>
-                  <Select
-                    labelId="drawer-img-ratio-label"
-                    label="Tỉ lệ ảnh"
-                    value={imageAspectRatio}
-                    onChange={(e) => setImageAspectRatio(e.target.value)}
-                  >
-                    <MenuItem value="9:16">9:16 (Dọc - TikTok)</MenuItem>
-                    <MenuItem value="1:1">1:1 (Vuông)</MenuItem>
-                    <MenuItem value="4:5">4:5 (Feed)</MenuItem>
-                    <MenuItem value="16:9">16:9 (Ngang)</MenuItem>
-                  </Select>
-                </FormControl>
+                  <FormControl size="small" sx={{ minWidth: { xs: "100%", sm: 120 } }}>
+                    <InputLabel id="drawer-img-ratio-label">Tỉ lệ</InputLabel>
+                    <Select
+                      labelId="drawer-img-ratio-label"
+                      label="Tỉ lệ"
+                      value={imageAspectRatio}
+                      onChange={(e) => setImageAspectRatio(e.target.value)}
+                    >
+                      <MenuItem value="9:16">9:16</MenuItem>
+                      <MenuItem value="1:1">1:1</MenuItem>
+                      <MenuItem value="4:5">4:5</MenuItem>
+                      <MenuItem value="16:9">16:9</MenuItem>
+                    </Select>
+                  </FormControl>
+                </Stack>
 
                 <TextField
                   size="small"
@@ -1412,13 +1583,14 @@ export default function VideosTab({
                   fullWidth
                 />
 
+                {/* Preview active selected scene */}
                 <Box
                   sx={{
                     border: "1px dashed",
                     borderColor: "divider",
                     borderRadius: 2,
-                    p: 1.5,
-                    minHeight: 170,
+                    p: 1.25,
+                    minHeight: 165,
                     display: "flex",
                     flexDirection: "column",
                     alignItems: "center",
@@ -1427,44 +1599,185 @@ export default function VideosTab({
                     bgcolor: "background.default",
                   }}
                 >
-                  {form.thumbnail_url ? (
+                  {loadingVideoImages ? (
+                    <CircularProgress size={24} />
+                  ) : videoImages[selectedVideoImgIdx] ? (
                     <>
                       <Box
                         component="img"
-                        src={form.thumbnail_url}
-                        alt="Preview ảnh kịch bản"
+                        src={videoImages[selectedVideoImgIdx].image_url}
+                        alt={videoImages[selectedVideoImgIdx].scene_label || "Cảnh quay"}
                         sx={{
                           maxWidth: "100%",
-                          maxHeight: 200,
+                          maxHeight: 185,
                           borderRadius: 1.5,
                           objectFit: "contain",
                         }}
                       />
-                      <Button
+                      <TextField
                         size="small"
-                        color="inherit"
-                        onClick={() => setForm((prev) => ({ ...prev, thumbnail_url: "" }))}
-                      >
-                        Xóa ảnh
-                      </Button>
+                        fullWidth
+                        label={`Nhãn cảnh #${selectedVideoImgIdx + 1}`}
+                        value={videoImages[selectedVideoImgIdx].scene_label || ""}
+                        onChange={(e) =>
+                          handleUpdateSceneLabel(selectedVideoImgIdx, e.target.value)
+                        }
+                      />
+                      <Stack direction="row" spacing={0.5} flexWrap="wrap" justifyContent="center">
+                        <Tooltip title="Đưa sang trái">
+                          <span>
+                            <IconButton
+                              size="small"
+                              disabled={selectedVideoImgIdx === 0}
+                              onClick={() => handleMoveVideoImage(selectedVideoImgIdx, -1)}
+                            >
+                              <ArrowBackIcon fontSize="small" />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                        <Tooltip title="Đưa sang phải">
+                          <span>
+                            <IconButton
+                              size="small"
+                              disabled={selectedVideoImgIdx >= videoImages.length - 1}
+                              onClick={() => handleMoveVideoImage(selectedVideoImgIdx, 1)}
+                            >
+                              <ArrowForwardIcon fontSize="small" />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                        <Button
+                          size="small"
+                          color={selectedVideoImgIdx === 0 ? "warning" : "inherit"}
+                          startIcon={
+                            selectedVideoImgIdx === 0 ? (
+                              <StarIcon fontSize="small" />
+                            ) : (
+                              <StarOutlineIcon fontSize="small" />
+                            )
+                          }
+                          disabled={selectedVideoImgIdx === 0}
+                          onClick={() => handleSetCoverVideoImage(selectedVideoImgIdx)}
+                        >
+                          {selectedVideoImgIdx === 0 ? "Ảnh bìa" : "Đặt bìa"}
+                        </Button>
+                        <Button
+                          size="small"
+                          color="error"
+                          onClick={() => handleRemoveVideoImage(selectedVideoImgIdx)}
+                        >
+                          Xóa
+                        </Button>
+                      </Stack>
                     </>
                   ) : (
                     <>
-                      <ImageOutlinedIcon sx={{ fontSize: 34, opacity: 0.4 }} />
+                      <ImageOutlinedIcon sx={{ fontSize: 32, opacity: 0.4 }} />
                       <Typography variant="caption" color="text.secondary" align="center">
-                        Ảnh AI tạo sẽ hiển thị tại đây.
+                        Bấm &ldquo;Tạo ảnh AI&rdquo; hoặc tải ảnh lên để thêm các cảnh quay.
                       </Typography>
                     </>
                   )}
                 </Box>
 
-                <TextField
-                  size="small"
-                  label="URL ảnh kịch bản"
-                  value={form.thumbnail_url}
-                  onChange={(e) => setForm((prev) => ({ ...prev, thumbnail_url: e.target.value }))}
-                  fullWidth
-                />
+                {/* Storyboard thumbnail strip */}
+                {videoImages.length > 0 && (
+                  <Stack direction="row" spacing={1} sx={{ overflowX: "auto", pb: 0.5 }}>
+                    {videoImages.map((img, idx) => {
+                      const active = idx === selectedVideoImgIdx;
+                      return (
+                        <Box
+                          key={`${img.image_url}-${idx}`}
+                          onClick={() => setSelectedVideoImgIdx(idx)}
+                          sx={{
+                            position: "relative",
+                            width: 58,
+                            height: 76,
+                            borderRadius: 1.5,
+                            overflow: "hidden",
+                            flexShrink: 0,
+                            cursor: "pointer",
+                            border: active ? "2px solid" : "1px solid",
+                            borderColor: active ? "primary.main" : "divider",
+                          }}
+                        >
+                          <Box
+                            component="img"
+                            src={img.image_url}
+                            alt={img.scene_label || `Cảnh ${idx + 1}`}
+                            sx={{ width: "100%", height: "100%", objectFit: "cover" }}
+                          />
+                          <Chip
+                            size="small"
+                            label={idx === 0 ? "Bìa" : `#${idx + 1}`}
+                            color={idx === 0 ? "warning" : "default"}
+                            sx={{
+                              position: "absolute",
+                              top: 2,
+                              left: 2,
+                              height: 16,
+                              fontSize: "0.6rem",
+                              bgcolor: idx === 0 ? undefined : "rgba(0,0,0,0.65)",
+                              color: idx === 0 ? undefined : "#fff",
+                              "& .MuiChip-label": { px: 0.5 },
+                            }}
+                          />
+                        </Box>
+                      );
+                    })}
+                  </Stack>
+                )}
+
+                {/* Upload & manual URL add */}
+                <Stack direction="row" spacing={1}>
+                  <Button
+                    component="label"
+                    size="small"
+                    variant="outlined"
+                    startIcon={
+                      uploadingVideoImage ? (
+                        <CircularProgress size={14} color="inherit" />
+                      ) : (
+                        <UploadFileOutlinedIcon fontSize="small" />
+                      )
+                    }
+                    disabled={uploadingVideoImage}
+                    sx={{ whiteSpace: "nowrap" }}
+                  >
+                    {uploadingVideoImage ? "Đang tải..." : "Tải ảnh lên"}
+                    <input
+                      type="file"
+                      hidden
+                      multiple
+                      accept="image/*"
+                      onChange={handleUploadVideoImages}
+                    />
+                  </Button>
+
+                  <TextField
+                    size="small"
+                    placeholder="Hoặc dán URL ảnh..."
+                    value={newImageUrlInput}
+                    onChange={(e) => setNewImageUrlInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddImageUrl();
+                      }
+                    }}
+                    fullWidth
+                  />
+
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={handleAddImageUrl}
+                    disabled={!newImageUrlInput.trim()}
+                    sx={{ whiteSpace: "nowrap", minWidth: 56 }}
+                  >
+                    Thêm
+                  </Button>
+                </Stack>
               </Stack>
             </Paper>
           </Box>
@@ -1541,6 +1854,57 @@ export default function VideosTab({
 
               <DialogContent sx={{ pt: 2.25 }}>
                 <Stack spacing={2}>
+                  {detailImages.length > 0 && (
+                    <Box>
+                      <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
+                        Bộ ảnh cảnh quay ({detailImages.length})
+                      </Typography>
+                      <Stack direction="row" spacing={1.25} sx={{ overflowX: "auto", pb: 0.5 }}>
+                        {detailImages.map((img, idx) => (
+                          <Box
+                            key={`${img.image_url}-${idx}`}
+                            sx={{
+                              position: "relative",
+                              width: 96,
+                              height: 128,
+                              borderRadius: 1.5,
+                              overflow: "hidden",
+                              flexShrink: 0,
+                              border: "1px solid",
+                              borderColor: "divider",
+                            }}
+                          >
+                            <Box
+                              component="img"
+                              src={img.image_url}
+                              alt={img.scene_label || `Cảnh ${idx + 1}`}
+                              sx={{ width: "100%", height: "100%", objectFit: "cover" }}
+                            />
+                            <Box
+                              sx={{
+                                position: "absolute",
+                                bottom: 0,
+                                left: 0,
+                                right: 0,
+                                px: 0.5,
+                                py: 0.25,
+                                bgcolor: "rgba(0,0,0,0.65)",
+                                color: "#fff",
+                                fontSize: "0.65rem",
+                                textAlign: "center",
+                                whiteSpace: "nowrap",
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                              }}
+                            >
+                              {idx === 0 ? "Bìa · " : ""}{img.scene_label || `Cảnh ${idx + 1}`}
+                            </Box>
+                          </Box>
+                        ))}
+                      </Stack>
+                    </Box>
+                  )}
+
                   {audioSrc && (
                     <Box sx={{ p: 1.25, borderRadius: 1.5, border: "1px solid", borderColor: "divider", bgcolor: "background.default" }}>
                       <audio controls src={audioSrc} style={{ width: "100%", height: 34 }} />
