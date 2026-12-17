@@ -21,3 +21,11 @@ AUTO_24H_ENABLED = "true"
 AUTO_24H_DAILY_LIMIT = "6"
 AUTO_24H_SLOTS = "08:30,11:30,14:30,17:30,20:00,21:30"
 AUTO_24H_MIN_GAP_MINUTES = "90"
+
+# (Tùy chọn) Bật sau khi chạy: npx wrangler r2 bucket create ai-affiliate-media
+# [[r2_buckets]]
+# binding = "MEDIA_BUCKET"
+# bucket_name = "ai-affiliate-media"
+#
+# Nếu bật Public Access hoặc custom domain cho R2, thêm vào [vars]:
+# MEDIA_PUBLIC_URL = "https://pub-xxxxx.r2.dev"

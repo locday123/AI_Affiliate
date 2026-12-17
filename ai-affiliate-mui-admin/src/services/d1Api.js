@@ -40,6 +40,20 @@ export const d1Api = {
       method: "PUT",
       body: JSON.stringify({ hashtag_ids: hashtagIds }),
     }),
+  // Upload ảnh sản phẩm lên Cloudflare R2
+  uploadProductImage: async (file) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await fetch(`${API_BASE_URL}/api/upload/product-image`, {
+      method: "POST",
+      body: formData,
+    });
+    const json = await res.json();
+    if (!res.ok || json.success === false) {
+      throw new Error(json.error || `Lỗi upload ảnh HTTP ${res.status}`);
+    }
+    return json;
+  },
   // Xem lịch sử snapshot crawl của sản phẩm
   getProductSnapshots: (productId) => request(`/api/products/${productId}/snapshots`),
   // Cấu hình tự động lên lịch 24h lưu trong D1

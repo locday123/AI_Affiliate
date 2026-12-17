@@ -13,6 +13,10 @@ import {
 } from "./routes/products.js";
 import { handleActivePromptByKey } from "./routes/prompts.js";
 import {
+  handleServeMedia,
+  handleUploadProductImage,
+} from "./routes/upload.js";
+import {
   handleCreateSchedule,
   handleDeleteSchedule,
   handleGetAuto24hConfig,
@@ -88,6 +92,17 @@ export default {
         if (request.method === "DELETE") {
           return handleDeleteSchedule(env, scheduleId);
         }
+      }
+
+      // Upload ảnh sản phẩm lên Cloudflare R2: POST /api/upload/product-image
+      if (path === "/api/upload/product-image" && request.method === "POST") {
+        return handleUploadProductImage(request, env);
+      }
+
+      // Phục vụ ảnh trực tiếp từ R2 qua Worker: GET /api/media/:key
+      const mediaMatch = path.match(/^\/api\/media\/(.+)$/);
+      if (mediaMatch && request.method === "GET") {
+        return handleServeMedia(env, mediaMatch[1]);
       }
 
       // Endpoint dành cho bot crawler đẩy dữ liệu Shopee/TikTok (tự UPSERT + lưu snapshot + tính hot_score)

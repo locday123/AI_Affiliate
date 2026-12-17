@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
+  Avatar,
   Box,
   Button,
   Card,
@@ -37,6 +38,8 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import TuneIcon from "@mui/icons-material/Tune";
 import LocalFireDepartmentIcon from "@mui/icons-material/LocalFireDepartment";
+import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
+import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
 import { d1Api } from "../../services/d1Api";
 
 const SOURCES = ["tiktok", "shopee", "manual"];
@@ -59,6 +62,7 @@ const INITIAL_FORM = {
   creator_video_count: 0,
   status: "new",
   source_url: "",
+  thumbnail_url: "",
   description: "",
   hashtag_ids: [],
 };
@@ -115,6 +119,7 @@ export default function ProductsTab({
   const [showHotFields, setShowHotFields] = useState(false);
   const hotButtonColor = showHotFields ? "#ffffff" : (isDark ? "#e2e8f0" : "#1e293b");
   const [saving, setSaving] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
 
   const [hashtagModalOpen, setHashtagModalOpen] = useState(false);
   const [activeProduct, setActiveProduct] = useState(null);
@@ -215,6 +220,7 @@ export default function ProductsTab({
         creator_video_count: Number(form.creator_video_count || 0),
         status: form.status,
         source_url: form.source_url.trim() || null,
+        thumbnail_url: form.thumbnail_url.trim() || null,
         description: form.description.trim() || null,
       };
 
@@ -235,6 +241,28 @@ export default function ProductsTab({
       notifyUser(err.message || "Lỗi thêm sản phẩm", "error");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleUploadImage = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setUploadingImage(true);
+    try {
+      const res = await d1Api.uploadProductImage(file);
+      const uploadedUrl = res?.data?.url;
+      if (uploadedUrl) {
+        handleFieldChange("thumbnail_url", uploadedUrl);
+        notifyUser("Đã tải ảnh sản phẩm lên R2", "success");
+      } else {
+        throw new Error("API upload không trả về URL ảnh");
+      }
+    } catch (err) {
+      notifyUser(err.message || "Lỗi tải ảnh lên R2", "error");
+    } finally {
+      setUploadingImage(false);
     }
   };
 
@@ -652,6 +680,53 @@ export default function ProductsTab({
                   onChange={(e) => handleFieldChange("description", e.target.value)}
                 />
               </Box>
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                spacing={1.5}
+                alignItems={{ xs: "stretch", sm: "center" }}
+                sx={{ mt: 1.5 }}
+              >
+                <Avatar
+                  src={form.thumbnail_url || undefined}
+                  variant="rounded"
+                  sx={{ width: 48, height: 48, bgcolor: "action.hover", flexShrink: 0 }}
+                >
+                  <ImageOutlinedIcon fontSize="small" />
+                </Avatar>
+                <TextField
+                  size="small"
+                  fullWidth
+                  label="URL ảnh sản phẩm (thumbnail_url)"
+                  placeholder="Dán link ảnh hoặc bấm Tải ảnh lên (R2)"
+                  value={form.thumbnail_url}
+                  onChange={(e) => handleFieldChange("thumbnail_url", e.target.value)}
+                />
+                <Button
+                  component="label"
+                  variant="outlined"
+                  startIcon={<CloudUploadOutlinedIcon />}
+                  disabled={uploadingImage}
+                  sx={{ whiteSpace: "nowrap", flexShrink: 0 }}
+                >
+                  {uploadingImage ? "Đang tải..." : "Tải ảnh lên"}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    hidden
+                    onChange={handleUploadImage}
+                  />
+                </Button>
+                {form.thumbnail_url && (
+                  <Button
+                    size="small"
+                    color="inherit"
+                    onClick={() => handleFieldChange("thumbnail_url", "")}
+                    sx={{ whiteSpace: "nowrap", flexShrink: 0 }}
+                  >
+                    Xóa ảnh
+                  </Button>
+                )}
+              </Stack>
             </Box>
           </Collapse>
         </CardContent>
@@ -696,9 +771,19 @@ export default function ProductsTab({
                     <TableRow key={p.id} hover>
                       <TableCell>#{p.id}</TableCell>
                       <TableCell>
-                        <Typography variant="body2" fontWeight={600} color={headingColor}>
-                          {p.title}
-                        </Typography>
+                        <Stack direction="row" spacing={1.25} alignItems="center">
+                          <Avatar
+                            src={p.thumbnail_url || undefined}
+                            alt={p.title}
+                            variant="rounded"
+                            sx={{ width: 44, height: 44, bgcolor: "action.hover", flexShrink: 0 }}
+                          >
+                            <ImageOutlinedIcon fontSize="small" />
+                          </Avatar>
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography variant="body2" fontWeight={600} color={headingColor}>
+                              {p.title}
+                            </Typography>
                         {attached.length > 0 && (
                           <Stack direction="row" spacing={0.5} flexWrap="wrap" sx={{ mt: 0.5 }}>
                             {attached.map((h) => (
@@ -711,6 +796,8 @@ export default function ProductsTab({
                             ))}
                           </Stack>
                         )}
+                          </Box>
+                        </Stack>
                       </TableCell>
                       <TableCell>
                         <Typography variant="body2">{p.source}</Typography>
