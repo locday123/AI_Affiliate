@@ -6,7 +6,6 @@ compatibility_date = "2026-03-01"
 binding = "AI"
 
 [vars]
-CF_AI_GATEWAY_ID = "ai-google-gateway"
 CF_AI_GATEWAY_MODEL = "google/gemini-4-hydrogen"
 OPENROUTER_MODEL = "google/gemini-4-hydrogen"
 ELEVENLABS_VOICE_ID = "EXAVITQu4vr4xnSDxMaL"

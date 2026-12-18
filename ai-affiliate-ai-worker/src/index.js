@@ -743,6 +743,103 @@ async function loadManagedCfAccounts(env) {
   }
 }
 
+async function enhanceImagePromptWithGemini(env, rawPrompt, product, referenceImageUrl, aspectRatio, accountMode = "") {
+  const safeFallback = (note = null) => ({
+    prompt: String(rawPrompt || "").trim().slice(0, 1950),
+    enhanced: false,
+    note,
+  });
+
+  const creds = await resolveCfGatewayCredentials(env, accountMode);
+  if (!creds?.apiKey || !creds?.accountId) {
+    return safeFallback(creds?.error || "Chưa có tài khoản Cloudflare AI Gateway để tối ưu prompt.");
+  }
+
+  const gatewayId = String(env?.CF_AI_GATEWAY_ID || "").trim();
+  const model = "google/gemini-3.1-flash-lite";
+  const headers = {
+    Authorization: `Bearer ${creds.apiKey}`,
+    "Content-Type": "application/json",
+    "cf-aig-request-timeout": "15000",
+    "cf-aig-max-attempts": "1",
+  };
+  if (gatewayId) {
+    headers["cf-aig-gateway-id"] = gatewayId;
+  }
+
+  const userParts = [
+    {
+      type: "text",
+      text: [
+        `Product title: ${String(product?.title || "product")}`,
+        product?.category ? `Category: ${String(product.category)}` : "",
+        `Target aspect ratio: ${aspectRatio}`,
+        `Raw prompt / Vietnamese notes:
+${String(rawPrompt || "").slice(0, 3000)}`,
+        "Write ONE cohesive, natural English product photography prompt (max 1500 characters) for FLUX.1 Schnell. Output plain text only — no quotes, no markdown, no bullet points, no preamble. If an image is attached, faithfully describe its exact color, finish, shape, camera layout/details, and proportions so the generated photo matches the real product closely. Keep lighting realistic and candid (not CGI/plastic render).",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    },
+  ];
+
+  if (referenceImageUrl && (referenceImageUrl.startsWith("http://") || referenceImageUrl.startsWith("https://") || referenceImageUrl.startsWith("data:image/"))) {
+    userParts.push({
+      type: "image_url",
+      image_url: { url: referenceImageUrl },
+    });
+  }
+
+  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${creds.accountId}/ai/v1/chat/completions`;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 16000);
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model,
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are a commercial product photography prompt engineer for FLUX.1 Schnell. Convert Vietnamese notes and optional reference product images into a single concise, vivid English photography prompt strictly under 1500 characters. Return ONLY the prompt text.",
+          },
+          { role: "user", content: userParts },
+        ],
+        max_tokens: 550,
+        reasoning_effort: "low",
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      const errTxt = await res.text().catch(() => "");
+      return safeFallback(`Gemini 3.1 enhancer lỗi HTTP ${res.status}: ${errTxt.slice(0, 140)}`);
+    }
+    const data = await res.json();
+    const content = data?.choices?.[0]?.message?.content;
+    const text = (Array.isArray(content) ? content.map((p) => p?.text || "").join("") : String(content || ""))
+      .replace(/^["'`]+|["'`]+$/g, "")
+      .trim();
+    if (!text) {
+      return safeFallback("Gemini 3.1 không trả nội dung prompt.");
+    }
+    return {
+      prompt: text.slice(0, 1950),
+      enhanced: true,
+      note: null,
+    };
+  } catch (err) {
+    return safeFallback(
+      err?.name === "AbortError"
+        ? "Gemini 3.1 enhancer timeout (16s), dùng prompt gốc."
+        : `Gemini 3.1 enhancer lỗi: ${String(err?.message || err).slice(0, 120)}`
+    );
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 async function handleGenerateImage(env, body) {
   const cfRestAccountId = String(env?.CF_AI_ACCOUNT_ID || "").trim();
   const cfRestToken = String(env?.CF_AI_API_TOKEN || "").trim();
@@ -764,7 +861,13 @@ async function handleGenerateImage(env, body) {
   const requestedRatio = String(body?.aspect_ratio || "9:16").trim();
   const aspectRatio = allowedRatios.has(requestedRatio) ? requestedRatio : "9:16";
 
-  const finalPrompt = buildFinalImagePrompt(product, script, promptConfig, extraPrompt);
+  const rawImagePrompt = buildFinalImagePrompt(product, script, promptConfig, extraPrompt);
+  const rawModeForEnhance = String(body?.account_mode || "auto").trim().toLowerCase();
+  const shouldEnhancePrompt = body?.enhance_prompt !== false;
+  const enhancedInfo = shouldEnhancePrompt
+    ? await enhanceImagePromptWithGemini(env, rawImagePrompt, product, referenceImageUrl, aspectRatio, rawModeForEnhance)
+    : { prompt: rawImagePrompt.slice(0, 1950), enhanced: false, note: null };
+  const finalPrompt = enhancedInfo.prompt;
 
   // Chỉ nhận slug Cloudflare Workers AI (@cf/...), mặc định flux-1-schnell (172.8 Neurons/ảnh ở steps=4)
   const rawPromptModel = String(body?.model || promptConfig?.model_name || "").trim();
@@ -938,6 +1041,8 @@ async function handleGenerateImage(env, body) {
     neurons_used: neuronsUsed,
     used_reference_image: usedReference,
     prompt_used: finalPrompt,
+    prompt_enhanced: enhancedInfo.enhanced,
+    prompt_enhance_note: enhancedInfo.note,
     reference_image_url: referenceImageUrl || null,
     aspect_ratio: aspectRatio,
     url: dataUrl,
@@ -1155,7 +1260,7 @@ export default {
         return jsonOk({
           service: "ai-affiliate-ai-worker",
           mode: "standalone-ai-api",
-          version: "v28",
+          version: "v30",
           ai_provider: env?.CF_AI_GATEWAY_API_KEY && env?.CF_AI_GATEWAY_ACCOUNT_ID
             ? "cloudflare-ai-gateway"
             : env?.CF_TOKEN_ENCRYPTION_KEY
