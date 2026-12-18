@@ -291,6 +291,8 @@ async function callCloudflareAiGatewayScript(env, product, hashtagsUsed, promptC
   const headers = {
     Authorization: `Bearer ${apiKey}`,
     "Content-Type": "application/json",
+    "cf-aig-request-timeout": "35000",
+    "cf-aig-max-attempts": "1",
   };
   if (gatewayId) {
     headers["cf-aig-gateway-id"] = gatewayId;
@@ -305,17 +307,37 @@ async function callCloudflareAiGatewayScript(env, product, hashtagsUsed, promptC
     max_tokens: builtPrompt.wantsLongScript ? 4096 : 2048,
     response_format: { type: "json_object" },
   };
-  // Tránh lỗi trên các model Gemini 4 qua CF AI Gateway không hỗ trợ tham số temperature
-  if (!/^google\/gemini-4/i.test(model)) {
+  // Gemini 4 trên CF AI Gateway: tắt temperature & đặt reasoning_effort=low để không bị nghĩ lâu / treo pending
+  if (/^google\/gemini-4/i.test(model)) {
+    bodyPayload.reasoning_effort = "low";
+  } else {
     bodyPayload.temperature = 0.85;
   }
 
   const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1/chat/completions`;
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(bodyPayload),
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 40000);
+  let res;
+  try {
+    res = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(bodyPayload),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    const isAbort = err?.name === "AbortError";
+    return {
+      ok: false,
+      status: isAbort ? 504 : 502,
+      reason: isAbort ? "cf_ai_gateway_timeout" : "cf_ai_gateway_network_error",
+      detail: isAbort
+        ? "Cloudflare AI Gateway quá 40s chưa phản hồi (timeout)"
+        : `Lỗi kết nối Cloudflare AI Gateway: ${String(err?.message || err).slice(0, 200)}`,
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
 
   if (!res.ok) {
     const errText = await res.text();
@@ -1133,7 +1155,7 @@ export default {
         return jsonOk({
           service: "ai-affiliate-ai-worker",
           mode: "standalone-ai-api",
-          version: "v27",
+          version: "v28",
           ai_provider: env?.CF_AI_GATEWAY_API_KEY && env?.CF_AI_GATEWAY_ACCOUNT_ID
             ? "cloudflare-ai-gateway"
             : env?.CF_TOKEN_ENCRYPTION_KEY
