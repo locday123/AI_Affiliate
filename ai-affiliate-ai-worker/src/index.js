@@ -483,10 +483,46 @@ function aspectRatioToDimensions(aspectRatio) {
   }
 }
 
+async function runCfWorkersAiRest(accountId, apiToken, modelId, payload) {
+  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(
+    accountId
+  )}/ai/run/${modelId}`;
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const contentType = String(res.headers.get("content-type") || "").toLowerCase();
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`HTTP ${res.status}: ${errText.slice(0, 350)}`);
+  }
+
+  if (contentType.includes("application/json")) {
+    const json = await res.json();
+    if (json?.success === false) {
+      const msg = json?.errors?.[0]?.message || JSON.stringify(json?.errors || json);
+      throw new Error(msg);
+    }
+    return json?.result || json;
+  }
+
+  // Trường hợp model trả raw bytes ảnh
+  return await res.arrayBuffer();
+}
+
 async function handleGenerateImage(env, body) {
-  if (!env?.AI) {
+  const cfRestAccountId = String(env?.CF_AI_ACCOUNT_ID || "").trim();
+  const cfRestToken = String(env?.CF_AI_API_TOKEN || "").trim();
+  const useRestAccount = Boolean(cfRestAccountId && cfRestToken);
+
+  if (!useRestAccount && !env?.AI) {
     return jsonError(
-      'Chưa gắn binding [ai] = "AI" trong wrangler.toml của ai-affiliate-ai-worker.',
+      'Chưa cấu hình binding [ai] = "AI" hoặc bộ secret CF_AI_ACCOUNT_ID / CF_AI_API_TOKEN trên ai-affiliate-ai-worker.',
       500
     );
   }
@@ -502,7 +538,7 @@ async function handleGenerateImage(env, body) {
 
   const finalPrompt = buildFinalImagePrompt(product, script, promptConfig, extraPrompt);
 
-  // Chỉ nhận slug Cloudflare Workers AI (@cf/...), tránh dùng nhầm model cũ từ Prompt
+  // Chỉ nhận slug Cloudflare Workers AI (@cf/...), mặc định flux-1-schnell (57.6 Neurons/ảnh)
   const rawPromptModel = String(body?.model || promptConfig?.model_name || "").trim();
   const modelId = rawPromptModel.startsWith("@cf/")
     ? rawPromptModel
@@ -510,58 +546,95 @@ async function handleGenerateImage(env, body) {
 
   let cfRes;
   let usedReference = false;
+  let usedSource = useRestAccount ? "cloudflare-rest-secondary" : "cloudflare-binding";
 
-  try {
-  // FLUX.2 [dev] hỗ trợ ảnh tham chiếu sản phẩm qua multipart FormData
-  if (modelId === "@cf/black-forest-labs/flux-2-dev") {
-    const dims = aspectRatioToDimensions(aspectRatio);
-    const form = new FormData();
-    form.append("prompt", finalPrompt);
-    form.append("width", String(dims.width));
-    form.append("height", String(dims.height));
+  const runWithBinding = async () => {
+    if (modelId === "@cf/black-forest-labs/flux-2-dev") {
+      const dims = aspectRatioToDimensions(aspectRatio);
+      const form = new FormData();
+      form.append("prompt", finalPrompt);
+      form.append("width", String(dims.width));
+      form.append("height", String(dims.height));
 
-    if (referenceImageUrl) {
-      try {
-        const refRes = await fetch(referenceImageUrl);
-        if (refRes.ok) {
-          const refBlob = await refRes.blob();
-          form.append("input_image_0", refBlob, "reference.jpg");
-          usedReference = true;
-        }
-      } catch (_) {
-        // Bỏ qua nếu không tải được ảnh gốc, tiếp tục tạo từ prompt
+      if (referenceImageUrl) {
+        try {
+          const refRes = await fetch(referenceImageUrl);
+          if (refRes.ok) {
+            const refBlob = await refRes.blob();
+            form.append("input_image_0", refBlob, "reference.jpg");
+            usedReference = true;
+          }
+        } catch (_) {}
       }
+
+      const req = new Request("https://workers-ai.internal/flux-2", {
+        method: "POST",
+        body: form,
+      });
+      return env.AI.run(modelId, {
+        multipart: {
+          body: req.body,
+          contentType: req.headers.get("content-type"),
+        },
+      });
     }
 
-    const req = new Request("https://workers-ai.internal/flux-2", {
-      method: "POST",
-      body: form,
-    });
-    const contentType = req.headers.get("content-type");
-    cfRes = await env.AI.run(modelId, {
-      multipart: {
-        body: req.body,
-        contentType,
-      },
-    });
-  } else {
-    // FLUX.1 [schnell] (mặc định): miễn phí 10,000 Neurons/ngày (~100-170 ảnh)
     const steps = Math.min(Math.max(Number(body?.steps || 4), 1), 8);
-    cfRes = await env.AI.run(modelId, {
+    return env.AI.run(modelId, {
       prompt: finalPrompt,
       steps,
     });
-  }
+  };
 
-  } catch (aiErr) {
-    const rawMsg = String(aiErr?.message || aiErr || "");
-    if (rawMsg.includes("4006") || rawMsg.toLowerCase().includes("10,000 neurons") || rawMsg.toLowerCase().includes("daily free allocation")) {
-      return jsonError(
-        "Đã chạm hạn mức miễn phí 10.000 Neurons/ngày của Cloudflare Workers AI (mã 4006). Reset mỗi ngày lúc 07:00 sáng VN (00:00 UTC) — hoặc tạm dùng nút Tải ảnh lên.",
-        429
-      );
+  try {
+    if (useRestAccount) {
+      // Tài khoản phụ dùng REST API (mặc định text-to-image JSON payload)
+      const restModel =
+        modelId === "@cf/black-forest-labs/flux-2-dev"
+          ? "@cf/black-forest-labs/flux-1-schnell"
+          : modelId;
+      const steps = Math.min(Math.max(Number(body?.steps || 4), 1), 8);
+      cfRes = await runCfWorkersAiRest(cfRestAccountId, cfRestToken, restModel, {
+        prompt: finalPrompt,
+        steps,
+      });
+    } else {
+      cfRes = await runWithBinding();
     }
-    return jsonError(`Lỗi Cloudflare Workers AI (${modelId}): ${rawMsg.slice(0, 300)}`, 502);
+  } catch (aiErr) {
+    // Nếu tài khoản phụ lỗi & có binding chính thì thử fallback sang binding chính
+    if (useRestAccount && env?.AI) {
+      try {
+        cfRes = await runWithBinding();
+        usedSource = "cloudflare-binding-fallback";
+      } catch (fallbackErr) {
+        const rawMsg = String(fallbackErr?.message || aiErr?.message || fallbackErr || "");
+        if (
+          rawMsg.includes("4006") ||
+          rawMsg.toLowerCase().includes("10,000 neurons") ||
+          rawMsg.toLowerCase().includes("daily free allocation")
+        ) {
+          return jsonError(
+            "Cả 2 tài khoản Cloudflare Workers AI đều đã chạm hạn mức 10.000 Neurons/ngày (mã 4006).",
+            429
+          );
+        }
+        return jsonError(`Lỗi Cloudflare Workers AI (${modelId}): ${rawMsg.slice(0, 300)}`, 502);
+      }
+    } else {
+      const rawMsg = String(aiErr?.message || aiErr || "");
+      if (
+        rawMsg.includes("4006") ||
+        rawMsg.toLowerCase().includes("10,000 neurons") ||
+        rawMsg.toLowerCase().includes("daily free allocation")
+      ) {
+        return jsonError(
+          "Đã chạm hạn mức miễn phí 10.000 Neurons/ngày của Cloudflare Workers AI (mã 4006). Reset mỗi ngày lúc 07:00 sáng VN (00:00 UTC) — hoặc tạm dùng nút Tải ảnh lên.",
+          429
+        );
+      }
+      return jsonError(`Lỗi Cloudflare Workers AI (${modelId}): ${rawMsg.slice(0, 300)}`, 502);
+    }
   }
 
   let dataUrl = "";
@@ -585,7 +658,7 @@ async function handleGenerateImage(env, body) {
   }
 
   return jsonOk({
-    provider: "cloudflare-workers-ai",
+    provider: usedSource,
     model: modelId,
     used_reference_image: usedReference,
     prompt_used: finalPrompt,
@@ -617,6 +690,7 @@ export default {
           openrouter_model: env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL,
           image_provider: "cloudflare-workers-ai",
           has_ai_binding: Boolean(env?.AI),
+          has_cf_ai_rest_token: Boolean(env?.CF_AI_ACCOUNT_ID && env?.CF_AI_API_TOKEN),
           cf_image_model: env?.CF_IMAGE_MODEL || DEFAULT_CF_IMAGE_MODEL,
           has_elevenlabs_key: Boolean(env?.ELEVENLABS_API_KEY),
           default_voice_id: env?.ELEVENLABS_VOICE_ID || "EXAVITQu4vr4xnSDxMaL",
