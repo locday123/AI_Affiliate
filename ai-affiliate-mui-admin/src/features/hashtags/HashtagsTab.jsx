@@ -222,7 +222,7 @@ export default function HashtagsTab({ items = [], onCreate, onUpdate, onDelete, 
             variant="contained"
             startIcon={<AddIcon />}
             disabled={saving}
-            sx={{ height: 40, px: 2.25, whiteSpace: "nowrap" }}
+            sx={{ height: 40, px: 2.25, whiteSpace: "nowrap", width: { xs: "100%", md: "auto" }, gridColumn: { xs: "1 / -1", md: "auto" } }}
           >
             {saving ? "Đang lưu..." : "Lưu"}
           </Button>

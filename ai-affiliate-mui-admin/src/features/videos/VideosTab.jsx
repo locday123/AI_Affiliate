@@ -1404,27 +1404,48 @@ export default function VideosTab({
         }}
       >
         {/* Drawer Header with 2-Tab Switcher */}
-        <Box sx={{ px: 3, py: 1.75, borderBottom: "1px solid", borderColor: "divider" }}>
+        <Box
+          sx={{
+            px: { xs: 1.5, sm: 3 },
+            pt: { xs: "calc(12px + env(safe-area-inset-top))", md: 1.75 },
+            pb: 1.5,
+            borderBottom: "1px solid",
+            borderColor: "divider",
+          }}
+        >
           <Stack
             direction={{ xs: "column", md: "row" }}
             justifyContent="space-between"
-            alignItems={{ xs: "flex-start", md: "center" }}
-            spacing={1.5}
+            alignItems={{ xs: "stretch", md: "center" }}
+            spacing={1.25}
           >
-            <Box>
-              <Typography variant="subtitle1" fontWeight={700}>
-                {editingId ? `Chỉnh sửa Kịch bản #${editingId}` : "Tạo Kịch bản / Video mới"}
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                Chuyển giữa 2 tab để soạn kịch bản và quản lý bộ ảnh cảnh quay rộng rãi.
-              </Typography>
-            </Box>
+            <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="subtitle1" fontWeight={700}>
+                  {editingId ? `Chỉnh sửa Kịch bản #${editingId}` : "Tạo Kịch bản / Video mới"}
+                </Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ display: { xs: "none", sm: "block" } }}>
+                  Chuyển giữa 2 tab để soạn kịch bản và quản lý bộ ảnh cảnh quay rộng rãi.
+                </Typography>
+              </Box>
+              <IconButton
+                size="small"
+                onClick={() => setDrawerOpen(false)}
+                disabled={submitting}
+                aria-label="Đóng"
+                sx={{ display: { xs: "inline-flex", md: "none" }, border: 1, borderColor: "divider" }}
+              >
+                <CloseIcon fontSize="small" />
+              </IconButton>
+            </Stack>
 
             <Tabs
               value={drawerTab}
               onChange={(_, val) => setDrawerTab(val)}
+              variant="fullWidth"
               sx={{
                 minHeight: 38,
+                width: { xs: "100%", md: "auto" },
                 bgcolor: "background.default",
                 border: "1px solid",
                 borderColor: "divider",
@@ -1434,11 +1455,12 @@ export default function VideosTab({
                 "& .MuiTab-root": {
                   minHeight: 30,
                   py: 0.5,
-                  px: 2,
+                  px: { xs: 1, sm: 2 },
                   borderRadius: 1.5,
-                  fontSize: "0.78rem",
+                  fontSize: { xs: "0.73rem", sm: "0.78rem" },
                   fontWeight: 600,
                   textTransform: "none",
+                  whiteSpace: "nowrap",
                   "&.Mui-selected": {
                     bgcolor: "primary.main",
                     color: "primary.contrastText",
@@ -2348,20 +2370,26 @@ export default function VideosTab({
 
         {/* Sticky Drawer Footer */}
         <Stack
-          direction="row"
+          direction={{ xs: "column", sm: "row" }}
           justifyContent="space-between"
-          alignItems="center"
-          spacing={1.5}
-          sx={{ px: 3, py: 1.75, borderTop: "1px solid", borderColor: "divider" }}
+          alignItems={{ xs: "stretch", sm: "center" }}
+          spacing={1}
+          sx={{
+            px: { xs: 1.5, sm: 3 },
+            pt: 1.5,
+            pb: { xs: "calc(12px + env(safe-area-inset-bottom))", sm: 1.75 },
+            borderTop: "1px solid",
+            borderColor: "divider",
+          }}
         >
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" color="text.secondary" noWrap>
             {videoImages.length > 0
               ? `${videoImages.length} cảnh quay · Ảnh #1 (${
                   videoImages[0].scene_label || "Cảnh 1"
                 }) làm ảnh bìa`
               : "Chưa có ảnh cảnh quay nào"}
           </Typography>
-          <Stack direction="row" spacing={1.25}>
+          <Stack direction="row" spacing={1} justifyContent={{ xs: "flex-end", sm: "flex-start" }}>
             <Button color="inherit" onClick={() => setDrawerOpen(false)} disabled={submitting}>
               Hủy
             </Button>

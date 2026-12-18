@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Alert,
   AppBar,
+  BottomNavigation,
+  BottomNavigationAction,
   Box,
   Button,
   Container,
@@ -13,12 +15,14 @@ import {
   ListItemButton,
   ListItemIcon,
   ListItemText,
+  Paper,
   Snackbar,
   Stack,
   ThemeProvider,
   Toolbar,
   Tooltip,
   Typography,
+  useMediaQuery,
 } from "@mui/material";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import Inventory2Icon from "@mui/icons-material/Inventory2";
@@ -31,6 +35,7 @@ import DarkModeOutlinedIcon from "@mui/icons-material/DarkModeOutlined";
 import LightModeOutlinedIcon from "@mui/icons-material/LightModeOutlined";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+import MenuIcon from "@mui/icons-material/Menu";
 
 import {
   createAppTheme,
@@ -83,6 +88,7 @@ function isWaitingVideoRecord(vid) {
 export default function App() {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [colorMode, setColorMode] = useState(() => getSavedColorMode());
   const [lampDimming, setLampDimming] = useState(false);
   const fadeTimerRef = useRef(null);
@@ -102,8 +108,18 @@ export default function App() {
   const [toast, setToast] = useState({ open: false, message: "", severity: "success" });
 
   const theme = useMemo(() => createAppTheme(colorMode), [colorMode]);
+  const isMobile = useMediaQuery(theme.breakpoints.down("md"));
   const isDark = colorMode === "dark";
-  const currentDrawerWidth = collapsed ? DRAWER_COLLAPSED_WIDTH : DRAWER_EXPANDED_WIDTH;
+  const currentDrawerWidth = isMobile
+    ? 0
+    : collapsed
+    ? DRAWER_COLLAPSED_WIDTH
+    : DRAWER_EXPANDED_WIDTH;
+
+  const handleSelectTab = useCallback((key) => {
+    setActiveTab(key);
+    setMobileOpen(false);
+  }, []);
 
   const dashboardStats = useMemo(() => {
     const todayKey = new Date().toLocaleDateString("en-CA", {
@@ -209,8 +225,9 @@ export default function App() {
         <AppBar
           position="fixed"
           sx={{
-            width: `calc(100% - ${currentDrawerWidth}px)`,
-            ml: `${currentDrawerWidth}px`,
+            width: { xs: "100%", md: `calc(100% - ${currentDrawerWidth}px)` },
+            ml: { xs: 0, md: `${currentDrawerWidth}px` },
+            pt: "env(safe-area-inset-top)",
             transition: (t) =>
               `width ${t.transitions.duration.standard}ms ${t.transitions.easing.sharp}, margin-left ${t.transitions.duration.standard}ms ${t.transitions.easing.sharp}, ${THEME_TRANSITION}`,
             bgcolor: "background.paper",
@@ -220,12 +237,39 @@ export default function App() {
           }}
           elevation={0}
         >
-          <Toolbar sx={{ justifyContent: "space-between", minHeight: 58 }}>
-            <Typography variant="h6">
-              {NAV_ITEMS.find((i) => i.key === activeTab)?.label || "Quản trị"}
-            </Typography>
+          <Toolbar
+            sx={{
+              justifyContent: "space-between",
+              minHeight: { xs: 54, md: 58 },
+              px: { xs: 1.5, sm: 2.5 },
+              gap: 1,
+            }}
+          >
+            <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+              <IconButton
+                size="small"
+                onClick={() => setMobileOpen(true)}
+                aria-label="Mở menu"
+                sx={{
+                  display: { xs: "inline-flex", md: "none" },
+                  border: 1,
+                  borderColor: "divider",
+                  borderRadius: 2,
+                  p: 0.75,
+                }}
+              >
+                <MenuIcon fontSize="small" />
+              </IconButton>
+              <Typography
+                variant="h6"
+                noWrap
+                sx={{ fontSize: { xs: "0.95rem", sm: "1rem" } }}
+              >
+                {NAV_ITEMS.find((i) => i.key === activeTab)?.label || "Quản trị"}
+              </Typography>
+            </Stack>
 
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
               <Tooltip title={isDark ? "Chuyển sang chế độ sáng" : "Chuyển sang chế độ tối"}>
                 <IconButton
                   onClick={handleToggleColorMode}
@@ -246,6 +290,25 @@ export default function App() {
                 </IconButton>
               </Tooltip>
 
+              <Tooltip title="Làm mới dữ liệu">
+                <IconButton
+                  onClick={() => {
+                    loadAllData();
+                    notify("Đã đồng bộ dữ liệu mới nhất!");
+                  }}
+                  size="small"
+                  sx={{
+                    display: { xs: "inline-flex", sm: "none" },
+                    border: 1,
+                    borderColor: "divider",
+                    borderRadius: 2,
+                    p: 0.75,
+                  }}
+                >
+                  <RefreshIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+
               <Button
                 startIcon={<RefreshIcon fontSize="small" />}
                 size="small"
@@ -254,6 +317,7 @@ export default function App() {
                   loadAllData();
                   notify("Đã đồng bộ dữ liệu mới nhất!");
                 }}
+                sx={{ display: { xs: "none", sm: "inline-flex" } }}
               >
                 Làm mới
               </Button>
@@ -261,9 +325,98 @@ export default function App() {
           </Toolbar>
         </AppBar>
 
+        {/* Mobile slide-in Drawer */}
+        <Drawer
+          variant="temporary"
+          open={mobileOpen}
+          onClose={() => setMobileOpen(false)}
+          ModalProps={{ keepMounted: true }}
+          sx={{
+            display: { xs: "block", md: "none" },
+            "& .MuiDrawer-paper": {
+              width: DRAWER_EXPANDED_WIDTH,
+              maxWidth: "82vw",
+              boxSizing: "border-box",
+              bgcolor: "background.paper",
+              pt: "env(safe-area-inset-top)",
+              pb: "env(safe-area-inset-bottom)",
+            },
+          }}
+        >
+          <Toolbar
+            sx={{
+              minHeight: 54,
+              px: 2,
+              justifyContent: "space-between",
+            }}
+          >
+            <Box sx={{ overflow: "hidden", whiteSpace: "nowrap" }}>
+              <Typography variant="subtitle1" fontWeight={700}>
+                Demo Studio
+              </Typography>
+              <Typography variant="caption" color="secondary.main" fontWeight={600}>
+                D1 · ai_affiliate
+              </Typography>
+            </Box>
+            <IconButton
+              size="small"
+              onClick={() => setMobileOpen(false)}
+              aria-label="Đóng menu"
+              sx={{ border: 1, borderColor: "divider", borderRadius: 1.5 }}
+            >
+              <ChevronLeftIcon fontSize="small" />
+            </IconButton>
+          </Toolbar>
+          <Divider />
+          <List sx={{ px: 1, pt: 1.25 }}>
+            {NAV_ITEMS.map((item) => {
+              const selected = activeTab === item.key;
+              return (
+                <ListItemButton
+                  key={item.key}
+                  selected={selected}
+                  onClick={() => handleSelectTab(item.key)}
+                  sx={{
+                    borderRadius: 2,
+                    mb: 0.5,
+                    py: 1.1,
+                    px: 1.5,
+                    "&.Mui-selected": {
+                      bgcolor: isDark ? "rgba(129, 140, 248, 0.16)" : "#eef2ff",
+                      color: "primary.main",
+                      "&:hover": {
+                        bgcolor: isDark ? "rgba(129, 140, 248, 0.24)" : "#e0e7ff",
+                      },
+                    },
+                  }}
+                >
+                  <ListItemIcon
+                    sx={{
+                      minWidth: 34,
+                      color: selected ? "primary.main" : "text.secondary",
+                    }}
+                  >
+                    {item.icon}
+                  </ListItemIcon>
+                  <ListItemText
+                    primary={item.label}
+                    primaryTypographyProps={{
+                      fontSize: "0.875rem",
+                      fontWeight: selected ? 600 : 500,
+                      noWrap: true,
+                    }}
+                  />
+                </ListItemButton>
+              );
+            })}
+          </List>
+        </Drawer>
+
+        {/* Desktop permanent collapsible Drawer */}
         <Drawer
           variant="permanent"
           sx={{
+            display: { xs: "none", md: "block" },
             width: currentDrawerWidth,
             flexShrink: 0,
             transition: (t) =>
@@ -326,7 +479,7 @@ export default function App() {
                 <ListItemButton
                   key={item.key}
                   selected={selected}
-                  onClick={() => setActiveTab(item.key)}
+                  onClick={() => handleSelectTab(item.key)}
                   sx={{
                     borderRadius: 2,
                     mb: 0.5,
@@ -376,9 +529,18 @@ export default function App() {
           </List>
         </Drawer>
 
-        <Box component="main" sx={{ flexGrow: 1, py: 3 }}>
-          <Toolbar sx={{ minHeight: 58 }} />
-          <Container maxWidth={false} sx={{ px: { xs: 2, sm: 3 } }}>
+        <Box
+          component="main"
+          sx={{
+            flexGrow: 1,
+            minWidth: 0,
+            overflowX: "hidden",
+            pt: { xs: "calc(12px + env(safe-area-inset-top))", md: 3 },
+            pb: { xs: "calc(76px + env(safe-area-inset-bottom))", md: 3 },
+          }}
+        >
+          <Toolbar sx={{ minHeight: { xs: 54, md: 58 } }} />
+          <Container maxWidth={false} sx={{ px: { xs: 1.5, sm: 2.5, md: 3 } }}>
             {activeTab === "dashboard" && (
               <DashboardTab stats={dashboardStats} />
             )}
@@ -548,11 +710,64 @@ export default function App() {
           </Container>
         </Box>
 
+        {/* Mobile Bottom Navigation */}
+        <Paper
+          elevation={3}
+          sx={{
+            display: { xs: "block", md: "none" },
+            position: "fixed",
+            bottom: 0,
+            left: 0,
+            right: 0,
+            zIndex: (t) => t.zIndex.appBar,
+            borderTop: 1,
+            borderColor: "divider",
+            pb: "env(safe-area-inset-bottom)",
+            borderRadius: 0,
+          }}
+        >
+          <BottomNavigation
+            showLabels
+            value={activeTab === "logs" ? false : activeTab}
+            onChange={(_, nextKey) => {
+              if (nextKey) handleSelectTab(nextKey);
+            }}
+            sx={{
+              height: 60,
+              bgcolor: "background.paper",
+              "& .MuiBottomNavigationAction-root": {
+                minWidth: 0,
+                px: 0.5,
+                py: 0.75,
+                color: "text.secondary",
+                "&.Mui-selected": {
+                  color: "primary.main",
+                },
+              },
+              "& .MuiBottomNavigationAction-label": {
+                fontSize: "0.66rem",
+                mt: 0.25,
+                "&.Mui-selected": {
+                  fontSize: "0.68rem",
+                  fontWeight: 600,
+                },
+              },
+            }}
+          >
+            <BottomNavigationAction value="dashboard" label="Tổng quan" icon={<DashboardIcon fontSize="small" />} />
+            <BottomNavigationAction value="products" label="Sản phẩm" icon={<Inventory2Icon fontSize="small" />} />
+            <BottomNavigationAction value="hashtags" label="Hashtags" icon={<TagIcon fontSize="small" />} />
+            <BottomNavigationAction value="prompts" label="Prompts" icon={<AutoFixHighIcon fontSize="small" />} />
+            <BottomNavigationAction value="videos" label="Video" icon={<VideoLibraryIcon fontSize="small" />} />
+          </BottomNavigation>
+        </Paper>
+
         <Snackbar
           open={toast.open}
           autoHideDuration={3000}
           onClose={() => setToast((t) => ({ ...t, open: false }))}
-          anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+          anchorOrigin={{ vertical: "bottom", horizontal: isMobile ? "center" : "right" }}
+          sx={{ bottom: { xs: "calc(70px + env(safe-area-inset-bottom))", md: 24 } }}
         >
           <Alert severity={toast.severity} variant="filled" sx={{ width: "100%" }}>
             {toast.message}

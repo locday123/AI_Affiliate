@@ -25,6 +25,8 @@ import {
   TextField,
   Tooltip,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
@@ -208,6 +210,8 @@ export default function ProductsTab({
 
   const [search, setSearch] = useState("");
   const [filterMode, setFilterMode] = useState("all");
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const [selectedId, setSelectedId] = useState(null);
 
   // Inspector linked hashtags & images cache
@@ -582,7 +586,7 @@ export default function ProductsTab({
           variant="contained"
           startIcon={<AddIcon />}
           onClick={openCreateModal}
-          sx={{ whiteSpace: "nowrap", alignSelf: { xs: "flex-start", md: "auto" } }}
+          sx={{ whiteSpace: "nowrap", alignSelf: { xs: "stretch", md: "auto" } }}
         >
           Thêm sản phẩm
         </Button>
@@ -724,7 +728,7 @@ export default function ProductsTab({
                   </Box>
                 </Stack>
 
-                <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 1.25 }}>
+                <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr 1fr", sm: "repeat(3, 1fr)" }, gap: 1.25 }}>
                   <Paper variant="outlined" sx={{ p: 1.25, borderRadius: 1.5, bgcolor: "background.default" }}>
                     <Typography variant="caption" color="text.secondary">
                       GIÁ BÁN
@@ -822,7 +826,7 @@ export default function ProductsTab({
       )}
 
       {/* CREATE / EDIT PRODUCT DIALOG */}
-      <Dialog open={modalOpen} onClose={() => setModalOpen(false)} maxWidth="md" fullWidth>
+      <Dialog open={modalOpen} onClose={() => setModalOpen(false)} maxWidth="md" fullWidth fullScreen={isMobile}>
         <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <Typography variant="subtitle1" fontWeight={700}>
             {editingProduct ? `Chỉnh sửa sản phẩm #${editingProduct.id}` : "Thêm sản phẩm mới"}
@@ -1069,7 +1073,7 @@ export default function ProductsTab({
       </Dialog>
 
       {/* GALLERY LIGHTBOX DIALOG */}
-      <Dialog open={galleryOpen} onClose={() => setGalleryOpen(false)} maxWidth="sm" fullWidth>
+      <Dialog open={galleryOpen} onClose={() => setGalleryOpen(false)} maxWidth="sm" fullWidth fullScreen={isMobile}>
         <DialogTitle
           sx={{
             display: "flex",

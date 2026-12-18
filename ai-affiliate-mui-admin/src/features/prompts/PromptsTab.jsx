@@ -20,6 +20,8 @@ import {
   TextField,
   Tooltip,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import CloseIcon from "@mui/icons-material/Close";
@@ -108,6 +110,8 @@ export default function PromptsTab({
   onDelete,
   onNotify,
 }) {
+  const muiTheme = useTheme();
+  const isMobile = useMediaQuery(muiTheme.breakpoints.down("sm"));
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all"); // all | script | image
   const [statusFilter, setStatusFilter] = useState("all"); // all | active | inactive
@@ -663,6 +667,7 @@ export default function PromptsTab({
         onClose={() => !submitting && setEditorOpen(false)}
         maxWidth="md"
         fullWidth
+        fullScreen={isMobile}
         PaperProps={{
           sx: { borderRadius: 2.5, backgroundImage: "none" },
         }}
@@ -960,6 +965,7 @@ export default function PromptsTab({
         onClose={() => setViewingPrompt(null)}
         maxWidth="md"
         fullWidth
+        fullScreen={isMobile}
         PaperProps={{
           sx: { borderRadius: 2.5, backgroundImage: "none" },
         }}

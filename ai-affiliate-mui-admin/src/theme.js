@@ -82,12 +82,23 @@ export function createAppTheme(mode = "light") {
     components: {
       MuiCssBaseline: {
         styleOverrides: {
+          html: {
+            overflowX: "hidden",
+            WebkitTextSizeAdjust: "100%",
+          },
           body: {
             fontSize: "0.8125rem",
+            overflowX: "hidden",
+            WebkitTapHighlightColor: "transparent",
+            overscrollBehaviorY: "contain",
             transition: THEME_TRANSITION,
           },
           code: {
             fontSize: "0.78rem",
+            wordBreak: "break-word",
+          },
+          img: {
+            maxWidth: "100%",
           },
         },
       },
@@ -117,6 +128,23 @@ export function createAppTheme(mode = "light") {
           }),
         },
       },
+      MuiDialog: {
+        styleOverrides: {
+          paper: {
+            "@media (max-width:600px)": {
+              margin: 12,
+              width: "calc(100% - 24px)",
+              maxHeight: "calc(100dvh - 24px)",
+              "&.MuiDialog-paperFullScreen": {
+                margin: 0,
+                width: "100%",
+                maxHeight: "100dvh",
+                borderRadius: 0,
+              },
+            },
+          },
+        },
+      },
       MuiOutlinedInput: {
         styleOverrides: {
           root: ({ theme }) => ({
@@ -124,6 +152,10 @@ export function createAppTheme(mode = "light") {
             borderRadius: 8,
             fontSize: "0.8125rem",
             transition: THEME_TRANSITION,
+            // Tránh iOS Safari tự zoom khi focus input (< 16px)
+            "@media (max-width:600px)": {
+              fontSize: "16px",
+            },
             "& fieldset": {
               borderColor: isDark ? "#334155" : "#cbd5e1",
               transition: THEME_TRANSITION,
@@ -170,8 +202,16 @@ export function createAppTheme(mode = "light") {
           root: {
             borderRadius: 8,
             fontSize: "0.8125rem",
+            touchAction: "manipulation",
             transition:
               "background-color 2.0s cubic-bezier(0.37, 0, 0.63, 1), color 2.0s cubic-bezier(0.37, 0, 0.63, 1), border-color 2.0s cubic-bezier(0.37, 0, 0.63, 1), transform 0.2s ease",
+          },
+        },
+      },
+      MuiIconButton: {
+        styleOverrides: {
+          root: {
+            touchAction: "manipulation",
           },
         },
       },
