@@ -74,6 +74,22 @@ export const d1Api = {
       method: "POST",
       body: JSON.stringify({ source, folder }),
     }),
+  // Quản lý nhiều tài khoản Cloudflare (token mã hóa AES-GCM trong D1)
+  listCfAccounts: () => request("/api/cf-accounts"),
+  createCfAccount: (payload) =>
+    request("/api/cf-accounts", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateCfAccount: (id, payload) =>
+    request(`/api/cf-accounts/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteCfAccount: (id) =>
+    request(`/api/cf-accounts/${id}`, {
+      method: "DELETE",
+    }),
   // Theo dõi quota Neurons Cloudflare Workers AI theo ngày UTC
   getAiUsageToday: (hasSecondary = true) =>
     request(`/api/ai-usage/today?has_secondary=${hasSecondary ? "1" : "0"}`),

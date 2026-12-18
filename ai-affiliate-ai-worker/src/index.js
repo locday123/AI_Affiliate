@@ -541,12 +541,34 @@ function jsonErrorWithMeta(message, status = 400, extra = {}) {
   });
 }
 
+const DEFAULT_D1_API_BASE_URL = "https://ai-affiliate-server.xuanloc060393phu.workers.dev";
+
+async function loadManagedCfAccounts(env) {
+  const internalKey = String(env?.CF_TOKEN_ENCRYPTION_KEY || "").trim();
+  if (!internalKey) return [];
+  const baseUrl = String(env?.D1_API_BASE_URL || DEFAULT_D1_API_BASE_URL).replace(/\/+$/, "");
+  try {
+    const res = await fetch(`${baseUrl}/api/cf-accounts/internal`, {
+      method: "GET",
+      headers: {
+        "X-Internal-Key": internalKey,
+      },
+    });
+    if (!res.ok) return [];
+    const json = await res.json();
+    if (!json?.success || !Array.isArray(json.data)) return [];
+    return json.data.filter((a) => a && a.account_id && a.api_token);
+  } catch (_) {
+    return [];
+  }
+}
+
 async function handleGenerateImage(env, body) {
   const cfRestAccountId = String(env?.CF_AI_ACCOUNT_ID || "").trim();
   const cfRestToken = String(env?.CF_AI_API_TOKEN || "").trim();
   const useRestAccount = Boolean(cfRestAccountId && cfRestToken);
 
-  if (!useRestAccount && !env?.AI) {
+  if (!useRestAccount && !env?.AI && !env?.CF_TOKEN_ENCRYPTION_KEY) {
     return jsonError(
       'Chưa cấu hình binding [ai] = "AI" hoặc bộ secret CF_AI_ACCOUNT_ID / CF_AI_API_TOKEN trên ai-affiliate-ai-worker.',
       500
@@ -570,24 +592,88 @@ async function handleGenerateImage(env, body) {
     ? rawPromptModel
     : String(env?.CF_IMAGE_MODEL || DEFAULT_CF_IMAGE_MODEL).trim();
 
+  const managedAccounts = await loadManagedCfAccounts(env);
   const rawMode = String(body?.account_mode || "auto").trim().toLowerCase();
-  const accountMode = ["auto", "secondary", "main"].includes(rawMode) ? rawMode : "auto";
+  const isSpecificD1 = rawMode.startsWith("d1_") || rawMode.startsWith("d1:");
+  const targetD1Label = isSpecificD1 ? rawMode.replace(":", "_") : "";
 
-  if (accountMode === "secondary" && !useRestAccount) {
-    return jsonError("Chưa cấu hình CF_AI_ACCOUNT_ID / CF_AI_API_TOKEN cho Tài khoản Phụ (REST).", 400);
-  }
-  if (accountMode === "main" && !env?.AI) {
-    return jsonError('Chưa cấu hình binding [ai] = "AI" cho Tài khoản Chính.', 400);
+  const candidates = [];
+  if (isSpecificD1) {
+    const found = managedAccounts.find((a) => a.account_label === targetD1Label);
+    if (!found) {
+      return jsonError(`Không tìm thấy hoặc tài khoản ${targetD1Label} đang tắt.`, 400);
+    }
+    candidates.push({
+      type: "d1_rest",
+      account_label: found.account_label,
+      display_name: found.label,
+      account_id: found.account_id,
+      api_token: found.api_token,
+      source: `cloudflare-d1:${found.label}`,
+    });
+  } else if (rawMode === "secondary") {
+    if (!useRestAccount) {
+      return jsonError("Chưa cấu hình CF_AI_ACCOUNT_ID / CF_AI_API_TOKEN cho TK Phụ (env).", 400);
+    }
+    candidates.push({
+      type: "env_rest",
+      account_label: "secondary_rest",
+      display_name: "TK Phụ (REST)",
+      account_id: cfRestAccountId,
+      api_token: cfRestToken,
+      source: "cloudflare-rest-secondary",
+    });
+  } else if (rawMode === "main") {
+    if (!env?.AI) {
+      return jsonError('Chưa cấu hình binding [ai] = "AI" cho TK Chính.', 400);
+    }
+    candidates.push({
+      type: "binding",
+      account_label: "main_binding",
+      display_name: "TK Chính (Binding)",
+      source: "cloudflare-binding",
+    });
+  } else {
+    // auto: Ưu tiên toàn bộ tài khoản đang bật trong D1 (theo priority), rồi TK Phụ (env), cuối cùng TK Chính (binding)
+    for (const acc of managedAccounts) {
+      candidates.push({
+        type: "d1_rest",
+        account_label: acc.account_label,
+        display_name: acc.label,
+        account_id: acc.account_id,
+        api_token: acc.api_token,
+        source: `cloudflare-d1:${acc.label}`,
+      });
+    }
+    if (useRestAccount && !managedAccounts.some((a) => a.account_id === cfRestAccountId)) {
+      candidates.push({
+        type: "env_rest",
+        account_label: "secondary_rest",
+        display_name: "TK Phụ (REST)",
+        account_id: cfRestAccountId,
+        api_token: cfRestToken,
+        source: "cloudflare-rest-secondary",
+      });
+    }
+    if (env?.AI) {
+      candidates.push({
+        type: "binding",
+        account_label: "main_binding",
+        display_name: "TK Chính (Binding)",
+        source: "cloudflare-binding",
+      });
+    }
   }
 
-  const preferSecondary = accountMode === "secondary" || (accountMode === "auto" && useRestAccount);
-  const allowFallback = accountMode === "auto" && useRestAccount && Boolean(env?.AI);
+  if (candidates.length === 0) {
+    return jsonError("Không có tài khoản Cloudflare Workers AI nào khả dụng.", 400);
+  }
 
   const steps = Math.min(Math.max(Math.round(Number(body?.steps || 4)), 1), 8);
   let cfRes;
   let usedReference = false;
-  let usedSource = preferSecondary ? "cloudflare-rest-secondary" : "cloudflare-binding";
-  let usedAccountLabel = preferSecondary ? "secondary_rest" : "main_binding";
+  let usedSource = candidates[0].source;
+  let usedAccountLabel = candidates[0].account_label;
   let usedModel = modelId;
   const exhaustedAccounts = [];
 
@@ -628,63 +714,55 @@ async function handleGenerateImage(env, body) {
     });
   };
 
-  try {
-    if (preferSecondary) {
-      // Tài khoản phụ dùng REST API (mặc định text-to-image JSON payload)
-      const restModel =
-        modelId === "@cf/black-forest-labs/flux-2-dev"
-          ? "@cf/black-forest-labs/flux-1-schnell"
-          : modelId;
-      usedModel = restModel;
-      cfRes = await runCfWorkersAiRest(cfRestAccountId, cfRestToken, restModel, {
-        prompt: finalPrompt,
-        steps,
-      });
-    } else {
-      cfRes = await runWithBinding();
-    }
-  } catch (aiErr) {
-    if (isCfQuotaError(aiErr)) {
-      exhaustedAccounts.push(preferSecondary ? "secondary_rest" : "main_binding");
-    }
-    // Chỉ fallback sang binding chính khi đang ở chế độ auto
-    if (allowFallback) {
-      try {
+  let lastErr = null;
+  let allQuotaErrors = true;
+  let succeeded = false;
+
+  for (const cand of candidates) {
+    try {
+      if (cand.type === "binding") {
         usedModel = modelId;
         cfRes = await runWithBinding();
-        usedSource = "cloudflare-binding-fallback";
-        usedAccountLabel = "main_binding";
-      } catch (fallbackErr) {
-        if (isCfQuotaError(fallbackErr)) {
-          exhaustedAccounts.push("main_binding");
-        }
-        const rawMsg = String(fallbackErr?.message || aiErr?.message || fallbackErr || "");
-        if (isCfQuotaError(fallbackErr) || isCfQuotaError(aiErr)) {
-          return jsonErrorWithMeta(
-            "Cả 2 tài khoản Cloudflare Workers AI đều đã chạm hạn mức 10.000 Neurons/ngày (mã 4006).",
-            429,
-            {
-              error_code: 4006,
-              exhausted_accounts: Array.from(new Set(exhaustedAccounts)),
-            }
-          );
-        }
-        return jsonError(`Lỗi Cloudflare Workers AI (${modelId}): ${rawMsg.slice(0, 300)}`, 502);
+      } else {
+        const restModel =
+          modelId === "@cf/black-forest-labs/flux-2-dev"
+            ? "@cf/black-forest-labs/flux-1-schnell"
+            : modelId;
+        usedModel = restModel;
+        cfRes = await runCfWorkersAiRest(cand.account_id, cand.api_token, restModel, {
+          prompt: finalPrompt,
+          steps,
+        });
       }
-    } else {
-      const rawMsg = String(aiErr?.message || aiErr || "");
-      if (isCfQuotaError(aiErr)) {
-        return jsonErrorWithMeta(
-          "Đã chạm hạn mức miễn phí 10.000 Neurons/ngày của Cloudflare Workers AI (mã 4006). Reset mỗi ngày lúc 07:00 sáng VN (00:00 UTC) — hoặc tạm dùng nút Tải ảnh lên.",
-          429,
-          {
-            error_code: 4006,
-            exhausted_accounts: Array.from(new Set(exhaustedAccounts)),
-          }
-        );
+      usedSource = cand.source;
+      usedAccountLabel = cand.account_label;
+      succeeded = true;
+      break;
+    } catch (err) {
+      lastErr = err;
+      if (isCfQuotaError(err)) {
+        exhaustedAccounts.push(cand.account_label);
+      } else {
+        allQuotaErrors = false;
       }
-      return jsonError(`Lỗi Cloudflare Workers AI (${modelId}): ${rawMsg.slice(0, 300)}`, 502);
     }
+  }
+
+  if (!succeeded) {
+    const rawMsg = String(lastErr?.message || lastErr || "");
+    if (allQuotaErrors && exhaustedAccounts.length > 0) {
+      return jsonErrorWithMeta(
+        exhaustedAccounts.length > 1
+          ? `Tất cả ${exhaustedAccounts.length} tài khoản Cloudflare Workers AI đều đã chạm hạn mức 10.000 Neurons/ngày (mã 4006).`
+          : "Tài khoản Cloudflare Workers AI đã chọn đang chạm hạn mức 10.000 Neurons/ngày (mã 4006).",
+        429,
+        {
+          error_code: 4006,
+          exhausted_accounts: Array.from(new Set(exhaustedAccounts)),
+        }
+      );
+    }
+    return jsonError(`Lỗi Cloudflare Workers AI (${modelId}): ${rawMsg.slice(0, 300)}`, 502);
   }
 
   let dataUrl = "";
@@ -878,29 +956,59 @@ async function handleGetCfUsage(env) {
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0)
   ).toISOString();
 
-  const secondaryAccountId = env?.CF_AI_ACCOUNT_ID || "";
-  const secondaryToken = env?.CF_AI_ANALYTICS_TOKEN || env?.CF_AI_API_TOKEN || "";
-  const mainAccountId = env?.CF_MAIN_ACCOUNT_ID || "";
-  const mainToken = env?.CF_MAIN_ANALYTICS_TOKEN || "";
+  const managedAccounts = await loadManagedCfAccounts(env);
+  const seenAccountIds = new Set();
+  const tasks = [];
 
-  const [secondary, main] = await Promise.all([
-    fetchCfAccountNeuronsToday(
-      secondaryAccountId,
-      secondaryToken,
-      dateUtc,
-      "TK Phụ (REST)",
-      "secondary_rest"
-    ),
-    fetchCfAccountNeuronsToday(
-      mainAccountId,
-      mainToken,
-      dateUtc,
-      "TK Chính (Binding)",
-      "main_binding"
-    ),
-  ]);
+  for (const acc of managedAccounts) {
+    seenAccountIds.add(acc.account_id);
+    tasks.push(
+      fetchCfAccountNeuronsToday(
+        acc.account_id,
+        acc.api_token,
+        dateUtc,
+        acc.label,
+        acc.account_label
+      )
+    );
+  }
 
-  const liveAccounts = [secondary, main].filter((a) => a.ok);
+  const secondaryAccountId = String(env?.CF_AI_ACCOUNT_ID || "").trim();
+  const secondaryToken = String(env?.CF_AI_ANALYTICS_TOKEN || env?.CF_AI_API_TOKEN || "").trim();
+  if (secondaryAccountId && !seenAccountIds.has(secondaryAccountId)) {
+    seenAccountIds.add(secondaryAccountId);
+    tasks.push(
+      fetchCfAccountNeuronsToday(
+        secondaryAccountId,
+        secondaryToken,
+        dateUtc,
+        "TK Phụ (REST)",
+        "secondary_rest"
+      )
+    );
+  }
+
+  const mainAccountId = String(env?.CF_MAIN_ACCOUNT_ID || "").trim();
+  const mainToken = String(env?.CF_MAIN_ANALYTICS_TOKEN || "").trim();
+  if ((mainAccountId && !seenAccountIds.has(mainAccountId)) || tasks.length === 0) {
+    tasks.push(
+      fetchCfAccountNeuronsToday(
+        mainAccountId,
+        mainToken,
+        dateUtc,
+        "TK Chính (Binding)",
+        "main_binding"
+      )
+    );
+  }
+
+  const accountsList = await Promise.all(tasks);
+  const accountsMap = {};
+  for (const a of accountsList) {
+    accountsMap[a.account_label] = a;
+  }
+
+  const liveAccounts = accountsList.filter((a) => a.ok);
   const totalLimit = liveAccounts.length > 0
     ? liveAccounts.reduce((acc, a) => acc + a.daily_limit, 0)
     : 0;
@@ -919,10 +1027,8 @@ async function handleGetCfUsage(env) {
     total_limit: totalLimit,
     total_used_neurons: totalUsed,
     total_remaining_neurons: totalRemaining,
-    accounts: {
-      secondary_rest: secondary,
-      main_binding: main,
-    },
+    accounts_list: accountsList,
+    accounts: accountsMap,
   });
 }
 
@@ -940,7 +1046,7 @@ export default {
         return jsonOk({
           service: "ai-affiliate-ai-worker",
           mode: "standalone-ai-api",
-          version: "v22",
+          version: "v23",
           ai_provider: "openrouter",
           has_openrouter_key: Boolean(env?.OPENROUTER_API_KEY),
           openrouter_model: env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL,
@@ -949,6 +1055,7 @@ export default {
           has_cf_ai_rest_token: Boolean(env?.CF_AI_ACCOUNT_ID && env?.CF_AI_API_TOKEN),
           has_cf_main_analytics: Boolean(env?.CF_MAIN_ACCOUNT_ID && env?.CF_MAIN_ANALYTICS_TOKEN),
           has_cf_secondary_analytics: Boolean(env?.CF_AI_ACCOUNT_ID && (env?.CF_AI_ANALYTICS_TOKEN || env?.CF_AI_API_TOKEN)),
+          has_cf_d1_encryption_key: Boolean(env?.CF_TOKEN_ENCRYPTION_KEY),
           cf_image_model: env?.CF_IMAGE_MODEL || DEFAULT_CF_IMAGE_MODEL,
           has_elevenlabs_key: Boolean(env?.ELEVENLABS_API_KEY),
           default_voice_id: env?.ELEVENLABS_VOICE_ID || "EXAVITQu4vr4xnSDxMaL",

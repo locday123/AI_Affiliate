@@ -15,6 +15,13 @@ import {
 } from "./routes/products.js";
 import { handleGetVideoImages, handleSyncVideoImages } from "./routes/videoImages.js";
 import { handleGetAiUsageToday, handleLogAiUsage } from "./routes/aiUsage.js";
+import {
+  handleCreateCfAccount,
+  handleDeleteCfAccount,
+  handleInternalListCfAccounts,
+  handleListCfAccounts,
+  handleUpdateCfAccount,
+} from "./routes/cfAccounts.js";
 import { handleActivePromptByKey } from "./routes/prompts.js";
 import { handleUploadImageFromUrl, handleUploadProductImage } from "./routes/upload.js";
 import {
@@ -47,7 +54,7 @@ export default {
         return jsonOk({
           service: "ai-affiliate-server",
           database: "ai_affiliate",
-          version: "v15",
+          version: "v16",
         });
       }
 
@@ -92,6 +99,29 @@ export default {
         }
         if (request.method === "DELETE") {
           return handleDeleteSchedule(env, scheduleId);
+        }
+      }
+
+      // Quản lý nhiều tài khoản Cloudflare (token mã hóa AES-GCM)
+      if (path === "/api/cf-accounts/internal" && request.method === "GET") {
+        return handleInternalListCfAccounts(request, env);
+      }
+      if (path === "/api/cf-accounts") {
+        if (request.method === "GET") return handleListCfAccounts(env);
+        if (request.method === "POST") {
+          const body = await request.json();
+          return handleCreateCfAccount(env, body);
+        }
+      }
+      const cfAccountItemMatch = path.match(/^\/api\/cf-accounts\/(\d+)$/);
+      if (cfAccountItemMatch) {
+        const accId = cfAccountItemMatch[1];
+        if (request.method === "PATCH" || request.method === "PUT") {
+          const body = await request.json();
+          return handleUpdateCfAccount(env, accId, body);
+        }
+        if (request.method === "DELETE") {
+          return handleDeleteCfAccount(env, accId);
         }
       }
 

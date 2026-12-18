@@ -54,6 +54,9 @@ function estimateFluxSchnellNeurons(steps = 4) {
 
 function normalizeAccountLabel(raw) {
   const v = String(raw || "").trim().toLowerCase();
+  if (v.startsWith("d1_") || v.startsWith("d1:")) {
+    return v.replace(":", "_");
+  }
   if (
     v === "secondary_rest" ||
     v.includes("secondary") ||
@@ -158,6 +161,11 @@ async function buildTodaySummary(env, hasSecondary = true) {
     accounts: {
       secondary_rest: secondary,
       main_binding: main,
+      ...Object.fromEntries(
+        Array.from(byAccount.entries())
+          .filter(([k]) => k.startsWith("d1_"))
+          .map(([k]) => [k, buildAccountStats(k, k.toUpperCase())])
+      ),
     },
     recent_logs: data.recent,
   };

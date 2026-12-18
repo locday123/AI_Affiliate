@@ -43,6 +43,7 @@ import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import RecordVoiceOverIcon from "@mui/icons-material/RecordVoiceOver";
 import RefreshIcon from "@mui/icons-material/Refresh";
+import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import SaveIcon from "@mui/icons-material/Save";
 import ScheduleIcon from "@mui/icons-material/Schedule";
 import SearchIcon from "@mui/icons-material/Search";
@@ -164,6 +165,15 @@ export default function VideosTab({
   const [imageBatchCount, setImageBatchCount] = useState(1);
   const [imageSteps, setImageSteps] = useState(4);
   const [imageAccountMode, setImageAccountMode] = useState("auto");
+  const [cfAccounts, setCfAccounts] = useState([]);
+  const [cfModalOpen, setCfModalOpen] = useState(false);
+  const [cfSaving, setCfSaving] = useState(false);
+  const [cfForm, setCfForm] = useState({
+    label: "",
+    account_id: "",
+    api_token: "",
+    priority: 10,
+  });
   const [aiUsage, setAiUsage] = useState(null);
   const [cfUsage, setCfUsage] = useState(null);
   const [loadingAiUsage, setLoadingAiUsage] = useState(false);
@@ -217,15 +227,19 @@ export default function VideosTab({
           }
         } catch (_) {}
       }
-      const [cfRes, d1Res] = await Promise.allSettled([
+      const [cfRes, d1Res, accRes] = await Promise.allSettled([
         aiApi.getCfUsage(),
         d1Api.getAiUsageToday(secondaryEnabled),
+        d1Api.listCfAccounts(),
       ]);
       if (cfRes.status === "fulfilled" && cfRes.value?.data) {
         setCfUsage(cfRes.value.data);
       }
       if (d1Res.status === "fulfilled" && d1Res.value?.data) {
         setAiUsage(d1Res.value.data);
+      }
+      if (accRes.status === "fulfilled" && Array.isArray(accRes.value?.data)) {
+        setCfAccounts(accRes.value.data);
       }
     } catch (_) {
       // Bỏ qua lỗi tạm để không chặn giao diện studio
@@ -240,6 +254,54 @@ export default function VideosTab({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drawerOpen, drawerTab]);
+
+  const handleAddCfAccount = async () => {
+    if (!cfForm.label.trim() || !cfForm.account_id.trim() || !cfForm.api_token.trim()) {
+      notify("Vui lòng nhập đủ Tên gợi nhớ, Account ID và API Token", "warning");
+      return;
+    }
+    setCfSaving(true);
+    try {
+      await d1Api.createCfAccount({
+        label: cfForm.label.trim(),
+        account_id: cfForm.account_id.trim(),
+        api_token: cfForm.api_token.trim(),
+        priority: Number(cfForm.priority || 10),
+        is_active: 1,
+      });
+      setCfForm({ label: "", account_id: "", api_token: "", priority: 10 });
+      notify("Đã lưu tài khoản Cloudflare (token đã mã hóa AES-GCM)!", "success");
+      await loadAiUsage(true);
+    } catch (err) {
+      notify(err.message || "Lỗi thêm tài khoản Cloudflare", "error");
+    } finally {
+      setCfSaving(false);
+    }
+  };
+
+  const handleToggleCfAccount = async (acc) => {
+    try {
+      await d1Api.updateCfAccount(acc.id, {
+        is_active: Number(acc.is_active) === 1 ? 0 : 1,
+      });
+      await loadAiUsage(true);
+    } catch (err) {
+      notify(err.message || "Lỗi cập nhật trạng thái tài khoản", "error");
+    }
+  };
+
+  const handleDeleteCfAccount = async (acc) => {
+    try {
+      await d1Api.deleteCfAccount(acc.id);
+      if (imageAccountMode === `d1_${acc.id}`) {
+        setImageAccountMode("auto");
+      }
+      notify(`Đã xóa tài khoản "${acc.label}"`, "info");
+      await loadAiUsage(true);
+    } catch (err) {
+      notify(err.message || "Lỗi xóa tài khoản", "error");
+    }
+  };
 
   const notify = (msg, severity = "success") => {
     if (typeof onNotify === "function") onNotify(msg, severity);
@@ -1720,7 +1782,11 @@ export default function VideosTab({
                       Tạo ảnh AI &amp; Thêm cảnh
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
-                      Cloudflare Workers AI · {hasSecondaryCf ? "20.000" : "10.000"} Neurons/ngày
+                      Cloudflare Workers AI · {(
+                        Array.isArray(cfUsage?.accounts_list) && cfUsage.accounts_list.length > 0
+                          ? cfUsage.accounts_list.length * 10000
+                          : hasSecondaryCf ? 20000 : 10000
+                      ).toLocaleString("vi-VN")} Neurons/ngày
                     </Typography>
                   </Box>
 
@@ -1750,6 +1816,15 @@ export default function VideosTab({
                         <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10 }}>
                           Reset 07:00
                         </Typography>
+                        <Tooltip title="Quản lý danh sách tài khoản Cloudflare">
+                          <IconButton
+                            size="small"
+                            onClick={() => setCfModalOpen(true)}
+                            sx={{ p: 0.25 }}
+                          >
+                            <SettingsOutlinedIcon sx={{ fontSize: 14 }} />
+                          </IconButton>
+                        </Tooltip>
                         <Tooltip title="Làm mới quota">
                           <span>
                             <IconButton
@@ -1802,10 +1877,15 @@ export default function VideosTab({
                         return null;
                       };
 
-                      const mergedAccounts = [
-                        ...(hasSecondaryCf ? [pickAccount("secondary_rest", "TK Phụ (REST)")] : []),
-                        pickAccount("main_binding", "TK Chính (Binding)"),
-                      ].filter(Boolean);
+                      const dynamicLabels = Array.isArray(cfUsage?.accounts_list) && cfUsage.accounts_list.length > 0
+                        ? cfUsage.accounts_list.map((a) => [a.account_label, a.display_name])
+                        : [
+                            ...(hasSecondaryCf ? [["secondary_rest", "TK Phụ (REST)"]] : []),
+                            ["main_binding", "TK Chính (Binding)"],
+                          ];
+                      const mergedAccounts = dynamicLabels
+                        .map(([lbl, name]) => pickAccount(lbl, name))
+                        .filter(Boolean);
 
                       const totalLimit = mergedAccounts.reduce((acc, a) => acc + a.daily_limit, 0) || (hasSecondaryCf ? 20000 : 10000);
                       const totalUsed = Math.round(mergedAccounts.reduce((acc, a) => acc + a.used_neurons, 0) * 10) / 10;
@@ -1978,7 +2058,14 @@ export default function VideosTab({
                       onChange={(e) => setImageAccountMode(e.target.value)}
                     >
                       <MenuItem value="auto">Tự động</MenuItem>
-                      <MenuItem value="secondary">TK Phụ</MenuItem>
+                      {cfAccounts
+                        .filter((a) => Number(a.is_active) === 1)
+                        .map((a) => (
+                          <MenuItem key={`d1_${a.id}`} value={`d1_${a.id}`}>
+                            {a.label} ({a.token_hint})
+                          </MenuItem>
+                        ))}
+                      {hasSecondaryCf && <MenuItem value="secondary">TK Phụ</MenuItem>}
                       <MenuItem value="main">TK Chính</MenuItem>
                     </Select>
                   </FormControl>
@@ -2504,7 +2591,130 @@ export default function VideosTab({
                         >
                           {block.value}
                         </Box>
-                      </Box>
+                  
+      {/* DIALOG QUẢN LÝ NHIỀU TÀI KHOẢN CLOUDFLARE (D1 + MÃ HÓA AES-GCM) */}
+      <Dialog
+        open={cfModalOpen}
+        onClose={() => setCfModalOpen(false)}
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", pb: 1 }}>
+          <Typography variant="subtitle1" fontWeight={700}>
+            Quản lý tài khoản Cloudflare (D1)
+          </Typography>
+          <IconButton size="small" onClick={() => setCfModalOpen(false)}>
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent dividers>
+          <Stack spacing={2}>
+            <Typography variant="caption" color="text.secondary">
+              Token được mã hóa <strong>AES-GCM</strong> bằng secret <code>CF_TOKEN_ENCRYPTION_KEY</code> trước khi lưu vào D1 và không bao giờ trả bản rõ về trình duyệt.
+            </Typography>
+
+            <Paper variant="outlined" sx={{ p: 1.75, borderRadius: 2 }}>
+              <Typography variant="caption" fontWeight={700} sx={{ display: "block", mb: 1.25 }}>
+                Thêm tài khoản mới
+              </Typography>
+              <Stack spacing={1.25}>
+                <Box sx={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 1 }}>
+                  <TextField
+                    size="small"
+                    label="Tên gợi nhớ"
+                    placeholder="VD: TK Phụ 2"
+                    value={cfForm.label}
+                    onChange={(e) => setCfForm((p) => ({ ...p, label: e.target.value }))}
+                    fullWidth
+                  />
+                  <TextField
+                    size="small"
+                    type="number"
+                    label="Ưu tiên"
+                    value={cfForm.priority}
+                    onChange={(e) => setCfForm((p) => ({ ...p, priority: e.target.value }))}
+                    fullWidth
+                  />
+                </Box>
+                <TextField
+                  size="small"
+                  label="Account ID (32 ký tự)"
+                  value={cfForm.account_id}
+                  onChange={(e) => setCfForm((p) => ({ ...p, account_id: e.target.value }))}
+                  fullWidth
+                />
+                <TextField
+                  size="small"
+                  type="password"
+                  label="API Token (Workers AI + Account Analytics: Read)"
+                  value={cfForm.api_token}
+                  onChange={(e) => setCfForm((p) => ({ ...p, api_token: e.target.value }))}
+                  fullWidth
+                />
+                <Button
+                  variant="contained"
+                  size="small"
+                  startIcon={cfSaving ? <CircularProgress size={14} color="inherit" /> : <AddIcon />}
+                  disabled={cfSaving}
+                  onClick={handleAddCfAccount}
+                  sx={{ alignSelf: "flex-end" }}
+                >
+                  {cfSaving ? "Đang lưu..." : "Thêm tài khoản"}
+                </Button>
+              </Stack>
+            </Paper>
+
+            <Divider />
+
+            <Stack spacing={1}>
+              <Typography variant="caption" fontWeight={700}>
+                Danh sách đã lưu ({cfAccounts.length})
+              </Typography>
+              {cfAccounts.length === 0 ? (
+                <Typography variant="caption" color="text.secondary">
+                  Chưa có tài khoản nào trong D1. Hiện hệ thống vẫn dùng các secret env mặc định (TK Phụ / TK Chính).
+                </Typography>
+              ) : (
+                cfAccounts.map((acc) => (
+                  <Paper
+                    key={acc.id}
+                    variant="outlined"
+                    sx={{ p: 1.25, borderRadius: 1.5, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}
+                  >
+                    <Box sx={{ minWidth: 0 }}>
+                      <Stack direction="row" spacing={0.75} alignItems="center">
+                        <Typography variant="body2" fontWeight={700} noWrap>
+                          {acc.label}
+                        </Typography>
+                        <Chip size="small" label={`Ưu tiên ${acc.priority}`} sx={{ height: 18, fontSize: 10 }} />
+                      </Stack>
+                      <Typography variant="caption" color="text.secondary" sx={{ display: "block" }} noWrap>
+                        ID: {acc.account_id.slice(0, 6)}...{acc.account_id.slice(-6)} · Token: {acc.token_hint}
+                      </Typography>
+                    </Box>
+                    <Stack direction="row" spacing={0.5} alignItems="center" flexShrink={0}>
+                      <Switch
+                        size="small"
+                        checked={Number(acc.is_active) === 1}
+                        onChange={() => handleToggleCfAccount(acc)}
+                      />
+                      <Tooltip title="Xóa tài khoản">
+                        <IconButton size="small" color="error" onClick={() => handleDeleteCfAccount(acc)}>
+                          <DeleteOutlineIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    </Stack>
+                  </Paper>
+                ))
+              )}
+            </Stack>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setCfModalOpen(false)}>Đóng</Button>
+        </DialogActions>
+      </Dialog>
+    </Box>
                     ))}
                 </Stack>
               </DialogContent>
