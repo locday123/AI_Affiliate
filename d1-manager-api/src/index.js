@@ -14,6 +14,7 @@ import {
   handleSyncProductImages,
 } from "./routes/products.js";
 import { handleGetVideoImages, handleSyncVideoImages } from "./routes/videoImages.js";
+import { handleGetAiUsageToday, handleLogAiUsage } from "./routes/aiUsage.js";
 import { handleActivePromptByKey } from "./routes/prompts.js";
 import { handleUploadImageFromUrl, handleUploadProductImage } from "./routes/upload.js";
 import {
@@ -46,7 +47,7 @@ export default {
         return jsonOk({
           service: "ai-affiliate-server",
           database: "ai_affiliate",
-          version: "v14",
+          version: "v15",
         });
       }
 
@@ -92,6 +93,15 @@ export default {
         if (request.method === "DELETE") {
           return handleDeleteSchedule(env, scheduleId);
         }
+      }
+
+      // Theo dõi quota Neurons Workers AI theo ngày UTC: GET /api/ai-usage/today | POST /api/ai-usage/log
+      if (path === "/api/ai-usage/today" && request.method === "GET") {
+        return handleGetAiUsageToday(env, url);
+      }
+      if (path === "/api/ai-usage/log" && request.method === "POST") {
+        const body = await request.json();
+        return handleLogAiUsage(env, body);
       }
 
       // Lưu ảnh AI tạo (URL hoặc base64) lên Cloudinary: POST /api/upload/image-from-url

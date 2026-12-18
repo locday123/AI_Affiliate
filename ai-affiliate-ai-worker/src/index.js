@@ -515,6 +515,32 @@ async function runCfWorkersAiRest(accountId, apiToken, modelId, payload) {
   return await res.arrayBuffer();
 }
 
+function estimateCfNeurons(modelId, steps = 4) {
+  const s = Math.min(Math.max(Math.round(Number(steps || 4)), 1), 8);
+  if (String(modelId || "").includes("flux-1-schnell")) {
+    return Math.round((19.2 + 4 * s * 9.6) * 10) / 10;
+  }
+  return Math.round((19.2 + 4 * s * 9.6) * 10) / 10;
+}
+
+function isCfQuotaError(err) {
+  const rawMsg = String(err?.message || err || "").toLowerCase();
+  return (
+    rawMsg.includes("4006") ||
+    rawMsg.includes("10,000 neurons") ||
+    rawMsg.includes("daily free allocation")
+  );
+}
+
+function jsonErrorWithMeta(message, status = 400, extra = {}) {
+  return new Response(JSON.stringify({ success: false, error: message, ...extra }), {
+    status,
+    headers: applyCorsHeaders({
+      "Content-Type": "application/json; charset=utf-8",
+    }),
+  });
+}
+
 async function handleGenerateImage(env, body) {
   const cfRestAccountId = String(env?.CF_AI_ACCOUNT_ID || "").trim();
   const cfRestToken = String(env?.CF_AI_API_TOKEN || "").trim();
@@ -538,15 +564,19 @@ async function handleGenerateImage(env, body) {
 
   const finalPrompt = buildFinalImagePrompt(product, script, promptConfig, extraPrompt);
 
-  // Chỉ nhận slug Cloudflare Workers AI (@cf/...), mặc định flux-1-schnell (57.6 Neurons/ảnh)
+  // Chỉ nhận slug Cloudflare Workers AI (@cf/...), mặc định flux-1-schnell (172.8 Neurons/ảnh ở steps=4)
   const rawPromptModel = String(body?.model || promptConfig?.model_name || "").trim();
   const modelId = rawPromptModel.startsWith("@cf/")
     ? rawPromptModel
     : String(env?.CF_IMAGE_MODEL || DEFAULT_CF_IMAGE_MODEL).trim();
 
+  const steps = Math.min(Math.max(Math.round(Number(body?.steps || 4)), 1), 8);
   let cfRes;
   let usedReference = false;
   let usedSource = useRestAccount ? "cloudflare-rest-secondary" : "cloudflare-binding";
+  let usedAccountLabel = useRestAccount ? "secondary_rest" : "main_binding";
+  let usedModel = modelId;
+  const exhaustedAccounts = [];
 
   const runWithBinding = async () => {
     if (modelId === "@cf/black-forest-labs/flux-2-dev") {
@@ -579,7 +609,6 @@ async function handleGenerateImage(env, body) {
       });
     }
 
-    const steps = Math.min(Math.max(Number(body?.steps || 4), 1), 8);
     return env.AI.run(modelId, {
       prompt: finalPrompt,
       steps,
@@ -593,7 +622,7 @@ async function handleGenerateImage(env, body) {
         modelId === "@cf/black-forest-labs/flux-2-dev"
           ? "@cf/black-forest-labs/flux-1-schnell"
           : modelId;
-      const steps = Math.min(Math.max(Number(body?.steps || 4), 1), 8);
+      usedModel = restModel;
       cfRes = await runCfWorkersAiRest(cfRestAccountId, cfRestToken, restModel, {
         prompt: finalPrompt,
         steps,
@@ -602,35 +631,43 @@ async function handleGenerateImage(env, body) {
       cfRes = await runWithBinding();
     }
   } catch (aiErr) {
+    if (isCfQuotaError(aiErr)) {
+      exhaustedAccounts.push(useRestAccount ? "secondary_rest" : "main_binding");
+    }
     // Nếu tài khoản phụ lỗi & có binding chính thì thử fallback sang binding chính
     if (useRestAccount && env?.AI) {
       try {
+        usedModel = modelId;
         cfRes = await runWithBinding();
         usedSource = "cloudflare-binding-fallback";
+        usedAccountLabel = "main_binding";
       } catch (fallbackErr) {
+        if (isCfQuotaError(fallbackErr)) {
+          exhaustedAccounts.push("main_binding");
+        }
         const rawMsg = String(fallbackErr?.message || aiErr?.message || fallbackErr || "");
-        if (
-          rawMsg.includes("4006") ||
-          rawMsg.toLowerCase().includes("10,000 neurons") ||
-          rawMsg.toLowerCase().includes("daily free allocation")
-        ) {
-          return jsonError(
+        if (isCfQuotaError(fallbackErr) || isCfQuotaError(aiErr)) {
+          return jsonErrorWithMeta(
             "Cả 2 tài khoản Cloudflare Workers AI đều đã chạm hạn mức 10.000 Neurons/ngày (mã 4006).",
-            429
+            429,
+            {
+              error_code: 4006,
+              exhausted_accounts: Array.from(new Set(exhaustedAccounts)),
+            }
           );
         }
         return jsonError(`Lỗi Cloudflare Workers AI (${modelId}): ${rawMsg.slice(0, 300)}`, 502);
       }
     } else {
       const rawMsg = String(aiErr?.message || aiErr || "");
-      if (
-        rawMsg.includes("4006") ||
-        rawMsg.toLowerCase().includes("10,000 neurons") ||
-        rawMsg.toLowerCase().includes("daily free allocation")
-      ) {
-        return jsonError(
+      if (isCfQuotaError(aiErr)) {
+        return jsonErrorWithMeta(
           "Đã chạm hạn mức miễn phí 10.000 Neurons/ngày của Cloudflare Workers AI (mã 4006). Reset mỗi ngày lúc 07:00 sáng VN (00:00 UTC) — hoặc tạm dùng nút Tải ảnh lên.",
-          429
+          429,
+          {
+            error_code: 4006,
+            exhausted_accounts: Array.from(new Set(exhaustedAccounts)),
+          }
         );
       }
       return jsonError(`Lỗi Cloudflare Workers AI (${modelId}): ${rawMsg.slice(0, 300)}`, 502);
@@ -657,9 +694,14 @@ async function handleGenerateImage(env, body) {
     );
   }
 
+  const neuronsUsed = estimateCfNeurons(usedModel, steps);
   return jsonOk({
     provider: usedSource,
-    model: modelId,
+    account_label: usedAccountLabel,
+    exhausted_accounts: Array.from(new Set(exhaustedAccounts)),
+    model: usedModel,
+    steps,
+    neurons_used: neuronsUsed,
     used_reference_image: usedReference,
     prompt_used: finalPrompt,
     reference_image_url: referenceImageUrl || null,
@@ -684,7 +726,7 @@ export default {
         return jsonOk({
           service: "ai-affiliate-ai-worker",
           mode: "standalone-ai-api",
-          version: "v19",
+          version: "v20",
           ai_provider: "openrouter",
           has_openrouter_key: Boolean(env?.OPENROUTER_API_KEY),
           openrouter_model: env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL,

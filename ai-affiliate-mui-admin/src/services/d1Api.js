@@ -74,6 +74,14 @@ export const d1Api = {
       method: "POST",
       body: JSON.stringify({ source, folder }),
     }),
+  // Theo dõi quota Neurons Cloudflare Workers AI theo ngày UTC
+  getAiUsageToday: (hasSecondary = true) =>
+    request(`/api/ai-usage/today?has_secondary=${hasSecondary ? "1" : "0"}`),
+  logAiUsage: (payload) =>
+    request("/api/ai-usage/log", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   // Xem lịch sử snapshot crawl của sản phẩm
   getProductSnapshots: (productId) => request(`/api/products/${productId}/snapshots`),
   // Cấu hình tự động lên lịch 24h lưu trong D1

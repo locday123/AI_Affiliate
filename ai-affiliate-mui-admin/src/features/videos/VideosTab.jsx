@@ -20,6 +20,7 @@ import {
   IconButton,
   InputAdornment,
   InputLabel,
+  LinearProgress,
   ListItemText,
   MenuItem,
   Paper,
@@ -41,6 +42,7 @@ import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import RecordVoiceOverIcon from "@mui/icons-material/RecordVoiceOver";
+import RefreshIcon from "@mui/icons-material/Refresh";
 import SaveIcon from "@mui/icons-material/Save";
 import ScheduleIcon from "@mui/icons-material/Schedule";
 import SearchIcon from "@mui/icons-material/Search";
@@ -53,6 +55,11 @@ import StarOutlineIcon from "@mui/icons-material/StarOutline";
 import StarIcon from "@mui/icons-material/Star";
 import { aiApi } from "../../services/aiApi.js";
 import { d1Api } from "../../services/d1Api.js";
+
+const calcFluxSchnellNeurons = (steps = 4) => {
+  const s = Math.min(Math.max(Math.round(Number(steps || 4)), 1), 4);
+  return Math.round((19.2 + 4 * s * 9.6) * 10) / 10;
+};
 
 const INITIAL_FORM = {
   product_id: "",
@@ -155,6 +162,10 @@ export default function VideosTab({
   const [imageAspectRatio, setImageAspectRatio] = useState("9:16");
   const [generatingImage, setGeneratingImage] = useState(false);
   const [imageBatchCount, setImageBatchCount] = useState(1);
+  const [imageSteps, setImageSteps] = useState(4);
+  const [aiUsage, setAiUsage] = useState(null);
+  const [loadingAiUsage, setLoadingAiUsage] = useState(false);
+  const [hasSecondaryCf, setHasSecondaryCf] = useState(true);
   const [imageGenProgress, setImageGenProgress] = useState("");
   const [videoImages, setVideoImages] = useState([]);
   const [loadingVideoImages, setLoadingVideoImages] = useState(false);
@@ -190,6 +201,35 @@ export default function VideosTab({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [lightboxIdx, videoImages.length]);
+
+  const loadAiUsage = async (forceCheckHealth = false) => {
+    setLoadingAiUsage(true);
+    try {
+      let secondaryEnabled = hasSecondaryCf;
+      if (forceCheckHealth) {
+        try {
+          const h = await aiApi.health();
+          if (typeof h?.data?.has_cf_ai_rest_token === "boolean") {
+            secondaryEnabled = h.data.has_cf_ai_rest_token;
+            setHasSecondaryCf(secondaryEnabled);
+          }
+        } catch (_) {}
+      }
+      const res = await d1Api.getAiUsageToday(secondaryEnabled);
+      if (res?.data) setAiUsage(res.data);
+    } catch (_) {
+      // Bỏ qua lỗi tạm để không chặn giao diện studio
+    } finally {
+      setLoadingAiUsage(false);
+    }
+  };
+
+  useEffect(() => {
+    if (drawerOpen && drawerTab === 1) {
+      loadAiUsage(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawerOpen, drawerTab]);
 
   const notify = (msg, severity = "success") => {
     if (typeof onNotify === "function") onNotify(msg, severity);
@@ -514,6 +554,7 @@ export default function VideosTab({
             prompt: chosenPrompt,
             custom_prompt: variedPrompt,
             aspect_ratio: imageAspectRatio,
+            steps: imageSteps,
             script: {
               title_caption: form.title_caption,
               hook_text: form.hook_text,
@@ -527,6 +568,37 @@ export default function VideosTab({
           if (!rawImage) {
             throw new Error("AI Worker không trả về dữ liệu ảnh");
           }
+
+          // Ghi log tài khoản phụ bị hết quota (nếu Worker vừa fallback sang binding chính)
+          if (Array.isArray(generated?.exhausted_accounts)) {
+            for (const acc of generated.exhausted_accounts) {
+              try {
+                await d1Api.logAiUsage({
+                  account_label: acc,
+                  model_id: generated?.model || "@cf/black-forest-labs/flux-1-schnell",
+                  steps: generated?.steps || imageSteps,
+                  neurons: 0,
+                  status: "quota_exceeded",
+                  video_id: editingId || null,
+                  has_secondary: hasSecondaryCf,
+                });
+              } catch (_) {}
+            }
+          }
+
+          // Ghi log số Neurons đã dùng cho lần tạo ảnh thành công
+          try {
+            const logRes = await d1Api.logAiUsage({
+              account_label: generated?.account_label || generated?.provider || "main_binding",
+              model_id: generated?.model || "@cf/black-forest-labs/flux-1-schnell",
+              steps: generated?.steps || imageSteps,
+              neurons: generated?.neurons_used || calcFluxSchnellNeurons(imageSteps),
+              status: "success",
+              video_id: editingId || null,
+              has_secondary: hasSecondaryCf,
+            });
+            if (logRes?.data) setAiUsage(logRes.data);
+          } catch (_) {}
 
           let finalUrl = rawImage;
           try {
@@ -560,6 +632,22 @@ export default function VideosTab({
           successCount += 1;
         } catch (err) {
           lastError = err.message || "Lỗi gọi AI tạo ảnh";
+          if (err?.error_code === 4006 && Array.isArray(err?.exhausted_accounts)) {
+            for (const acc of err.exhausted_accounts) {
+              try {
+                const logRes = await d1Api.logAiUsage({
+                  account_label: acc,
+                  model_id: "@cf/black-forest-labs/flux-1-schnell",
+                  steps: imageSteps,
+                  neurons: 0,
+                  status: "quota_exceeded",
+                  video_id: editingId || null,
+                  has_secondary: hasSecondaryCf,
+                });
+                if (logRes?.data) setAiUsage(logRes.data);
+              } catch (_) {}
+            }
+          }
         }
       }
 
@@ -1621,9 +1709,110 @@ export default function VideosTab({
                       Tạo ảnh AI &amp; Thêm cảnh
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
-                      Cloudflare Workers AI · 10.000 Neurons/ngày
+                      Cloudflare Workers AI · {hasSecondaryCf ? "20.000" : "10.000"} Neurons/ngày
                     </Typography>
                   </Box>
+
+                  {/* Quota Tracker Card */}
+                  <Paper
+                    variant="outlined"
+                    sx={{
+                      p: 1.25,
+                      borderRadius: 1.5,
+                      bgcolor: "rgba(255,255,255,0.02)",
+                    }}
+                  >
+                    <Stack direction="row" alignItems="center" justifyContent="space-between" mb={0.5}>
+                      <Typography variant="caption" fontWeight={700}>
+                        Quota hôm nay
+                      </Typography>
+                      <Stack direction="row" spacing={0.5} alignItems="center">
+                        <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10 }}>
+                          Reset 07:00
+                        </Typography>
+                        <Tooltip title="Làm mới quota">
+                          <span>
+                            <IconButton
+                              size="small"
+                              onClick={() => loadAiUsage(true)}
+                              disabled={loadingAiUsage}
+                              sx={{ p: 0.25 }}
+                            >
+                              {loadingAiUsage ? (
+                                <CircularProgress size={12} />
+                              ) : (
+                                <RefreshIcon sx={{ fontSize: 14 }} />
+                              )}
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                      </Stack>
+                    </Stack>
+
+                    {(() => {
+                      const totalLimit = aiUsage?.total_limit ?? (hasSecondaryCf ? 20000 : 10000);
+                      const totalUsed = aiUsage?.total_used_neurons ?? 0;
+                      const totalRemaining = aiUsage?.total_remaining_neurons ?? totalLimit;
+                      const pct = Math.min(100, Math.round((totalUsed / Math.max(totalLimit, 1)) * 100));
+                      const accounts = [
+                        ...(hasSecondaryCf && aiUsage?.accounts?.secondary_rest
+                          ? [aiUsage.accounts.secondary_rest]
+                          : []),
+                        ...(aiUsage?.accounts?.main_binding
+                          ? [aiUsage.accounts.main_binding]
+                          : []),
+                      ];
+                      return (
+                        <Stack spacing={0.75}>
+                          <Stack direction="row" justifyContent="space-between" alignItems="baseline">
+                            <Typography variant="caption" color="text.secondary">
+                              Đã dùng{" "}
+                              <Box component="span" sx={{ color: "text.primary", fontWeight: 700 }}>
+                                {totalUsed.toLocaleString("vi-VN")}
+                              </Box>
+                              /{totalLimit.toLocaleString("vi-VN")}
+                            </Typography>
+                            <Typography variant="caption" color={totalRemaining <= 500 ? "error.main" : "success.main"} fontWeight={700}>
+                              Còn {totalRemaining.toLocaleString("vi-VN")}
+                            </Typography>
+                          </Stack>
+                          <LinearProgress
+                            variant="determinate"
+                            value={pct}
+                            color={pct >= 90 ? "error" : pct >= 65 ? "warning" : "primary"}
+                            sx={{ height: 6, borderRadius: 3 }}
+                          />
+                          {accounts.length > 0 ? (
+                            <Stack spacing={0.4} pt={0.25}>
+                              {accounts.map((acc) => (
+                                <Stack
+                                  key={acc.account_label}
+                                  direction="row"
+                                  justifyContent="space-between"
+                                  alignItems="center"
+                                >
+                                  <Typography variant="caption" color="text.secondary" sx={{ fontSize: 11 }}>
+                                    {acc.display_name}: {Number(acc.used_neurons || 0).toLocaleString("vi-VN")} ({acc.images_count || 0} ảnh)
+                                  </Typography>
+                                  <Chip
+                                    size="small"
+                                    label={acc.exhausted ? "Hết quota" : "Còn"}
+                                    color={acc.exhausted ? "error" : "success"}
+                                    variant="outlined"
+                                    sx={{ height: 18, fontSize: 10 }}
+                                  />
+                                </Stack>
+                              ))}
+                            </Stack>
+                          ) : (
+                            <Typography variant="caption" color="text.secondary" sx={{ fontSize: 11 }}>
+                              Tạo ảnh để bắt đầu thống kê tự động.
+                            </Typography>
+                          )}
+                        </Stack>
+                      );
+                    })()}
+                  </Paper>
 
                   <Box>
                     <Typography
@@ -1722,6 +1911,25 @@ export default function VideosTab({
                       </Select>
                     </FormControl>
                   </Box>
+
+                  <FormControl size="small" fullWidth>
+                    <InputLabel id="drawer-img-steps-label">Chất lượng (steps)</InputLabel>
+                    <Select
+                      labelId="drawer-img-steps-label"
+                      label="Chất lượng (steps)"
+                      value={imageSteps}
+                      disabled={generatingImage}
+                      onChange={(e) => setImageSteps(Number(e.target.value))}
+                    >
+                      <MenuItem value={4}>Steps 4 — Nét nhất (~172.8 / ảnh)</MenuItem>
+                      <MenuItem value={3}>Steps 3 — Cân bằng (~134.4 / ảnh)</MenuItem>
+                      <MenuItem value={2}>Steps 2 — Tiết kiệm (~96 / ảnh)</MenuItem>
+                      <MenuItem value={1}>Steps 1 — Nháp nhanh (~57.6 / ảnh)</MenuItem>
+                    </Select>
+                  </FormControl>
+                  <Typography variant="caption" color="text.secondary" sx={{ mt: -1, fontSize: 11 }}>
+                    Ước tính đợt này: ~{(calcFluxSchnellNeurons(imageSteps) * imageBatchCount).toLocaleString("vi-VN")} Neurons ({imageBatchCount} ảnh × {calcFluxSchnellNeurons(imageSteps)})
+                  </Typography>
 
                   <TextField
                     size="small"

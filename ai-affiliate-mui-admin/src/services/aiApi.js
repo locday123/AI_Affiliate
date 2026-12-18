@@ -12,7 +12,11 @@ async function aiRequest(path, options = {}) {
 
   const json = await res.json();
   if (!res.ok || json.success === false) {
-    throw new Error(json.error || `Lỗi AI API HTTP ${res.status}`);
+    const err = new Error(json.error || `Lỗi AI API HTTP ${res.status}`);
+    err.status = res.status;
+    err.error_code = json.error_code;
+    err.exhausted_accounts = Array.isArray(json.exhausted_accounts) ? json.exhausted_accounts : [];
+    throw err;
   }
   return json;
 }
