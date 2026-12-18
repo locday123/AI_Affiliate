@@ -511,6 +511,7 @@ async function handleGenerateImage(env, body) {
   let cfRes;
   let usedReference = false;
 
+  try {
   // FLUX.2 [dev] hỗ trợ ảnh tham chiếu sản phẩm qua multipart FormData
   if (modelId === "@cf/black-forest-labs/flux-2-dev") {
     const dims = aspectRatioToDimensions(aspectRatio);
@@ -550,6 +551,17 @@ async function handleGenerateImage(env, body) {
       prompt: finalPrompt,
       steps,
     });
+  }
+
+  } catch (aiErr) {
+    const rawMsg = String(aiErr?.message || aiErr || "");
+    if (rawMsg.includes("4006") || rawMsg.toLowerCase().includes("10,000 neurons") || rawMsg.toLowerCase().includes("daily free allocation")) {
+      return jsonError(
+        "Đã chạm hạn mức miễn phí 10.000 Neurons/ngày của Cloudflare Workers AI (mã 4006). Reset mỗi ngày lúc 07:00 sáng VN (00:00 UTC) — hoặc tạm dùng nút Tải ảnh lên.",
+        429
+      );
+    }
+    return jsonError(`Lỗi Cloudflare Workers AI (${modelId}): ${rawMsg.slice(0, 300)}`, 502);
   }
 
   let dataUrl = "";
