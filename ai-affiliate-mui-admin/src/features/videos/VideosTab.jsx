@@ -2592,6 +2592,60 @@ export default function VideosTab({
                           {block.value}
                         </Box>
                   
+    </Box>
+                    ))}
+                </Stack>
+              </DialogContent>
+
+              <Divider />
+
+              <DialogActions sx={{ px: 3, py: 1.5, justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
+                <Stack direction="row" spacing={1}>
+                  <Button
+                    color="inherit"
+                    startIcon={<ContentCopyIcon fontSize="small" />}
+                    onClick={() => handleCopyFullScript(detailRow)}
+                  >
+                    Sao chép toàn bộ
+                  </Button>
+                  <Button
+                    color="secondary"
+                    startIcon={
+                      rowVoiceLoadingId === detailRow.id ? (
+                        <CircularProgress size={14} color="inherit" />
+                      ) : (
+                        <RecordVoiceOverIcon fontSize="small" />
+                      )
+                    }
+                    disabled={rowVoiceLoadingId === detailRow.id}
+                    onClick={() => handleGenerateRowVoice(detailRow)}
+                  >
+                    Tạo thoại
+                  </Button>
+                </Stack>
+
+                <Stack direction="row" spacing={1}>
+                  <Button color="inherit" onClick={() => setDetailRow(null)}>
+                    Đóng
+                  </Button>
+                  <Button
+                    variant="contained"
+                    startIcon={<EditOutlinedIcon fontSize="small" />}
+                    onClick={() => {
+                      const r = detailRow;
+                      setDetailRow(null);
+                      handleOpenEditDrawer(r);
+                    }}
+                  >
+                    Chỉnh sửa
+                  </Button>
+                </Stack>
+              </DialogActions>
+            </>
+          );
+        })()}
+      </Dialog>
+
       {/* DIALOG QUẢN LÝ NHIỀU TÀI KHOẢN CLOUDFLARE (D1 + MÃ HÓA AES-GCM) */}
       <Dialog
         open={cfModalOpen}
@@ -2713,59 +2767,6 @@ export default function VideosTab({
         <DialogActions>
           <Button onClick={() => setCfModalOpen(false)}>Đóng</Button>
         </DialogActions>
-      </Dialog>
-    </Box>
-                    ))}
-                </Stack>
-              </DialogContent>
-
-              <Divider />
-
-              <DialogActions sx={{ px: 3, py: 1.5, justifyContent: "space-between", flexWrap: "wrap", gap: 1 }}>
-                <Stack direction="row" spacing={1}>
-                  <Button
-                    color="inherit"
-                    startIcon={<ContentCopyIcon fontSize="small" />}
-                    onClick={() => handleCopyFullScript(detailRow)}
-                  >
-                    Sao chép toàn bộ
-                  </Button>
-                  <Button
-                    color="secondary"
-                    startIcon={
-                      rowVoiceLoadingId === detailRow.id ? (
-                        <CircularProgress size={14} color="inherit" />
-                      ) : (
-                        <RecordVoiceOverIcon fontSize="small" />
-                      )
-                    }
-                    disabled={rowVoiceLoadingId === detailRow.id}
-                    onClick={() => handleGenerateRowVoice(detailRow)}
-                  >
-                    Tạo thoại
-                  </Button>
-                </Stack>
-
-                <Stack direction="row" spacing={1}>
-                  <Button color="inherit" onClick={() => setDetailRow(null)}>
-                    Đóng
-                  </Button>
-                  <Button
-                    variant="contained"
-                    startIcon={<EditOutlinedIcon fontSize="small" />}
-                    onClick={() => {
-                      const r = detailRow;
-                      setDetailRow(null);
-                      handleOpenEditDrawer(r);
-                    }}
-                  >
-                    Chỉnh sửa
-                  </Button>
-                </Stack>
-              </DialogActions>
-            </>
-          );
-        })()}
       </Dialog>
     </Stack>
   );
