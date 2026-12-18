@@ -14,7 +14,7 @@ function applyCorsHeaders(baseHeaders = {}) {
   return headers;
 }
 
-const DEFAULT_OPENROUTER_MODEL = "google/gemini-3.1-flash-lite";
+const DEFAULT_OPENROUTER_MODEL = "google/gemini-4-hydrogen";
 const DEFAULT_CF_IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 

@@ -35,7 +35,7 @@ import AutoAwesomeOutlinedIcon from "@mui/icons-material/AutoAwesomeOutlined";
 import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
 
 const SCRIPT_MODELS = [
-  "google/gemini-3.1-flash-lite",
+  "google/gemini-4-hydrogen",
   "google/gemini-4-hydrogen",
 ];
 

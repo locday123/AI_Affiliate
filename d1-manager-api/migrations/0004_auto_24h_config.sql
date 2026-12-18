@@ -26,7 +26,7 @@ INSERT OR IGNORE INTO prompts (
   1,
   'script_hook_cta',
   'Kịch bản Review ngắn 30s chuẩn chuyển đổi',
-  'google/gemini-3.1-flash-lite',
+  'google/gemini-4-hydrogen',
   1,
   'Bạn là chuyên gia viết kịch bản video ngắn TikTok/Shopee Video chuyển đổi cao, ngôn ngữ tự nhiên, đánh trúng nỗi đau người dùng trong 3 giây đầu.',
   'Sản phẩm: {{title}}\nNgành hàng: {{category}}\nGiá bán: {{price}} VND\nĐiểm nổi bật: {{highlights}}\nHashtags gợi ý: {{hashtags}}\nHãy trả về DUY NHẤT JSON hợp lệ gồm: title_caption, hook_text, script_body, cta_text, hashtags_used.',

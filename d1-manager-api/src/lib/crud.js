@@ -203,7 +203,7 @@ export async function handleCrudCreate(env, table, body) {
   const payload = { ...body };
   if (table === "prompts") {
     if (!payload.prompt_key) payload.prompt_key = "script_hook_cta";
-    if (!payload.model_name) payload.model_name = "google/gemini-3.1-flash-lite";
+    if (!payload.model_name) payload.model_name = "google/gemini-4-hydrogen";
     if (payload.version === undefined || payload.version === null || payload.version === "") {
       payload.version = 1;
     } else {

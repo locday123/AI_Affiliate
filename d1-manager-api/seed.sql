@@ -11,7 +11,7 @@ INSERT OR IGNORE INTO prompts (id, prompt_key, name, model_name, version, system
     1,
     'script_hook_cta',
     'Kịch bản Review ngắn 30s chuẩn chuyển đổi',
-    'google/gemini-3.1-flash-lite',
+    'google/gemini-4-hydrogen',
     1,
     'Bạn là chuyên gia viết kịch bản video ngắn TikTok/Shopee Video chuyển đổi cao, ngôn ngữ tự nhiên, đánh trúng nỗi đau người dùng trong 3 giây đầu.',
     'Sản phẩm: {{title}}
