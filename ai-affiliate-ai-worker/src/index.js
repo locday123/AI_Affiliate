@@ -743,6 +743,39 @@ async function loadManagedCfAccounts(env) {
   }
 }
 
+async function fetchImageAsDataUrl(imageUrl) {
+  const clean = String(imageUrl || "").trim();
+  if (!clean) return "";
+  if (clean.startsWith("data:image/")) return clean;
+  if (!clean.startsWith("http://") && !clean.startsWith("https://")) return "";
+
+  let targetUrl = clean;
+  if (targetUrl.includes("res.cloudinary.com/") && targetUrl.includes("/image/upload/")) {
+    if (!/\/image\/upload\/[^/]*(f_jpg|w_\d+)/.test(targetUrl)) {
+      targetUrl = targetUrl.replace("/image/upload/", "/image/upload/f_jpg,q_auto,w_1024/");
+    }
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetch(targetUrl, { signal: controller.signal });
+    if (!res.ok) return "";
+    const contentType = (res.headers.get("content-type") || "image/jpeg")
+      .split(";")[0]
+      .trim()
+      .toLowerCase();
+    if (!contentType.startsWith("image/")) return "";
+    const buf = await res.arrayBuffer();
+    if (!buf || buf.byteLength === 0) return "";
+    return `data:${contentType};base64,${arrayBufferToBase64(buf)}`;
+  } catch {
+    return "";
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 async function enhanceImagePromptWithGemini(env, rawPrompt, product, referenceImageUrl, aspectRatio, accountMode = "") {
   const safeFallback = (note = null) => ({
     prompt: String(rawPrompt || "").trim().slice(0, 1950),
@@ -783,10 +816,11 @@ ${String(rawPrompt || "").slice(0, 3000)}`,
     },
   ];
 
-  if (referenceImageUrl && (referenceImageUrl.startsWith("http://") || referenceImageUrl.startsWith("https://") || referenceImageUrl.startsWith("data:image/"))) {
+  const imageDataUrl = await fetchImageAsDataUrl(referenceImageUrl);
+  if (imageDataUrl) {
     userParts.push({
       type: "image_url",
-      image_url: { url: referenceImageUrl },
+      image_url: { url: imageDataUrl },
     });
   }
 
