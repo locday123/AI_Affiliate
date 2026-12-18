@@ -282,67 +282,49 @@ async function callCloudflareAiGatewayScript(env, product, hashtagsUsed, promptC
     };
   }
 
-  const gatewayId = String(env?.CF_AI_GATEWAY_ID || "default").trim() || "default";
-  const rawModel = String(
+  const gatewayId = String(env?.CF_AI_GATEWAY_ID || "").trim();
+  const model = String(
     promptConfig?.model_name || env?.CF_AI_GATEWAY_MODEL || env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL
   ).trim();
-  const googleModelId = rawModel.replace(/^google\//i, "").replace(/^google-ai-studio\//i, "");
   const builtPrompt = buildScriptPrompt(product, hashtagsUsed, promptConfig, promptsList);
 
   const headers = {
-    "cf-aig-authorization": `Bearer ${apiKey}`,
+    Authorization: `Bearer ${apiKey}`,
     "Content-Type": "application/json",
-    "cf-aig-no-wholesale": "true",
     "cf-aig-request-timeout": "35000",
     "cf-aig-max-attempts": "1",
   };
-  if (env?.CF_AI_GATEWAY_BYOK_ALIAS) {
-    headers["cf-aig-byok-alias"] = String(env.CF_AI_GATEWAY_BYOK_ALIAS).trim();
+  if (gatewayId) {
+    headers["cf-aig-gateway-id"] = gatewayId;
   }
 
-  const endpoint = `https://gateway.ai.cloudflare.com/v1/${accountId}/${encodeURIComponent(
-    gatewayId
-  )}/google-ai-studio/v1beta/models/${encodeURIComponent(googleModelId)}:generateContent`;
-
-  const makePayload = (includeThinkingConfig) => {
-    const generationConfig = {
-      responseMimeType: "application/json",
-      maxOutputTokens: builtPrompt.wantsLongScript ? 4096 : 2048,
-    };
-    if (includeThinkingConfig && /^gemini-4/i.test(googleModelId)) {
-      generationConfig.thinkingConfig = { thinkingLevel: "low" };
-    }
-    return {
-      system_instruction: { parts: [{ text: builtPrompt.systemPrompt }] },
-      contents: [{ role: "user", parts: [{ text: builtPrompt.userPrompt }] }],
-      generationConfig,
-    };
+  const bodyPayload = {
+    model,
+    messages: [
+      { role: "system", content: builtPrompt.systemPrompt },
+      { role: "user", content: builtPrompt.userPrompt },
+    ],
+    max_tokens: builtPrompt.wantsLongScript ? 4096 : 2048,
+    response_format: { type: "json_object" },
   };
+  // Gemini 4 trên CF AI Gateway: tắt temperature & đặt reasoning_effort=low để không bị nghĩ lâu / treo pending
+  if (/^google\/gemini-4/i.test(model)) {
+    bodyPayload.reasoning_effort = "low";
+  } else {
+    bodyPayload.temperature = 0.85;
+  }
 
-  const doFetch = async (payload) => {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 40000);
-    try {
-      return await fetch(endpoint, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeoutId);
-    }
-  };
-
+  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1/chat/completions`;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 40000);
   let res;
   try {
-    res = await doFetch(makePayload(true));
-    if (res.status === 400 && /^gemini-4/i.test(googleModelId)) {
-      const checkErr = await res.clone().text().catch(() => "");
-      if (/thinking/i.test(checkErr)) {
-        res = await doFetch(makePayload(false));
-      }
-    }
+    res = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(bodyPayload),
+      signal: controller.signal,
+    });
   } catch (err) {
     const isAbort = err?.name === "AbortError";
     return {
@@ -350,9 +332,11 @@ async function callCloudflareAiGatewayScript(env, product, hashtagsUsed, promptC
       status: isAbort ? 504 : 502,
       reason: isAbort ? "cf_ai_gateway_timeout" : "cf_ai_gateway_network_error",
       detail: isAbort
-        ? "Cloudflare AI Gateway (Google AI Studio BYOK) quá 40s chưa phản hồi"
+        ? "Cloudflare AI Gateway quá 40s chưa phản hồi (timeout)"
         : `Lỗi kết nối Cloudflare AI Gateway: ${String(err?.message || err).slice(0, 200)}`,
     };
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   if (!res.ok) {
@@ -361,19 +345,17 @@ async function callCloudflareAiGatewayScript(env, product, hashtagsUsed, promptC
       ok: false,
       status: res.status,
       reason: "cf_ai_gateway_http_error",
-      detail: `Lỗi Cloudflare AI Gateway BYOK (${res.status}): ${errText.slice(0, 320)}`,
+      detail: `Lỗi Cloudflare AI Gateway (${res.status}): ${errText.slice(0, 300)}`,
     };
   }
 
   const data = await res.json();
-  const parts = data?.candidates?.[0]?.content?.parts || [];
-  const rawText = Array.isArray(parts)
-    ? parts.map((p) => (typeof p?.text === "string" ? p.text : "")).join("")
-    : "";
+  const messageContent = data?.choices?.[0]?.message?.content;
+  const rawText = Array.isArray(messageContent)
+    ? messageContent.map((part) => part?.text || "").join("")
+    : String(messageContent || "");
 
-  const providerTag = creds.label
-    ? `cf-aig-byok(${creds.label}):${googleModelId}`
-    : `cf-aig-byok:${googleModelId}`;
+  const providerTag = creds.label ? `cf-ai-gateway(${creds.label}):${model}` : `cf-ai-gateway:${model}`;
   const parsed = parseScriptJson(rawText, product, hashtagsUsed, providerTag);
   if (parsed && builtPrompt.usedPromptNames.length > 0) {
     parsed.used_prompts = builtPrompt.usedPromptNames;
@@ -383,7 +365,7 @@ async function callCloudflareAiGatewayScript(env, product, hashtagsUsed, promptC
       ok: false,
       status: 502,
       reason: "cf_ai_gateway_parse_error",
-      detail: "Không phân tích được JSON từ phản hồi Google AI Studio (qua CF AI Gateway)",
+      detail: "Không phân tích được JSON từ phản hồi Cloudflare AI Gateway",
       raw_ai_text: rawText,
     };
   }
@@ -1173,7 +1155,7 @@ export default {
         return jsonOk({
           service: "ai-affiliate-ai-worker",
           mode: "standalone-ai-api",
-          version: "v29",
+          version: "v28",
           ai_provider: env?.CF_AI_GATEWAY_API_KEY && env?.CF_AI_GATEWAY_ACCOUNT_ID
             ? "cloudflare-ai-gateway"
             : env?.CF_TOKEN_ENCRYPTION_KEY
