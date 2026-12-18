@@ -163,6 +163,7 @@ export default function VideosTab({
   const [generatingImage, setGeneratingImage] = useState(false);
   const [imageBatchCount, setImageBatchCount] = useState(1);
   const [imageSteps, setImageSteps] = useState(4);
+  const [imageAccountMode, setImageAccountMode] = useState("auto");
   const [aiUsage, setAiUsage] = useState(null);
   const [cfUsage, setCfUsage] = useState(null);
   const [loadingAiUsage, setLoadingAiUsage] = useState(false);
@@ -564,6 +565,7 @@ export default function VideosTab({
             custom_prompt: variedPrompt,
             aspect_ratio: imageAspectRatio,
             steps: imageSteps,
+            account_mode: imageAccountMode,
             script: {
               title_caption: form.title_caption,
               hook_text: form.hook_text,
@@ -1965,6 +1967,21 @@ export default function VideosTab({
                       </Select>
                     </FormControl>
                   </Box>
+
+                  <FormControl size="small" fullWidth>
+                    <InputLabel id="drawer-img-account-label">Tài khoản chạy AI</InputLabel>
+                    <Select
+                      labelId="drawer-img-account-label"
+                      label="Tài khoản chạy AI"
+                      value={imageAccountMode}
+                      disabled={generatingImage}
+                      onChange={(e) => setImageAccountMode(e.target.value)}
+                    >
+                      <MenuItem value="auto">Tự động</MenuItem>
+                      <MenuItem value="secondary">TK Phụ</MenuItem>
+                      <MenuItem value="main">TK Chính</MenuItem>
+                    </Select>
+                  </FormControl>
 
                   <FormControl size="small" fullWidth>
                     <InputLabel id="drawer-img-steps-label">Chất lượng (steps)</InputLabel>

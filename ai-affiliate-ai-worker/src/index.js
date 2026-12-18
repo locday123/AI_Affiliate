@@ -570,11 +570,24 @@ async function handleGenerateImage(env, body) {
     ? rawPromptModel
     : String(env?.CF_IMAGE_MODEL || DEFAULT_CF_IMAGE_MODEL).trim();
 
+  const rawMode = String(body?.account_mode || "auto").trim().toLowerCase();
+  const accountMode = ["auto", "secondary", "main"].includes(rawMode) ? rawMode : "auto";
+
+  if (accountMode === "secondary" && !useRestAccount) {
+    return jsonError("Chưa cấu hình CF_AI_ACCOUNT_ID / CF_AI_API_TOKEN cho Tài khoản Phụ (REST).", 400);
+  }
+  if (accountMode === "main" && !env?.AI) {
+    return jsonError('Chưa cấu hình binding [ai] = "AI" cho Tài khoản Chính.', 400);
+  }
+
+  const preferSecondary = accountMode === "secondary" || (accountMode === "auto" && useRestAccount);
+  const allowFallback = accountMode === "auto" && useRestAccount && Boolean(env?.AI);
+
   const steps = Math.min(Math.max(Math.round(Number(body?.steps || 4)), 1), 8);
   let cfRes;
   let usedReference = false;
-  let usedSource = useRestAccount ? "cloudflare-rest-secondary" : "cloudflare-binding";
-  let usedAccountLabel = useRestAccount ? "secondary_rest" : "main_binding";
+  let usedSource = preferSecondary ? "cloudflare-rest-secondary" : "cloudflare-binding";
+  let usedAccountLabel = preferSecondary ? "secondary_rest" : "main_binding";
   let usedModel = modelId;
   const exhaustedAccounts = [];
 
@@ -616,7 +629,7 @@ async function handleGenerateImage(env, body) {
   };
 
   try {
-    if (useRestAccount) {
+    if (preferSecondary) {
       // Tài khoản phụ dùng REST API (mặc định text-to-image JSON payload)
       const restModel =
         modelId === "@cf/black-forest-labs/flux-2-dev"
@@ -632,10 +645,10 @@ async function handleGenerateImage(env, body) {
     }
   } catch (aiErr) {
     if (isCfQuotaError(aiErr)) {
-      exhaustedAccounts.push(useRestAccount ? "secondary_rest" : "main_binding");
+      exhaustedAccounts.push(preferSecondary ? "secondary_rest" : "main_binding");
     }
-    // Nếu tài khoản phụ lỗi & có binding chính thì thử fallback sang binding chính
-    if (useRestAccount && env?.AI) {
+    // Chỉ fallback sang binding chính khi đang ở chế độ auto
+    if (allowFallback) {
       try {
         usedModel = modelId;
         cfRes = await runWithBinding();
@@ -927,7 +940,7 @@ export default {
         return jsonOk({
           service: "ai-affiliate-ai-worker",
           mode: "standalone-ai-api",
-          version: "v21",
+          version: "v22",
           ai_provider: "openrouter",
           has_openrouter_key: Boolean(env?.OPENROUTER_API_KEY),
           openrouter_model: env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL,
