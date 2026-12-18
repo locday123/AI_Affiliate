@@ -545,21 +545,46 @@ const DEFAULT_D1_API_BASE_URL = "https://ai-affiliate-server.xuanloc060393phu.wo
 
 async function loadManagedCfAccounts(env) {
   const internalKey = String(env?.CF_TOKEN_ENCRYPTION_KEY || "").trim();
-  if (!internalKey) return [];
+  if (!internalKey) {
+    return { accounts: [], error: "Chưa đặt CF_TOKEN_ENCRYPTION_KEY trên ai-affiliate-ai-worker." };
+  }
   const baseUrl = String(env?.D1_API_BASE_URL || DEFAULT_D1_API_BASE_URL).replace(/\/+$/, "");
+  const headers = { "X-Internal-Key": internalKey };
   try {
-    const res = await fetch(`${baseUrl}/api/cf-accounts/internal`, {
-      method: "GET",
-      headers: {
-        "X-Internal-Key": internalKey,
-      },
-    });
-    if (!res.ok) return [];
+    const res = env?.D1_API?.fetch
+      ? await env.D1_API.fetch("https://d1-api.internal/api/cf-accounts/internal", {
+          method: "GET",
+          headers,
+        })
+      : await fetch(`${baseUrl}/api/cf-accounts/internal`, {
+          method: "GET",
+          headers,
+        });
+
+    if (!res.ok) {
+      const txt = await res.text().catch(() => "");
+      return {
+        accounts: [],
+        error:
+          res.status === 401
+            ? "HTTP 401: CF_TOKEN_ENCRYPTION_KEY trên ai-affiliate-ai-worker KHÔNG KHỚP với ai-affiliate-server."
+            : `Lỗi gọi ai-affiliate-server (HTTP ${res.status}): ${txt.slice(0, 180)}`,
+      };
+    }
     const json = await res.json();
-    if (!json?.success || !Array.isArray(json.data)) return [];
-    return json.data.filter((a) => a && a.account_id && a.api_token);
-  } catch (_) {
-    return [];
+    if (!json?.success || !Array.isArray(json.data)) {
+      return {
+        accounts: [],
+        error: json?.error || "ai-affiliate-server không trả danh sách tài khoản hợp lệ.",
+      };
+    }
+    const accounts = json.data.filter((a) => a && a.account_id && a.api_token);
+    return { accounts, error: null };
+  } catch (err) {
+    return {
+      accounts: [],
+      error: `Không kết nối được ai-affiliate-server: ${String(err?.message || err).slice(0, 180)}`,
+    };
   }
 }
 
@@ -592,7 +617,7 @@ async function handleGenerateImage(env, body) {
     ? rawPromptModel
     : String(env?.CF_IMAGE_MODEL || DEFAULT_CF_IMAGE_MODEL).trim();
 
-  const managedAccounts = await loadManagedCfAccounts(env);
+  const { accounts: managedAccounts, error: loadAccErr } = await loadManagedCfAccounts(env);
   const rawMode = String(body?.account_mode || "auto").trim().toLowerCase();
   const isSpecificD1 = rawMode.startsWith("d1_") || rawMode.startsWith("d1:");
   const targetD1Label = isSpecificD1 ? rawMode.replace(":", "_") : "";
@@ -601,7 +626,7 @@ async function handleGenerateImage(env, body) {
   if (isSpecificD1) {
     const found = managedAccounts.find((a) => a.account_label === targetD1Label);
     if (!found) {
-      return jsonError(`Không tìm thấy hoặc tài khoản ${targetD1Label} đang tắt.`, 400);
+      return jsonError(loadAccErr || `Không tìm thấy hoặc tài khoản ${targetD1Label} đang tắt.`, 400);
     }
     candidates.push({
       type: "d1_rest",
@@ -627,7 +652,7 @@ async function handleGenerateImage(env, body) {
 
   if (candidates.length === 0) {
     return jsonError(
-      "Chưa có tài khoản Cloudflare nào đang bật trong D1. Vào Videos → Tab 2 → bấm ⚙ để thêm tài khoản (và kiểm tra CF_TOKEN_ENCRYPTION_KEY khớp nhau giữa 2 Worker).",
+      loadAccErr || "Chưa có tài khoản Cloudflare nào đang bật trong D1. Vào Videos → Tab 2 → bấm ⚙ để thêm tài khoản.",
       400
     );
   }
@@ -919,7 +944,7 @@ async function handleGetCfUsage(env) {
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0)
   ).toISOString();
 
-  const managedAccounts = await loadManagedCfAccounts(env);
+  const { accounts: managedAccounts, error: loadAccErr } = await loadManagedCfAccounts(env);
   const tasks = managedAccounts.map((acc) =>
     fetchCfAccountNeuronsToday(
       acc.account_id,
@@ -955,6 +980,7 @@ async function handleGetCfUsage(env) {
     total_limit: totalLimit,
     total_used_neurons: totalUsed,
     total_remaining_neurons: totalRemaining,
+    load_error: loadAccErr,
     accounts_list: accountsList,
     accounts: accountsMap,
   });
@@ -974,7 +1000,7 @@ export default {
         return jsonOk({
           service: "ai-affiliate-ai-worker",
           mode: "standalone-ai-api",
-          version: "v24",
+          version: "v25",
           ai_provider: "openrouter",
           has_openrouter_key: Boolean(env?.OPENROUTER_API_KEY),
           openrouter_model: env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL,
@@ -984,6 +1010,7 @@ export default {
           has_cf_main_analytics: Boolean(env?.CF_MAIN_ACCOUNT_ID && env?.CF_MAIN_ANALYTICS_TOKEN),
           has_cf_secondary_analytics: Boolean(env?.CF_AI_ACCOUNT_ID && (env?.CF_AI_ANALYTICS_TOKEN || env?.CF_AI_API_TOKEN)),
           has_cf_d1_encryption_key: Boolean(env?.CF_TOKEN_ENCRYPTION_KEY),
+          has_d1_service_binding: Boolean(env?.D1_API),
           cf_image_model: env?.CF_IMAGE_MODEL || DEFAULT_CF_IMAGE_MODEL,
           has_elevenlabs_key: Boolean(env?.ELEVENLABS_API_KEY),
           default_voice_id: env?.ELEVENLABS_VOICE_ID || "EXAVITQu4vr4xnSDxMaL",
