@@ -227,6 +227,130 @@ function parseScriptJson(rawText, product, hashtagsUsed, providerLabel) {
   }
 }
 
+async function resolveCfGatewayCredentials(env, accountMode = "") {
+  const envApiKey = String(env?.CF_AI_GATEWAY_API_KEY || "").trim();
+  const envAccountId = String(env?.CF_AI_GATEWAY_ACCOUNT_ID || "").trim();
+  if (envApiKey && envAccountId) {
+    return {
+      apiKey: envApiKey,
+      accountId: envAccountId,
+      source: "env",
+      label: "ENV",
+      error: null,
+    };
+  }
+
+  const { accounts, error } = await loadManagedCfAccounts(env);
+  if (accounts.length === 0) {
+    return {
+      apiKey: "",
+      accountId: "",
+      source: "d1",
+      label: null,
+      error: error || "Chưa có tài khoản Cloudflare nào đang bật trong D1 (cf_accounts).",
+    };
+  }
+
+  const mode = String(accountMode || "").trim();
+  let chosen = null;
+  if (mode.startsWith("d1_")) {
+    const targetId = Number(mode.slice(3));
+    chosen = accounts.find((a) => Number(a.id) === targetId) || null;
+  }
+  if (!chosen) {
+    chosen = accounts[0];
+  }
+
+  return {
+    apiKey: String(chosen.api_token || "").trim(),
+    accountId: String(chosen.account_id || "").trim(),
+    source: "d1",
+    label: chosen.name || `D1 #${chosen.id}`,
+    error: null,
+  };
+}
+
+async function callCloudflareAiGatewayScript(env, product, hashtagsUsed, promptConfig = null, promptsList = [], accountMode = "") {
+  const creds = await resolveCfGatewayCredentials(env, accountMode);
+  const { apiKey, accountId } = creds;
+  if (!apiKey || !accountId) {
+    return {
+      ok: false,
+      status: 400,
+      reason: "missing_cf_ai_gateway_config",
+      detail: creds.error || "Chưa cấu hình tài khoản Cloudflare AI Gateway (ENV hoặc D1 cf_accounts).",
+    };
+  }
+
+  const gatewayId = String(env?.CF_AI_GATEWAY_ID || "").trim();
+  const model = String(
+    promptConfig?.model_name || env?.CF_AI_GATEWAY_MODEL || env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL
+  ).trim();
+  const builtPrompt = buildScriptPrompt(product, hashtagsUsed, promptConfig, promptsList);
+
+  const headers = {
+    Authorization: `Bearer ${apiKey}`,
+    "Content-Type": "application/json",
+  };
+  if (gatewayId) {
+    headers["cf-aig-gateway-id"] = gatewayId;
+  }
+
+  const bodyPayload = {
+    model,
+    messages: [
+      { role: "system", content: builtPrompt.systemPrompt },
+      { role: "user", content: builtPrompt.userPrompt },
+    ],
+    max_tokens: builtPrompt.wantsLongScript ? 4096 : 2048,
+    response_format: { type: "json_object" },
+  };
+  // Tránh lỗi trên các model Gemini 4 qua CF AI Gateway không hỗ trợ tham số temperature
+  if (!/^google\/gemini-4/i.test(model)) {
+    bodyPayload.temperature = 0.85;
+  }
+
+  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1/chat/completions`;
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(bodyPayload),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    return {
+      ok: false,
+      status: res.status,
+      reason: "cf_ai_gateway_http_error",
+      detail: `Lỗi Cloudflare AI Gateway (${res.status}): ${errText.slice(0, 300)}`,
+    };
+  }
+
+  const data = await res.json();
+  const messageContent = data?.choices?.[0]?.message?.content;
+  const rawText = Array.isArray(messageContent)
+    ? messageContent.map((part) => part?.text || "").join("")
+    : String(messageContent || "");
+
+  const providerTag = creds.label ? `cf-ai-gateway(${creds.label}):${model}` : `cf-ai-gateway:${model}`;
+  const parsed = parseScriptJson(rawText, product, hashtagsUsed, providerTag);
+  if (parsed && builtPrompt.usedPromptNames.length > 0) {
+    parsed.used_prompts = builtPrompt.usedPromptNames;
+  }
+  if (!parsed) {
+    return {
+      ok: false,
+      status: 502,
+      reason: "cf_ai_gateway_parse_error",
+      detail: "Không phân tích được JSON từ phản hồi Cloudflare AI Gateway",
+      raw_ai_text: rawText,
+    };
+  }
+
+  return { ok: true, data: parsed };
+}
+
 async function callOpenRouterScript(env, product, hashtagsUsed, promptConfig = null, promptsList = []) {
   const apiKey = env?.OPENROUTER_API_KEY;
   if (!apiKey) {
@@ -319,18 +443,27 @@ async function handleGenerateScript(env, body) {
   const hashtagsUsed = String(body?.hashtags_used || product?.hashtags_used || "").trim();
   const promptConfig = body?.prompt && typeof body.prompt === "object" ? body.prompt : null;
   const promptsList = Array.isArray(body?.prompts) ? body.prompts : [];
-  const orRes = await callOpenRouterScript(env, product, hashtagsUsed, promptConfig, promptsList);
-  if (orRes.ok) {
-    return jsonOk(orRes.data);
+  const accountMode = String(body?.account_mode || body?.cf_account_mode || "").trim();
+  const hasEnvCfGateway = Boolean(env?.CF_AI_GATEWAY_API_KEY && env?.CF_AI_GATEWAY_ACCOUNT_ID);
+  const canReuseD1 = Boolean(env?.CF_TOKEN_ENCRYPTION_KEY);
+  const aiRes = hasEnvCfGateway || canReuseD1
+    ? await callCloudflareAiGatewayScript(env, product, hashtagsUsed, promptConfig, promptsList, accountMode)
+    : await callOpenRouterScript(env, product, hashtagsUsed, promptConfig, promptsList);
+
+  if (aiRes.ok) {
+    return jsonOk(aiRes.data);
   }
 
-  if (orRes.reason === "missing_openrouter_key") {
-    return jsonError(orRes.detail, 400);
+  if (
+    aiRes.reason === "missing_openrouter_key" ||
+    aiRes.reason === "missing_cf_ai_gateway_config"
+  ) {
+    return jsonError(aiRes.detail, 400);
   }
 
   return jsonOk(
     buildFallbackScript(product, hashtagsUsed, {
-      note: `${orRes.detail} — đang dùng mẫu dự phòng.`,
+      note: `${aiRes.detail} — đang dùng mẫu dự phòng.`,
     })
   );
 }
@@ -1000,8 +1133,18 @@ export default {
         return jsonOk({
           service: "ai-affiliate-ai-worker",
           mode: "standalone-ai-api",
-          version: "v25",
-          ai_provider: "openrouter",
+          version: "v27",
+          ai_provider: env?.CF_AI_GATEWAY_API_KEY && env?.CF_AI_GATEWAY_ACCOUNT_ID
+            ? "cloudflare-ai-gateway"
+            : env?.CF_TOKEN_ENCRYPTION_KEY
+            ? "cloudflare-ai-gateway-d1"
+            : env?.OPENROUTER_API_KEY
+            ? "openrouter"
+            : "unconfigured",
+          has_cf_ai_gateway_key: Boolean(env?.CF_AI_GATEWAY_API_KEY),
+          has_cf_ai_gateway_account_id: Boolean(env?.CF_AI_GATEWAY_ACCOUNT_ID),
+          cf_ai_gateway_id: env?.CF_AI_GATEWAY_ID || null,
+          cf_ai_gateway_model: env?.CF_AI_GATEWAY_MODEL || env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL,
           has_openrouter_key: Boolean(env?.OPENROUTER_API_KEY),
           openrouter_model: env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL,
           image_provider: "cloudflare-workers-ai",
