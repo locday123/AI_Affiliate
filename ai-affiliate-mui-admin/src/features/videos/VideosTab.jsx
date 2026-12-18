@@ -1783,9 +1783,7 @@ export default function VideosTab({
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
                       Cloudflare Workers AI · {(
-                        Array.isArray(cfUsage?.accounts_list) && cfUsage.accounts_list.length > 0
-                          ? cfUsage.accounts_list.length * 10000
-                          : hasSecondaryCf ? 20000 : 10000
+                        cfAccounts.filter((a) => Number(a.is_active) === 1).length * 10000
                       ).toLocaleString("vi-VN")} Neurons/ngày
                     </Typography>
                   </Box>
@@ -1877,17 +1875,13 @@ export default function VideosTab({
                         return null;
                       };
 
-                      const dynamicLabels = Array.isArray(cfUsage?.accounts_list) && cfUsage.accounts_list.length > 0
-                        ? cfUsage.accounts_list.map((a) => [a.account_label, a.display_name])
-                        : [
-                            ...(hasSecondaryCf ? [["secondary_rest", "TK Phụ (REST)"]] : []),
-                            ["main_binding", "TK Chính (Binding)"],
-                          ];
+                      const activeD1Accounts = cfAccounts.filter((a) => Number(a.is_active) === 1);
+                      const dynamicLabels = activeD1Accounts.map((a) => [`d1_${a.id}`, a.label]);
                       const mergedAccounts = dynamicLabels
                         .map(([lbl, name]) => pickAccount(lbl, name))
                         .filter(Boolean);
 
-                      const totalLimit = mergedAccounts.reduce((acc, a) => acc + a.daily_limit, 0) || (hasSecondaryCf ? 20000 : 10000);
+                      const totalLimit = activeD1Accounts.length * 10000;
                       const totalUsed = Math.round(mergedAccounts.reduce((acc, a) => acc + a.used_neurons, 0) * 10) / 10;
                       const totalRemaining = Math.round(mergedAccounts.reduce((acc, a) => acc + (a.exhausted ? 0 : a.remaining_neurons), 0) * 10) / 10;
                       const pct = Math.min(100, Math.round((totalUsed / Math.max(totalLimit, 1)) * 100));
@@ -1942,7 +1936,7 @@ export default function VideosTab({
                             </Stack>
                           ) : (
                             <Typography variant="caption" color="text.secondary" sx={{ fontSize: 11 }}>
-                              Đang chờ dữ liệu Cloudflare / D1...
+                              Chưa có tài khoản Cloudflare nào đang bật. Bấm ⚙ để thêm.
                             </Typography>
                           )}
                         </Stack>
@@ -2065,8 +2059,7 @@ export default function VideosTab({
                             {a.label} ({a.token_hint})
                           </MenuItem>
                         ))}
-                      {hasSecondaryCf && <MenuItem value="secondary">TK Phụ</MenuItem>}
-                      <MenuItem value="main">TK Chính</MenuItem>
+
                     </Select>
                   </FormControl>
 
@@ -2726,7 +2719,7 @@ export default function VideosTab({
               </Typography>
               {cfAccounts.length === 0 ? (
                 <Typography variant="caption" color="text.secondary">
-                  Chưa có tài khoản nào trong D1. Hiện hệ thống vẫn dùng các secret env mặc định (TK Phụ / TK Chính).
+                  Chưa có tài khoản nào trong D1. Hãy thêm tài khoản ở form bên trên để bắt đầu tạo ảnh AI.
                 </Typography>
               ) : (
                 cfAccounts.map((acc) => (

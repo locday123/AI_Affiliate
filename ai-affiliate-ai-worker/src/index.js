@@ -611,30 +611,8 @@ async function handleGenerateImage(env, body) {
       api_token: found.api_token,
       source: `cloudflare-d1:${found.label}`,
     });
-  } else if (rawMode === "secondary") {
-    if (!useRestAccount) {
-      return jsonError("Chưa cấu hình CF_AI_ACCOUNT_ID / CF_AI_API_TOKEN cho TK Phụ (env).", 400);
-    }
-    candidates.push({
-      type: "env_rest",
-      account_label: "secondary_rest",
-      display_name: "TK Phụ (REST)",
-      account_id: cfRestAccountId,
-      api_token: cfRestToken,
-      source: "cloudflare-rest-secondary",
-    });
-  } else if (rawMode === "main") {
-    if (!env?.AI) {
-      return jsonError('Chưa cấu hình binding [ai] = "AI" cho TK Chính.', 400);
-    }
-    candidates.push({
-      type: "binding",
-      account_label: "main_binding",
-      display_name: "TK Chính (Binding)",
-      source: "cloudflare-binding",
-    });
   } else {
-    // auto: Ưu tiên toàn bộ tài khoản đang bật trong D1 (theo priority), rồi TK Phụ (env), cuối cùng TK Chính (binding)
+    // Chỉ load trực tiếp từ bảng cf_accounts trong D1 (đã lọc is_active=1 và sắp theo priority)
     for (const acc of managedAccounts) {
       candidates.push({
         type: "d1_rest",
@@ -645,28 +623,13 @@ async function handleGenerateImage(env, body) {
         source: `cloudflare-d1:${acc.label}`,
       });
     }
-    if (useRestAccount && !managedAccounts.some((a) => a.account_id === cfRestAccountId)) {
-      candidates.push({
-        type: "env_rest",
-        account_label: "secondary_rest",
-        display_name: "TK Phụ (REST)",
-        account_id: cfRestAccountId,
-        api_token: cfRestToken,
-        source: "cloudflare-rest-secondary",
-      });
-    }
-    if (env?.AI) {
-      candidates.push({
-        type: "binding",
-        account_label: "main_binding",
-        display_name: "TK Chính (Binding)",
-        source: "cloudflare-binding",
-      });
-    }
   }
 
   if (candidates.length === 0) {
-    return jsonError("Không có tài khoản Cloudflare Workers AI nào khả dụng.", 400);
+    return jsonError(
+      "Chưa có tài khoản Cloudflare nào đang bật trong D1. Vào Videos → Tab 2 → bấm ⚙ để thêm tài khoản (và kiểm tra CF_TOKEN_ENCRYPTION_KEY khớp nhau giữa 2 Worker).",
+      400
+    );
   }
 
   const steps = Math.min(Math.max(Math.round(Number(body?.steps || 4)), 1), 8);
@@ -957,50 +920,15 @@ async function handleGetCfUsage(env) {
   ).toISOString();
 
   const managedAccounts = await loadManagedCfAccounts(env);
-  const seenAccountIds = new Set();
-  const tasks = [];
-
-  for (const acc of managedAccounts) {
-    seenAccountIds.add(acc.account_id);
-    tasks.push(
-      fetchCfAccountNeuronsToday(
-        acc.account_id,
-        acc.api_token,
-        dateUtc,
-        acc.label,
-        acc.account_label
-      )
-    );
-  }
-
-  const secondaryAccountId = String(env?.CF_AI_ACCOUNT_ID || "").trim();
-  const secondaryToken = String(env?.CF_AI_ANALYTICS_TOKEN || env?.CF_AI_API_TOKEN || "").trim();
-  if (secondaryAccountId && !seenAccountIds.has(secondaryAccountId)) {
-    seenAccountIds.add(secondaryAccountId);
-    tasks.push(
-      fetchCfAccountNeuronsToday(
-        secondaryAccountId,
-        secondaryToken,
-        dateUtc,
-        "TK Phụ (REST)",
-        "secondary_rest"
-      )
-    );
-  }
-
-  const mainAccountId = String(env?.CF_MAIN_ACCOUNT_ID || "").trim();
-  const mainToken = String(env?.CF_MAIN_ANALYTICS_TOKEN || "").trim();
-  if ((mainAccountId && !seenAccountIds.has(mainAccountId)) || tasks.length === 0) {
-    tasks.push(
-      fetchCfAccountNeuronsToday(
-        mainAccountId,
-        mainToken,
-        dateUtc,
-        "TK Chính (Binding)",
-        "main_binding"
-      )
-    );
-  }
+  const tasks = managedAccounts.map((acc) =>
+    fetchCfAccountNeuronsToday(
+      acc.account_id,
+      acc.api_token,
+      dateUtc,
+      acc.label,
+      acc.account_label
+    )
+  );
 
   const accountsList = await Promise.all(tasks);
   const accountsMap = {};
@@ -1046,7 +974,7 @@ export default {
         return jsonOk({
           service: "ai-affiliate-ai-worker",
           mode: "standalone-ai-api",
-          version: "v23",
+          version: "v24",
           ai_provider: "openrouter",
           has_openrouter_key: Boolean(env?.OPENROUTER_API_KEY),
           openrouter_model: env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL,
