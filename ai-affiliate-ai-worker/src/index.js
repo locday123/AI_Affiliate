@@ -638,17 +638,68 @@ function aspectRatioToDimensions(aspectRatio) {
   }
 }
 
-async function runCfWorkersAiRest(accountId, apiToken, modelId, payload) {
+function isFlux2Model(modelId) {
+  const m = String(modelId || "").toLowerCase();
+  return (
+    m.includes("flux-2-dev") ||
+    m.includes("flux-2-klein-4b") ||
+    m.includes("flux-2-klein-9b")
+  );
+}
+
+function optimizeCloudinaryUrl(imageUrl) {
+  const clean = String(imageUrl || "").trim();
+  if (clean.includes("res.cloudinary.com/") && clean.includes("/image/upload/")) {
+    if (!/\/image\/upload\/[^/]*(f_jpg|w_\d+)/.test(clean)) {
+      return clean.replace("/image/upload/", "/image/upload/f_jpg,q_auto,w_1024/");
+    }
+  }
+  return clean;
+}
+
+async function fetchImageAsBlob(imageUrl) {
+  const clean = String(imageUrl || "").trim();
+  if (!clean) return null;
+  if (clean.startsWith("data:image/")) {
+    const res = await fetch(clean);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    return blob && blob.size > 0 ? blob : null;
+  }
+  if (!clean.startsWith("http://") && !clean.startsWith("https://")) return null;
+
+  const targetUrl = optimizeCloudinaryUrl(clean);
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 12000);
+  try {
+    const res = await fetch(targetUrl, { signal: controller.signal });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    if (!blob || blob.size === 0) return null;
+    return blob;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+async function runCfWorkersAiRest(accountId, apiToken, modelId, payload, options = {}) {
   const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(
     accountId
   )}/ai/run/${modelId}`;
+  const isMultipart = options.isMultipart === true && payload instanceof FormData;
+  const headers = {
+    Authorization: `Bearer ${apiToken}`,
+  };
+  if (!isMultipart) {
+    headers["Content-Type"] = "application/json";
+  }
+
   const res = await fetch(endpoint, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(payload),
+    headers,
+    body: isMultipart ? payload : JSON.stringify(payload),
   });
 
   const contentType = String(res.headers.get("content-type") || "").toLowerCase();
@@ -672,8 +723,15 @@ async function runCfWorkersAiRest(accountId, apiToken, modelId, payload) {
 
 function estimateCfNeurons(modelId, steps = 4) {
   const s = Math.min(Math.max(Math.round(Number(steps || 4)), 1), 8);
-  if (String(modelId || "").includes("flux-1-schnell")) {
-    return Math.round((19.2 + 4 * s * 9.6) * 10) / 10;
+  const m = String(modelId || "").toLowerCase();
+  if (m.includes("flux-2-klein-9b")) {
+    return 1364; // ~$0.015/MP (~1,364 Neurons) trên Cloudflare Workers AI
+  }
+  if (m.includes("flux-2-klein-4b")) {
+    return 500;
+  }
+  if (m.includes("flux-2-dev")) {
+    return 2500;
   }
   return Math.round((19.2 + 4 * s * 9.6) * 10) / 10;
 }
@@ -998,18 +1056,33 @@ async function handleGenerateImage(env, body) {
   let allQuotaErrors = true;
   let succeeded = false;
 
+  const useFlux2Multipart = isFlux2Model(modelId);
+  const dims = aspectRatioToDimensions(aspectRatio);
+  const referenceBlob = useFlux2Multipart && referenceImageUrl
+    ? await fetchImageAsBlob(referenceImageUrl)
+    : null;
+
   for (const cand of candidates) {
     try {
       if (cand.type === "binding") {
         usedModel = modelId;
         cfRes = await runWithBinding();
+      } else if (useFlux2Multipart) {
+        usedModel = modelId;
+        const form = new FormData();
+        form.append("prompt", finalPrompt);
+        form.append("width", String(dims.width));
+        form.append("height", String(dims.height));
+        if (referenceBlob) {
+          form.append("input_image_0", referenceBlob, "reference.jpg");
+          usedReference = true;
+        }
+        cfRes = await runCfWorkersAiRest(cand.account_id, cand.api_token, modelId, form, {
+          isMultipart: true,
+        });
       } else {
-        const restModel =
-          modelId === "@cf/black-forest-labs/flux-2-dev"
-            ? "@cf/black-forest-labs/flux-1-schnell"
-            : modelId;
-        usedModel = restModel;
-        cfRes = await runCfWorkersAiRest(cand.account_id, cand.api_token, restModel, {
+        usedModel = modelId;
+        cfRes = await runCfWorkersAiRest(cand.account_id, cand.api_token, modelId, {
           prompt: finalPrompt,
           steps,
         });
