@@ -164,6 +164,7 @@ export default function VideosTab({
   const [imageBatchCount, setImageBatchCount] = useState(1);
   const [imageSteps, setImageSteps] = useState(4);
   const [aiUsage, setAiUsage] = useState(null);
+  const [cfUsage, setCfUsage] = useState(null);
   const [loadingAiUsage, setLoadingAiUsage] = useState(false);
   const [hasSecondaryCf, setHasSecondaryCf] = useState(true);
   const [imageGenProgress, setImageGenProgress] = useState("");
@@ -215,8 +216,16 @@ export default function VideosTab({
           }
         } catch (_) {}
       }
-      const res = await d1Api.getAiUsageToday(secondaryEnabled);
-      if (res?.data) setAiUsage(res.data);
+      const [cfRes, d1Res] = await Promise.allSettled([
+        aiApi.getCfUsage(),
+        d1Api.getAiUsageToday(secondaryEnabled),
+      ]);
+      if (cfRes.status === "fulfilled" && cfRes.value?.data) {
+        setCfUsage(cfRes.value.data);
+      }
+      if (d1Res.status === "fulfilled" && d1Res.value?.data) {
+        setAiUsage(d1Res.value.data);
+      }
     } catch (_) {
       // Bỏ qua lỗi tạm để không chặn giao diện studio
     } finally {
@@ -1723,9 +1732,18 @@ export default function VideosTab({
                     }}
                   >
                     <Stack direction="row" alignItems="center" justifyContent="space-between" mb={0.5}>
-                      <Typography variant="caption" fontWeight={700}>
-                        Quota hôm nay
-                      </Typography>
+                      <Stack direction="row" spacing={0.75} alignItems="center">
+                        <Typography variant="caption" fontWeight={700}>
+                          Quota hôm nay
+                        </Typography>
+                        <Chip
+                          size="small"
+                          label={cfUsage?.any_ok ? "Cloudflare API" : "D1 tự đếm"}
+                          color={cfUsage?.any_ok ? "info" : "default"}
+                          variant="outlined"
+                          sx={{ height: 17, fontSize: 9.5 }}
+                        />
+                      </Stack>
                       <Stack direction="row" spacing={0.5} alignItems="center">
                         <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10 }}>
                           Reset 07:00
@@ -1750,18 +1768,48 @@ export default function VideosTab({
                     </Stack>
 
                     {(() => {
-                      const totalLimit = aiUsage?.total_limit ?? (hasSecondaryCf ? 20000 : 10000);
-                      const totalUsed = aiUsage?.total_used_neurons ?? 0;
-                      const totalRemaining = aiUsage?.total_remaining_neurons ?? totalLimit;
+                      const pickAccount = (label, fallbackName) => {
+                        const cfAcc = cfUsage?.accounts?.[label];
+                        const d1Acc = aiUsage?.accounts?.[label];
+                        if (cfAcc?.ok) {
+                          return {
+                            account_label: label,
+                            display_name: cfAcc.display_name || fallbackName,
+                            used_neurons: Number(cfAcc.used_neurons || 0),
+                            remaining_neurons: Number(cfAcc.remaining_neurons ?? 10000),
+                            daily_limit: Number(cfAcc.daily_limit || 10000),
+                            count_label: `${cfAcc.requests_count || 0} req`,
+                            exhausted: Boolean(cfAcc.exhausted || d1Acc?.exhausted),
+                            source: "CF",
+                            error: null,
+                          };
+                        }
+                        if (d1Acc) {
+                          return {
+                            account_label: label,
+                            display_name: d1Acc.display_name || fallbackName,
+                            used_neurons: Number(d1Acc.used_neurons || 0),
+                            remaining_neurons: Number(d1Acc.remaining_neurons ?? 10000),
+                            daily_limit: Number(d1Acc.daily_limit || 10000),
+                            count_label: `${d1Acc.images_count || 0} ảnh`,
+                            exhausted: Boolean(d1Acc.exhausted),
+                            source: "D1",
+                            error: cfAcc?.error || null,
+                          };
+                        }
+                        return null;
+                      };
+
+                      const mergedAccounts = [
+                        ...(hasSecondaryCf ? [pickAccount("secondary_rest", "TK Phụ (REST)")] : []),
+                        pickAccount("main_binding", "TK Chính (Binding)"),
+                      ].filter(Boolean);
+
+                      const totalLimit = mergedAccounts.reduce((acc, a) => acc + a.daily_limit, 0) || (hasSecondaryCf ? 20000 : 10000);
+                      const totalUsed = Math.round(mergedAccounts.reduce((acc, a) => acc + a.used_neurons, 0) * 10) / 10;
+                      const totalRemaining = Math.round(mergedAccounts.reduce((acc, a) => acc + (a.exhausted ? 0 : a.remaining_neurons), 0) * 10) / 10;
                       const pct = Math.min(100, Math.round((totalUsed / Math.max(totalLimit, 1)) * 100));
-                      const accounts = [
-                        ...(hasSecondaryCf && aiUsage?.accounts?.secondary_rest
-                          ? [aiUsage.accounts.secondary_rest]
-                          : []),
-                        ...(aiUsage?.accounts?.main_binding
-                          ? [aiUsage.accounts.main_binding]
-                          : []),
-                      ];
+
                       return (
                         <Stack spacing={0.75}>
                           <Stack direction="row" justifyContent="space-between" alignItems="baseline">
@@ -1782,31 +1830,37 @@ export default function VideosTab({
                             color={pct >= 90 ? "error" : pct >= 65 ? "warning" : "primary"}
                             sx={{ height: 6, borderRadius: 3 }}
                           />
-                          {accounts.length > 0 ? (
-                            <Stack spacing={0.4} pt={0.25}>
-                              {accounts.map((acc) => (
-                                <Stack
-                                  key={acc.account_label}
-                                  direction="row"
-                                  justifyContent="space-between"
-                                  alignItems="center"
-                                >
-                                  <Typography variant="caption" color="text.secondary" sx={{ fontSize: 11 }}>
-                                    {acc.display_name}: {Number(acc.used_neurons || 0).toLocaleString("vi-VN")} ({acc.images_count || 0} ảnh)
-                                  </Typography>
-                                  <Chip
-                                    size="small"
-                                    label={acc.exhausted ? "Hết quota" : "Còn"}
-                                    color={acc.exhausted ? "error" : "success"}
-                                    variant="outlined"
-                                    sx={{ height: 18, fontSize: 10 }}
-                                  />
-                                </Stack>
+                          {mergedAccounts.length > 0 ? (
+                            <Stack spacing={0.5} pt={0.25}>
+                              {mergedAccounts.map((acc) => (
+                                <Box key={acc.account_label}>
+                                  <Stack
+                                    direction="row"
+                                    justifyContent="space-between"
+                                    alignItems="center"
+                                  >
+                                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: 11 }}>
+                                      {acc.display_name} [{acc.source}]: {acc.used_neurons.toLocaleString("vi-VN")} ({acc.count_label})
+                                    </Typography>
+                                    <Chip
+                                      size="small"
+                                      label={acc.exhausted ? "Hết quota" : "Còn"}
+                                      color={acc.exhausted ? "error" : "success"}
+                                      variant="outlined"
+                                      sx={{ height: 18, fontSize: 10 }}
+                                    />
+                                  </Stack>
+                                  {acc.error && (
+                                    <Typography variant="caption" color="warning.main" sx={{ fontSize: 10, display: "block" }}>
+                                      CF API: {acc.error}
+                                    </Typography>
+                                  )}
+                                </Box>
                               ))}
                             </Stack>
                           ) : (
                             <Typography variant="caption" color="text.secondary" sx={{ fontSize: 11 }}>
-                              Tạo ảnh để bắt đầu thống kê tự động.
+                              Đang chờ dữ liệu Cloudflare / D1...
                             </Typography>
                           )}
                         </Stack>
