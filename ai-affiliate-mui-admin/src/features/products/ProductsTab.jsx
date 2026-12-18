@@ -1,50 +1,44 @@
-import { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Avatar,
   Box,
   Button,
-  Card,
-  CardContent,
+  Checkbox,
   Chip,
   CircularProgress,
-  Collapse,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
+  Divider,
   FormControl,
   IconButton,
   InputAdornment,
   InputLabel,
+  ListItemText,
   MenuItem,
+  Paper,
   Select,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
   Switch,
-  TableRow,
   TextField,
   Tooltip,
   Typography,
-  useTheme,
 } from "@mui/material";
-import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import AddIcon from "@mui/icons-material/Add";
-import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import ExpandLessIcon from "@mui/icons-material/ExpandLess";
-import TuneIcon from "@mui/icons-material/Tune";
-import LocalFireDepartmentIcon from "@mui/icons-material/LocalFireDepartment";
-import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
-import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
-import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import CloseIcon from "@mui/icons-material/Close";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+import CloseIcon from "@mui/icons-material/Close";
+import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
+import LocalFireDepartmentIcon from "@mui/icons-material/LocalFireDepartment";
+import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
+import SearchIcon from "@mui/icons-material/Search";
+import StarIcon from "@mui/icons-material/Star";
+import StarOutlineIcon from "@mui/icons-material/StarOutline";
 import { d1Api } from "../../services/d1Api";
 
 const SOURCES = ["tiktok", "shopee", "manual"];
@@ -97,23 +91,14 @@ function estimateHotScore(form) {
   return Number(Math.min(100, raw).toFixed(1));
 }
 
-
-function ProductImagesEditor({
-  images,
-  onChange,
-  uploading,
-  onUploadFiles,
-  label = "Ảnh sản phẩm (nhiều ảnh)",
-}) {
+function ProductImagesEditor({ images, onChange, uploading, onUploadFiles }) {
   const [urlInput, setUrlInput] = useState("");
   const safeImages = Array.isArray(images) ? images : [];
 
   const handleAddUrl = () => {
     const trimmed = urlInput.trim();
     if (!trimmed) return;
-    if (!safeImages.includes(trimmed)) {
-      onChange([...safeImages, trimmed]);
-    }
+    if (!safeImages.includes(trimmed)) onChange([...safeImages, trimmed]);
     setUrlInput("");
   };
 
@@ -123,23 +108,18 @@ function ProductImagesEditor({
 
   const handleSetCover = (idx) => {
     if (idx === 0) return;
-    const picked = safeImages[idx];
-    const rest = safeImages.filter((_, i) => i !== idx);
-    onChange([picked, ...rest]);
+    const next = [...safeImages];
+    const [item] = next.splice(idx, 1);
+    next.unshift(item);
+    onChange(next);
   };
 
   return (
-    <Box sx={{ mt: 1.5 }}>
-      <Stack
-        direction={{ xs: "column", sm: "row" }}
-        spacing={1.25}
-        alignItems={{ xs: "stretch", sm: "center" }}
-      >
+    <Stack spacing={1.25}>
+      <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
         <TextField
           size="small"
-          fullWidth
-          label={label}
-          placeholder="Dán link ảnh rồi bấm Thêm, hoặc tải nhiều ảnh lên Cloudinary"
+          placeholder="Dán URL ảnh sản phẩm..."
           value={urlInput}
           onChange={(e) => setUrlInput(e.target.value)}
           onKeyDown={(e) => {
@@ -148,121 +128,72 @@ function ProductImagesEditor({
               handleAddUrl();
             }
           }}
+          fullWidth
         />
-        <Button
-          variant="outlined"
-          onClick={handleAddUrl}
-          disabled={!urlInput.trim()}
-          sx={{ whiteSpace: "nowrap", flexShrink: 0 }}
-        >
-          Thêm link
+        <Button variant="outlined" onClick={handleAddUrl} sx={{ whiteSpace: "nowrap" }}>
+          Thêm URL
         </Button>
         <Button
           component="label"
           variant="outlined"
-          startIcon={<CloudUploadOutlinedIcon />}
+          color="secondary"
+          startIcon={
+            uploading ? <CircularProgress size={14} color="inherit" /> : <CloudUploadOutlinedIcon />
+          }
           disabled={uploading}
-          sx={{ whiteSpace: "nowrap", flexShrink: 0 }}
+          sx={{ whiteSpace: "nowrap" }}
         >
-          {uploading ? "Đang tải..." : "Tải nhiều ảnh"}
-          <input
-            type="file"
-            multiple
-            accept="image/jpeg,image/png,image/webp,image/gif"
-            hidden
-            onChange={onUploadFiles}
-          />
+          {uploading ? "Đang tải..." : "Tải ảnh"}
+          <input type="file" hidden multiple accept="image/*" onChange={onUploadFiles} />
         </Button>
       </Stack>
 
       {safeImages.length > 0 && (
-        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mt: 1.25 }}>
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
           {safeImages.map((url, idx) => (
-            <Box
+            <Paper
               key={`${url}-${idx}`}
+              variant="outlined"
               sx={{
-                position: "relative",
-                width: 72,
-                height: 72,
+                p: 0.75,
                 borderRadius: 1.5,
-                overflow: "hidden",
-                border: idx === 0 ? "2px solid #6366f1" : "1px solid",
-                borderColor: idx === 0 ? "primary.main" : "divider",
-                bgcolor: "action.hover",
+                borderColor: idx === 0 ? "warning.main" : "divider",
+                display: "flex",
+                alignItems: "center",
+                gap: 0.75,
               }}
             >
-              <Avatar
-                src={url}
-                variant="square"
-                sx={{ width: "100%", height: "100%" }}
-              >
+              <Avatar src={url} variant="rounded" sx={{ width: 42, height: 42 }}>
                 <ImageOutlinedIcon fontSize="small" />
               </Avatar>
-              <IconButton
-                size="small"
-                onClick={() => handleRemove(idx)}
-                sx={{
-                  position: "absolute",
-                  top: 2,
-                  right: 2,
-                  width: 20,
-                  height: 20,
-                  bgcolor: "rgba(0,0,0,0.65)",
-                  color: "#fff",
-                  "&:hover": { bgcolor: "rgba(239,68,68,0.9)" },
-                }}
-              >
-                <CloseIcon sx={{ fontSize: 13 }} />
-              </IconButton>
-              {idx === 0 ? (
-                <Chip
-                  label="Bìa"
-                  size="small"
-                  color="primary"
-                  sx={{
-                    position: "absolute",
-                    bottom: 2,
-                    left: 2,
-                    height: 18,
-                    fontSize: "0.62rem",
-                    "& .MuiChip-label": { px: 0.6 },
-                  }}
-                />
-              ) : (
-                <Tooltip title="Đặt làm ảnh bìa">
-                  <Chip
-                    label="Bìa"
+              <Stack direction="row" spacing={0.25} alignItems="center">
+                <Tooltip title={idx === 0 ? "Ảnh bìa" : "Đặt làm ảnh bìa"}>
+                  <IconButton
                     size="small"
+                    color={idx === 0 ? "warning" : "default"}
                     onClick={() => handleSetCover(idx)}
-                    sx={{
-                      position: "absolute",
-                      bottom: 2,
-                      left: 2,
-                      height: 18,
-                      fontSize: "0.62rem",
-                      bgcolor: "rgba(0,0,0,0.6)",
-                      color: "#fff",
-                      cursor: "pointer",
-                      "& .MuiChip-label": { px: 0.6 },
-                    }}
-                  />
+                  >
+                    {idx === 0 ? <StarIcon fontSize="small" /> : <StarOutlineIcon fontSize="small" />}
+                  </IconButton>
                 </Tooltip>
-              )}
-            </Box>
+                <Tooltip title="Xóa ảnh">
+                  <IconButton size="small" color="error" onClick={() => handleRemove(idx)}>
+                    <DeleteOutlineIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              </Stack>
+            </Paper>
           ))}
-        </Stack>
+        </Box>
       )}
-    </Box>
+    </Stack>
   );
 }
 
 export default function ProductsTab({
-  products,
   items,
-  hashtags,
-  productHashtagsMap,
-  onReload,
-  onNotify,
+  products: productsProp,
+  hashtags = [],
   onCreate,
   onUpdate,
   onDelete,
@@ -270,1215 +201,881 @@ export default function ProductsTab({
   onFetchProductHashtags,
   onSyncProductHashtags,
 }) {
-  const theme = useTheme();
-  const isDark = theme.palette.mode === "dark";
-  const headingColor = isDark ? "#f8fafc" : "#0f172a";
-  const mutedColor = isDark ? "#94a3b8" : "#475569";
-  const mutedTextColor = mutedColor;
-  const placeholderColor = isDark ? "#64748b" : "#94a3b8";
-  const salesPosColor = isDark ? "#86efac" : "#15803d";
-  const dashedBorderColor = isDark ? "1px dashed rgba(148,163,184,0.22)" : "1px dashed #cbd5e1";
-  const hotButtonBorder = isDark ? "rgba(148,163,184,0.28)" : "#cbd5e1";
-  const hotSectionLabelColor = isDark ? "#a5b4fc" : "#4f46e5";
+  const products = useMemo(
+    () => (Array.isArray(items) ? items : Array.isArray(productsProp) ? productsProp : []),
+    [items, productsProp]
+  );
 
-  const [form, setForm] = useState(INITIAL_FORM);
-  const [showHotFields, setShowHotFields] = useState(false);
-  const hotButtonColor = showHotFields ? "#ffffff" : (isDark ? "#e2e8f0" : "#1e293b");
-  const [saving, setSaving] = useState(false);
-  const [uploadingImage, setUploadingImage] = useState(false);
-  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [filterMode, setFilterMode] = useState("all");
+  const [selectedId, setSelectedId] = useState(null);
+
+  // Inspector linked hashtags & images cache
+  const [inspectorHashtags, setInspectorHashtags] = useState([]);
+  const [inspectorImages, setInspectorImages] = useState([]);
+  const [loadingInspector, setLoadingInspector] = useState(false);
+
+  // Create / Edit modal
+  const [modalOpen, setModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
-  const [editForm, setEditForm] = useState(INITIAL_FORM);
-  const [savingEdit, setSavingEdit] = useState(false);
-  const [uploadingEditImage, setUploadingEditImage] = useState(false);
+  const [form, setForm] = useState(INITIAL_FORM);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
+  // Hashtag bind modal
+  const [tagModalOpen, setTagModalOpen] = useState(false);
+  const [activeProduct, setActiveProduct] = useState(null);
+  const [selectedHashtagIds, setSelectedHashtagIds] = useState([]);
+  const [savingTags, setSavingTags] = useState(false);
+
+  // Gallery lightbox modal
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [galleryProduct, setGalleryProduct] = useState(null);
   const [galleryImages, setGalleryImages] = useState([]);
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [galleryLoading, setGalleryLoading] = useState(false);
-  const [touchStartX, setTouchStartX] = useState(null);
 
-  const [hashtagModalOpen, setHashtagModalOpen] = useState(false);
-  const [activeProduct, setActiveProduct] = useState(null);
-  const [selectedHashtagIds, setSelectedHashtagIds] = useState([]);
-  const [savingHashtags, setSavingHashtags] = useState(false);
-  const [localHashtagsMap, setLocalHashtagsMap] = useState({});
+  const filteredProducts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return products.filter((p) => {
+      const okQ =
+        !q ||
+        String(p.title || "").toLowerCase().includes(q) ||
+        String(p.shop_name || "").toLowerCase().includes(q) ||
+        String(p.category || "").toLowerCase().includes(q);
+      const hot = Number(p.hot_score ?? estimateHotScore(p));
+      const okF =
+        filterMode === "all" ||
+        (filterMode === "ai" && Number(p.ai_enabled || 0) === 1) ||
+        (filterMode === "hot" && hot >= 75) ||
+        p.source === filterMode;
+      return okQ && okF;
+    });
+  }, [products, search, filterMode]);
 
-  const safeHashtags = Array.isArray(hashtags) ? hashtags : [];
-  const safeProducts = useMemo(() => {
-    if (Array.isArray(products) && products.length > 0) return products;
-    if (Array.isArray(products)) return products;
-    if (Array.isArray(items)) return items;
-    return [];
-  }, [products, items]);
-
-  const effectiveHashtagsMap = useMemo(
-    () => ({
-      ...(productHashtagsMap && typeof productHashtagsMap === "object" ? productHashtagsMap : {}),
-      ...localHashtagsMap,
-    }),
-    [productHashtagsMap, localHashtagsMap]
-  );
+  const selectedProduct = useMemo(() => {
+    if (filteredProducts.length === 0) return null;
+    return filteredProducts.find((p) => Number(p.id) === Number(selectedId)) || filteredProducts[0];
+  }, [filteredProducts, selectedId]);
 
   useEffect(() => {
-    setForm((prev) => ({
-      ...prev,
-      hashtag_ids: prev.hashtag_ids.filter((id) =>
-        safeHashtags.some((h) => Number(h.id) === Number(id))
-      ),
-    }));
-  }, [safeHashtags]);
-
-  const hashtagById = useMemo(() => {
-    const map = new Map();
-    safeHashtags.forEach((h) => map.set(Number(h.id), h));
-    return map;
-  }, [safeHashtags]);
-
-  const previewHotScore = useMemo(() => estimateHotScore(form), [form]);
-
-  const advancedFilledCount = useMemo(() => {
-    let count = 0;
-    if (form.external_id?.trim()) count += 1;
-    if (form.shop_name?.trim()) count += 1;
-    if (form.category?.trim()) count += 1;
-    if (Number(form.stock || 0) !== 100) count += 1;
-    if (Number(form.sales_count || 0) > 0) count += 1;
-    if (Number(form.sales_7d || 0) > 0) count += 1;
-    if (Number(form.sales_30d || 0) > 0) count += 1;
-    if (Number(form.rating || 4.9) !== 4.9) count += 1;
-    if (Number(form.review_count || 0) > 0) count += 1;
-    if (Number(form.creator_video_count || 0) > 0) count += 1;
-    if (form.status !== "new") count += 1;
-    if (form.source_url?.trim()) count += 1;
-    if (form.description?.trim()) count += 1;
-    return count;
-  }, [form]);
-
-  const notifyUser = (msg, severity = "info") => {
-    if (typeof onNotify === "function") {
-      onNotify(msg, severity);
-    }
-  };
-
-  const reloadData = async () => {
-    if (typeof onReload === "function") {
-      await onReload();
-    }
-  };
-
-  const handleFieldChange = (field, value) => {
-    setForm((prev) => ({ ...prev, [field]: value }));
-  };
-
-  const handleCreate = async (e) => {
-    e.preventDefault();
-    if (!form.title.trim()) {
-      notifyUser("Vui lòng nhập tên sản phẩm", "warning");
+    if (!selectedProduct) {
+      setInspectorHashtags([]);
+      setInspectorImages([]);
       return;
     }
-
-    setSaving(true);
-    try {
-      const payload = {
-        title: form.title.trim(),
-        source: form.source,
-        external_id: form.external_id.trim() || null,
-        shop_name: form.shop_name.trim() || null,
-        category: form.category.trim() || null,
-        price: Number(form.price || 0),
-        stock: Number(form.stock || 0),
-        commission_rate: Number(form.commission_rate || 0),
-        sales_count: Number(form.sales_count || 0),
-        sales_7d: Number(form.sales_7d || 0),
-        sales_30d: Number(form.sales_30d || 0),
-        rating: Number(form.rating || 0),
-        review_count: Number(form.review_count || 0),
-        creator_video_count: Number(form.creator_video_count || 0),
-        status: form.status,
-        source_url: form.source_url.trim() || null,
-        thumbnail_url: (form.images?.[0] || form.thumbnail_url || "").trim() || null,
-        description: form.description.trim() || null,
-      };
-
-      const imagesToSave = Array.isArray(form.images) ? form.images : [];
-      if (typeof onCreate === "function") {
-        await onCreate({
-          productPayload: payload,
-          hashtagIds: form.hashtag_ids,
-          images: imagesToSave,
-        });
-      } else {
-        const created = await d1Api.create("products", payload);
-        const createdId = created?.data?.id;
-        if (createdId && form.hashtag_ids.length > 0) {
-          await d1Api.syncProductHashtags(createdId, form.hashtag_ids);
+    let cancelled = false;
+    setLoadingInspector(true);
+    Promise.allSettled([
+      onFetchProductHashtags
+        ? onFetchProductHashtags(selectedProduct.id)
+        : d1Api.getProductHashtags(selectedProduct.id).then((r) => r.data || []),
+      d1Api.getProductImages(selectedProduct.id).then((r) => r.data || []),
+    ])
+      .then(([tagRes, imgRes]) => {
+        if (cancelled) return;
+        setInspectorHashtags(
+          tagRes.status === "fulfilled" && Array.isArray(tagRes.value) ? tagRes.value : []
+        );
+        const imgs =
+          imgRes.status === "fulfilled" && Array.isArray(imgRes.value)
+            ? imgRes.value.map((x) => (typeof x === "string" ? x : x.image_url)).filter(Boolean)
+            : [];
+        if (imgs.length === 0 && selectedProduct.thumbnail_url) {
+          setInspectorImages([selectedProduct.thumbnail_url]);
+        } else {
+          setInspectorImages(imgs);
         }
-        if (createdId && imagesToSave.length > 0) {
-          await d1Api.syncProductImages(createdId, imagesToSave);
-        }
-        notifyUser("Đã thêm sản phẩm và cập nhật điểm Hot", "success");
-        await reloadData();
-      }
-
-      setForm(INITIAL_FORM);
-    } catch (err) {
-      notifyUser(err.message || "Lỗi thêm sản phẩm", "error");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const uploadFilesToCloudinary = async (fileList) => {
-    const files = Array.from(fileList || []);
-    if (files.length === 0) return [];
-    const uploadedUrls = [];
-    for (const file of files) {
-      const res = await d1Api.uploadProductImage(file);
-      if (res?.data?.url) {
-        uploadedUrls.push(res.data.url);
-      }
-    }
-    return uploadedUrls;
-  };
-
-  const handleUploadImage = async (event) => {
-    const files = event.target.files;
-    if (!files || files.length === 0) return;
-
-    setUploadingImage(true);
-    try {
-      const urls = await uploadFilesToCloudinary(files);
-      if (urls.length > 0) {
-        setForm((prev) => {
-          const nextImages = [...(prev.images || []), ...urls];
-          return {
-            ...prev,
-            images: nextImages,
-            thumbnail_url: nextImages[0] || "",
-          };
-        });
-        notifyUser(`Đã tải ${urls.length} ảnh lên Cloudinary`, "success");
-      }
-    } catch (err) {
-      notifyUser(err.message || "Lỗi tải ảnh lên Cloudinary", "error");
-    } finally {
-      event.target.value = "";
-      setUploadingImage(false);
-    }
-  };
-
-  const handleUploadEditImages = async (event) => {
-    const files = event.target.files;
-    if (!files || files.length === 0) return;
-
-    setUploadingEditImage(true);
-    try {
-      const urls = await uploadFilesToCloudinary(files);
-      if (urls.length > 0) {
-        setEditForm((prev) => {
-          const nextImages = [...(prev.images || []), ...urls];
-          return {
-            ...prev,
-            images: nextImages,
-            thumbnail_url: nextImages[0] || "",
-          };
-        });
-        notifyUser(`Đã tải ${urls.length} ảnh lên Cloudinary`, "success");
-      }
-    } catch (err) {
-      notifyUser(err.message || "Lỗi tải ảnh lên Cloudinary", "error");
-    } finally {
-      event.target.value = "";
-      setUploadingEditImage(false);
-    }
-  };
-
-  const openGalleryModal = async (product) => {
-    setGalleryProduct(product);
-    const fallback = product?.thumbnail_url ? [product.thumbnail_url] : [];
-    setGalleryImages(fallback);
-    setGalleryIndex(0);
-    setGalleryOpen(true);
-    setGalleryLoading(true);
-
-    try {
-      const res = await d1Api.getProductImages(product.id);
-      const list = Array.isArray(res?.data) ? res.data : [];
-      const urls = list.map((item) => item.image_url).filter(Boolean);
-      if (urls.length > 0) {
-        setGalleryImages(urls);
-        setGalleryIndex(0);
-      }
-    } catch {
-      // Giữ ảnh bìa hiện tại nếu không tải được danh sách
-    } finally {
-      setGalleryLoading(false);
-    }
-  };
-
-  const handleGalleryPrev = () => {
-    if (galleryImages.length <= 1) return;
-    setGalleryIndex((prev) => (prev - 1 + galleryImages.length) % galleryImages.length);
-  };
-
-  const handleGalleryNext = () => {
-    if (galleryImages.length <= 1) return;
-    setGalleryIndex((prev) => (prev + 1) % galleryImages.length);
-  };
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingInspector(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedProduct?.id, selectedProduct?.thumbnail_url]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!galleryOpen) return;
-    const onKeyDown = (e) => {
-      if (e.key === "ArrowLeft") handleGalleryPrev();
-      else if (e.key === "ArrowRight") handleGalleryNext();
-      else if (e.key === "Escape") setGalleryOpen(false);
+    const onKey = (e) => {
+      if (e.key === "Escape") setGalleryOpen(false);
+      if (e.key === "ArrowLeft" && galleryImages.length > 0) {
+        setGalleryIndex((i) => (i - 1 + galleryImages.length) % galleryImages.length);
+      }
+      if (e.key === "ArrowRight" && galleryImages.length > 0) {
+        setGalleryIndex((i) => (i + 1) % galleryImages.length);
+      }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [galleryOpen, galleryImages.length]);
+
+  const stats = useMemo(() => {
+    const aiOn = products.filter((p) => Number(p.ai_enabled || 0) === 1).length;
+    const hotCount = products.filter(
+      (p) => Number(p.hot_score ?? estimateHotScore(p)) >= 75
+    ).length;
+    const avgComm = products.length
+      ? (
+          products.reduce((s, p) => s + Number(p.commission_rate || 0), 0) / products.length
+        ).toFixed(1)
+      : "0";
+    return { total: products.length, aiOn, hotCount, avgComm };
+  }, [products]);
+
+  const openCreateModal = () => {
+    setEditingProduct(null);
+    setForm(INITIAL_FORM);
+    setModalOpen(true);
+  };
 
   const openEditModal = async (product) => {
     setEditingProduct(product);
-    const initialImages = product.thumbnail_url ? [product.thumbnail_url] : [];
-    setEditForm({
+    setForm({
       title: product.title || "",
       source: product.source || "tiktok",
       external_id: product.external_id || "",
       shop_name: product.shop_name || "",
       category: product.category || "",
-      price: Number(product.price || 0),
-      stock: Number(product.stock || 0),
-      commission_rate: Number(product.commission_rate || 0),
-      sales_count: Number(product.sales_count || 0),
-      sales_7d: Number(product.sales_7d || 0),
-      sales_30d: Number(product.sales_30d || 0),
-      rating: Number(product.rating || 0),
-      review_count: Number(product.review_count || 0),
-      creator_video_count: Number(product.creator_video_count || 0),
+      price: product.price ?? 0,
+      stock: product.stock ?? 0,
+      commission_rate: product.commission_rate ?? 0,
+      sales_count: product.sales_count ?? 0,
+      sales_7d: product.sales_7d ?? 0,
+      sales_30d: product.sales_30d ?? 0,
+      rating: product.rating ?? 0,
+      review_count: product.review_count ?? 0,
+      creator_video_count: product.creator_video_count ?? 0,
       status: product.status || "new",
       source_url: product.source_url || "",
       thumbnail_url: product.thumbnail_url || "",
-      images: initialImages,
+      images: product.thumbnail_url ? [product.thumbnail_url] : [],
       description: product.description || "",
       hashtag_ids: [],
     });
-    setEditModalOpen(true);
-
+    setModalOpen(true);
     try {
       const res = await d1Api.getProductImages(product.id);
-      const list = Array.isArray(res?.data) ? res.data : [];
-      if (list.length > 0) {
-        const urls = list.map((item) => item.image_url).filter(Boolean);
-        setEditForm((prev) => ({
-          ...prev,
-          images: urls,
-          thumbnail_url: urls[0] || "",
-        }));
+      const urls = (res?.data || [])
+        .map((x) => (typeof x === "string" ? x : x.image_url))
+        .filter(Boolean);
+      if (urls.length > 0) {
+        setForm((prev) => ({ ...prev, images: urls }));
       }
-    } catch {
-      // Giữ ảnh bìa hiện tại nếu chưa migrate bảng product_images
-    }
+    } catch (_) {}
   };
 
-  const handleSaveEdit = async () => {
-    if (!editingProduct) return;
-    if (!editForm.title.trim()) {
-      notifyUser("Tên sản phẩm không được để trống", "warning");
-      return;
-    }
-
-    setSavingEdit(true);
+  const handleUploadFiles = async (event) => {
+    const files = Array.from(event.target.files || []);
+    if (files.length === 0) return;
+    setUploading(true);
     try {
-      const imagesToSave = Array.isArray(editForm.images) ? editForm.images : [];
-      const payload = {
-        title: editForm.title.trim(),
-        source: editForm.source,
-        external_id: editForm.external_id.trim() || null,
-        shop_name: editForm.shop_name.trim() || null,
-        category: editForm.category.trim() || null,
-        price: Number(editForm.price || 0),
-        stock: Number(editForm.stock || 0),
-        commission_rate: Number(editForm.commission_rate || 0),
-        sales_count: Number(editForm.sales_count || 0),
-        sales_7d: Number(editForm.sales_7d || 0),
-        sales_30d: Number(editForm.sales_30d || 0),
-        rating: Number(editForm.rating || 0),
-        review_count: Number(editForm.review_count || 0),
-        creator_video_count: Number(editForm.creator_video_count || 0),
-        status: editForm.status,
-        source_url: editForm.source_url.trim() || null,
-        thumbnail_url: imagesToSave[0] || null,
-        description: editForm.description.trim() || null,
-      };
-
-      if (typeof onUpdate === "function") {
-        await onUpdate({
-          id: editingProduct.id,
-          productPayload: payload,
-          images: imagesToSave,
+      const uploaded = [];
+      for (const file of files) {
+        const res = await d1Api.uploadProductImage(file);
+        if (res?.data?.url) uploaded.push(res.data.url);
+      }
+      if (uploaded.length > 0) {
+        setForm((prev) => {
+          const merged = [...(Array.isArray(prev.images) ? prev.images : [])];
+          uploaded.forEach((u) => {
+            if (!merged.includes(u)) merged.push(u);
+          });
+          return { ...prev, images: merged, thumbnail_url: merged[0] || prev.thumbnail_url };
         });
-      } else {
-        await d1Api.update("products", editingProduct.id, payload);
-        await d1Api.syncProductImages(editingProduct.id, imagesToSave);
-        notifyUser(`Đã cập nhật sản phẩm #${editingProduct.id}`, "success");
-        await reloadData();
       }
-      setEditModalOpen(false);
-    } catch (err) {
-      notifyUser(err.message || "Lỗi cập nhật sản phẩm", "error");
     } finally {
-      setSavingEdit(false);
+      setUploading(false);
+      event.target.value = "";
     }
   };
 
-  const handleDelete = async (product) => {
+  const handleSaveModal = async (e) => {
+    e.preventDefault();
+    if (!form.title.trim()) return;
+    const imagesToSave = Array.isArray(form.images) ? form.images.filter(Boolean) : [];
+    const coverUrl = imagesToSave[0] || form.thumbnail_url.trim() || null;
+    const productPayload = {
+      title: form.title.trim(),
+      source: form.source,
+      external_id: form.external_id.trim() || null,
+      shop_name: form.shop_name.trim() || null,
+      category: form.category.trim() || null,
+      price: Number(form.price || 0),
+      stock: Number(form.stock || 0),
+      commission_rate: Number(form.commission_rate || 0),
+      sales_count: Number(form.sales_count || 0),
+      sales_7d: Number(form.sales_7d || 0),
+      sales_30d: Number(form.sales_30d || 0),
+      rating: Number(form.rating || 0),
+      review_count: Number(form.review_count || 0),
+      creator_video_count: Number(form.creator_video_count || 0),
+      hot_score: estimateHotScore(form),
+      status: form.status,
+      source_url: form.source_url.trim() || null,
+      thumbnail_url: coverUrl,
+      description: form.description.trim() || null,
+    };
+
+    setSaving(true);
     try {
-      if (typeof onDelete === "function") {
-        await onDelete(product.id);
+      if (editingProduct) {
+        if (onUpdate) {
+          await onUpdate({ id: editingProduct.id, productPayload, images: imagesToSave });
+        } else {
+          await d1Api.update("products", editingProduct.id, productPayload);
+          await d1Api.syncProductImages(editingProduct.id, imagesToSave);
+        }
       } else {
-        await d1Api.remove("products", product.id);
-        notifyUser(`Đã xóa sản phẩm #${product.id}`, "success");
-        await reloadData();
+        if (onCreate) {
+          await onCreate({
+            productPayload,
+            hashtagIds: form.hashtag_ids,
+            images: imagesToSave,
+          });
+        } else {
+          const created = await d1Api.create("products", productPayload);
+          const createdId = created?.data?.id;
+          if (createdId && imagesToSave.length > 0) {
+            await d1Api.syncProductImages(createdId, imagesToSave);
+          }
+        }
       }
-    } catch (err) {
-      notifyUser(err.message || "Lỗi xóa sản phẩm", "error");
+      setModalOpen(false);
+    } finally {
+      setSaving(false);
     }
   };
 
-  const openHashtagModal = async (product) => {
+  const handleDeleteProduct = async (product) => {
+    if (!product) return;
+    if (onDelete) {
+      await onDelete(product.id);
+    } else {
+      await d1Api.remove("products", product.id);
+    }
+  };
+
+  const openTagBindModal = async (product) => {
     setActiveProduct(product);
-    const cachedIds = (effectiveHashtagsMap?.[product.id] || []).map((h) => Number(h.id));
-    setSelectedHashtagIds(cachedIds);
-    setHashtagModalOpen(true);
-
+    setTagModalOpen(true);
     try {
-      const list =
-        typeof onFetchProductHashtags === "function"
-          ? await onFetchProductHashtags(product.id)
-          : (await d1Api.getProductHashtags(product.id))?.data || [];
-      const ids = (Array.isArray(list) ? list : []).map((h) => Number(h.id));
-      setSelectedHashtagIds(ids);
-      setLocalHashtagsMap((prev) => ({ ...prev, [product.id]: list }));
-    } catch {
-      // Giữ danh sách cache nếu request phụ gặp lỗi
+      const list = onFetchProductHashtags
+        ? await onFetchProductHashtags(product.id)
+        : (await d1Api.getProductHashtags(product.id))?.data || [];
+      setSelectedHashtagIds(list.map((h) => Number(h.id || h.hashtag_id)));
+    } catch (_) {
+      setSelectedHashtagIds([]);
     }
   };
 
-  const handleSaveProductHashtags = async () => {
+  const handleSaveTags = async () => {
     if (!activeProduct) return;
-    setSavingHashtags(true);
+    setSavingTags(true);
     try {
-      if (typeof onSyncProductHashtags === "function") {
+      if (onSyncProductHashtags) {
         await onSyncProductHashtags(activeProduct.id, selectedHashtagIds);
       } else {
         await d1Api.syncProductHashtags(activeProduct.id, selectedHashtagIds);
-        notifyUser(`Đã lưu hashtags cho "${activeProduct.title}"`, "success");
-        await reloadData();
       }
-      const nextTags = selectedHashtagIds
-        .map((id) => hashtagById.get(Number(id)))
-        .filter(Boolean);
-      setLocalHashtagsMap((prev) => ({ ...prev, [activeProduct.id]: nextTags }));
-      setHashtagModalOpen(false);
-    } catch (err) {
-      notifyUser(err.message || "Lỗi lưu hashtags sản phẩm", "error");
+      if (Number(selectedProduct?.id) === Number(activeProduct.id)) {
+        const nextTags = hashtags.filter((h) => selectedHashtagIds.includes(Number(h.id)));
+        setInspectorHashtags(nextTags);
+      }
+      setTagModalOpen(false);
     } finally {
-      setSavingHashtags(false);
+      setSavingTags(false);
+    }
+  };
+
+  const openGallery = async (product) => {
+    setGalleryProduct(product);
+    setGalleryIndex(0);
+    setGalleryImages(product.thumbnail_url ? [product.thumbnail_url] : []);
+    setGalleryOpen(true);
+    setGalleryLoading(true);
+    try {
+      const res = await d1Api.getProductImages(product.id);
+      const urls = (res?.data || [])
+        .map((x) => (typeof x === "string" ? x : x.image_url))
+        .filter(Boolean);
+      if (urls.length > 0) setGalleryImages(urls);
+    } finally {
+      setGalleryLoading(false);
     }
   };
 
   return (
-    <Stack spacing={2.5}>
-      <Card
+    <Stack spacing={2.25}>
+      {/* KPI Strip */}
+      <Box
         sx={{
-          bgcolor: "background.paper",
-          border: "1px solid",
-          borderColor: "divider",
-          borderRadius: 2.5,
+          display: "grid",
+          gridTemplateColumns: { xs: "repeat(2, 1fr)", md: "repeat(4, 1fr)" },
+          gap: 1.5,
         }}
       >
-        <CardContent component="form" onSubmit={handleCreate} sx={{ p: 2.5 }}>
-          <Stack
-            direction={{ xs: "column", sm: "row" }}
-            justifyContent="space-between"
-            alignItems={{ xs: "flex-start", sm: "center" }}
-            spacing={1.5}
-            sx={{ mb: 2 }}
-          >
-            <Box>
-              <Typography variant="subtitle1" fontWeight={700} color={headingColor}>
-                Thêm sản phẩm nhanh
-              </Typography>
-              <Typography variant="caption" color={mutedTextColor}>
-                Nhập thông tin cơ bản để lưu ngay; bấm <strong>Chỉ số Hot</strong> khi cần chấm điểm chi tiết.
-              </Typography>
-            </Box>
+        {[
+          { label: "Tổng sản phẩm", value: stats.total, color: "text.primary" },
+          { label: "Đang bật AI", value: stats.aiOn, color: "success.main" },
+          { label: "Hot Score ≥ 75", value: stats.hotCount, color: "warning.main" },
+          { label: "Hoa hồng TB", value: `${stats.avgComm}%`, color: "primary.main" },
+        ].map((kpi) => (
+          <Paper key={kpi.label} variant="outlined" sx={{ p: 1.75, borderRadius: 2 }}>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ textTransform: "uppercase", letterSpacing: "0.04em", fontSize: 11 }}
+            >
+              {kpi.label}
+            </Typography>
+            <Typography variant="h5" fontWeight={700} sx={{ color: kpi.color, mt: 0.25 }}>
+              {kpi.value}
+            </Typography>
+          </Paper>
+        ))}
+      </Box>
 
-            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-              <Chip
-                icon={<LocalFireDepartmentIcon sx={{ fontSize: 16 }} />}
-                label={`Dự kiến Hot: ${previewHotScore}`}
-                size="small"
-                sx={{
-                  bgcolor:
-                    previewHotScore >= 70
-                      ? "rgba(239,68,68,0.16)"
-                      : previewHotScore >= 40
-                      ? "rgba(245,158,11,0.16)"
-                      : (isDark ? "rgba(148,163,184,0.14)" : "#f1f5f9"),
-                  color:
-                    previewHotScore >= 70
-                      ? "#fca5a5"
-                      : previewHotScore >= 40
-                      ? "#fcd34d"
-                      : (isDark ? "#cbd5e1" : "#334155"),
-                  fontWeight: 700,
-                }}
-              />
-
-              <Button
-                type="button"
-                size="small"
-                variant={showHotFields ? "contained" : "outlined"}
-                startIcon={<TuneIcon fontSize="small" />}
-                endIcon={showHotFields ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-                onClick={() => setShowHotFields((prev) => !prev)}
-                sx={{
-                  textTransform: "none",
-                  borderRadius: 2,
-                  borderColor: hotButtonBorder,
-                  color: hotButtonColor,
-                  bgcolor: showHotFields ? "#4f46e5" : "transparent",
-                }}
-              >
-                Chỉ số Hot
-                {advancedFilledCount > 0 ? ` (${advancedFilledCount})` : ""}
-              </Button>
-            </Stack>
-          </Stack>
-
-          <Box
-            sx={{
-              display: "grid",
-              gridTemplateColumns: {
-                xs: "1fr",
-                sm: "2fr 1fr",
-                md: "2.4fr 0.9fr 1fr 0.9fr",
-              },
-              gap: 1.5,
-              alignItems: "center",
+      {/* Search / Filter Toolbar */}
+      <Stack
+        direction={{ xs: "column", md: "row" }}
+        spacing={1.25}
+        justifyContent="space-between"
+        alignItems={{ xs: "stretch", md: "center" }}
+      >
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25} alignItems={{ sm: "center" }}>
+          <TextField
+            size="small"
+            placeholder="Tìm tên sản phẩm, shop, ngành..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            sx={{ minWidth: { sm: 260 } }}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon fontSize="small" sx={{ color: "text.secondary" }} />
+                </InputAdornment>
+              ),
             }}
-          >
-            <TextField name="product_t_n_s_n_ph_m_1"
-              size="small"
-              label="Tên sản phẩm *"
-              placeholder="VD: Đèn bàn học chống cận..."
-              value={form.title}
-              onChange={(e) => handleFieldChange("title", e.target.value)}
-              required
-            />
+          />
+          <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+            {[
+              ["all", "Tất cả"],
+              ["ai", "Bật AI"],
+              ["hot", "Hot ≥ 75"],
+              ["tiktok", "TikTok"],
+              ["shopee", "Shopee"],
+            ].map(([val, label]) => (
+              <Chip
+                key={val}
+                label={label}
+                size="small"
+                color={filterMode === val ? "primary" : "default"}
+                variant={filterMode === val ? "filled" : "outlined"}
+                onClick={() => setFilterMode(val)}
+              />
+            ))}
+          </Stack>
+        </Stack>
 
-            <FormControl size="small">
-              <InputLabel id="product-source-label" htmlFor="product-source-select">Nguồn</InputLabel>
-              <Select
-                id="product-source-select"
-                labelId="product-source-label"
-                name="product_ngu_n_2"
-                label="Nguồn"
-                value={form.source}
-                onChange={(e) => handleFieldChange("source", e.target.value)}
-              >
-                {SOURCES.map((s) => (
-                  <MenuItem key={s} value={s}>
-                    {s}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
+        <Button
+          variant="contained"
+          startIcon={<AddIcon />}
+          onClick={openCreateModal}
+          sx={{ whiteSpace: "nowrap", alignSelf: { xs: "flex-start", md: "auto" } }}
+        >
+          Thêm sản phẩm
+        </Button>
+      </Stack>
 
-            <TextField
-              size="small"
-              type="number"
-              label="Giá bán"
-              value={form.price}
-              onChange={(e) => handleFieldChange("price", e.target.value)}
-              InputProps={{
-                endAdornment: <InputAdornment position="end">đ</InputAdornment>,
-              }}
-            />
-
-            <TextField name="product_hoa_h_ng_3"
-              size="small"
-              type="number"
-              label="Hoa hồng"
-              value={form.commission_rate}
-              onChange={(e) => handleFieldChange("commission_rate", e.target.value)}
-              InputProps={{
-                endAdornment: <InputAdornment position="end">%</InputAdornment>,
-              }}
-            />
-          </Box>
-
-          <Stack
-            direction={{ xs: "column", md: "row" }}
-            spacing={1.5}
-            alignItems={{ xs: "stretch", md: "center" }}
-            justifyContent="space-between"
-            sx={{ mt: 1.5 }}
-          >
-            <FormControl size="small" sx={{ flex: 1 }}>
-              <InputLabel id="product-hashtags-label" htmlFor="product-hashtags-select">Hashtags đi chung với sản phẩm</InputLabel>
-              <Select
-                id="product-hashtags-select"
-                labelId="product-hashtags-label"
-                name="product_hashtags_i_chung_v_i_s_n_4"
-                multiple
-                label="Hashtags đi chung với sản phẩm"
-                value={form.hashtag_ids}
-                onChange={(e) =>
-                  handleFieldChange(
-                    "hashtag_ids",
-                    e.target.value.map((v) => Number(v))
-                  )
-                }
-                renderValue={(selected) => {
-                  const list = Array.isArray(selected) ? selected : [];
-                  if (list.length === 0) {
-                    return (
-                      <Typography variant="body2" color={placeholderColor}>
-                        Chọn hashtags đi chung...
-                      </Typography>
-                    );
-                  }
-                  return (
-                    <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-                      {list.map((id) => {
-                        const h = hashtagById.get(Number(id));
-                        return (
-                          <Chip
-                            key={id}
-                            size="small"
-                            label={h ? `#${h.tag}` : `#${id}`}
-                          />
-                        );
-                      })}
-                    </Box>
-                  );
-                }}
-              >
-                {safeHashtags.map((h) => (
-                  <MenuItem key={h.id} value={Number(h.id)}>
-                    #{h.tag} {h.category ? `(${h.category})` : ""}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-
-            <Button
-              type="submit"
-              variant="contained"
-              startIcon={<AddIcon />}
-              disabled={saving}
-              sx={{
-                minWidth: 156,
-                height: 40,
-                textTransform: "none",
-                fontWeight: 700,
-                borderRadius: 2,
-                bgcolor: "#6366f1",
-                "&:hover": { bgcolor: "#4f46e5" },
-              }}
-            >
-              {saving ? "Đang lưu..." : "Lưu sản phẩm"}
-            </Button>
+      {/* Split Studio (2 Columns) */}
+      {filteredProducts.length === 0 ? (
+        <Paper variant="outlined" sx={{ p: 5, textAlign: "center", borderRadius: 2 }}>
+          <Typography color="text.secondary">
+            Không có sản phẩm nào phù hợp. Bấm <strong>Thêm sản phẩm</strong> để bắt đầu.
+          </Typography>
+        </Paper>
+      ) : (
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr", lg: "380px 1fr" },
+            gap: 2,
+            alignItems: "start",
+          }}
+        >
+          {/* Left List */}
+          <Stack spacing={1} sx={{ maxHeight: { lg: "72vh" }, overflowY: { lg: "auto" }, pr: { lg: 0.5 } }}>
+            {filteredProducts.map((p) => {
+              const active = Number(selectedProduct?.id) === Number(p.id);
+              const hot = Number(p.hot_score ?? estimateHotScore(p));
+              const aiOn = Number(p.ai_enabled || 0) === 1;
+              return (
+                <Paper
+                  key={p.id}
+                  variant="outlined"
+                  onClick={() => setSelectedId(p.id)}
+                  sx={{
+                    p: 1.25,
+                    borderRadius: 2,
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 1.25,
+                    borderColor: active ? "primary.main" : "divider",
+                    bgcolor: active ? "action.selected" : "background.paper",
+                    transition: "border-color 0.15s, background-color 0.15s",
+                    "&:hover": { borderColor: "primary.main" },
+                  }}
+                >
+                  <Avatar
+                    src={p.thumbnail_url || undefined}
+                    variant="rounded"
+                    sx={{ width: 46, height: 46, flexShrink: 0 }}
+                  >
+                    <ImageOutlinedIcon fontSize="small" />
+                  </Avatar>
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Typography variant="body2" fontWeight={600} noWrap>
+                      {p.title}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block" }}>
+                      {formatVnd(p.price)} · HH {p.commission_rate ?? 0}% · 🔥 {hot}
+                    </Typography>
+                  </Box>
+                  <Tooltip title={aiOn ? "Đang bật AI tự động" : "Đang tắt AI tự động"}>
+                    <Switch
+                      size="small"
+                      checked={aiOn}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={() => onToggleAi && onToggleAi(p)}
+                    />
+                  </Tooltip>
+                </Paper>
+              );
+            })}
           </Stack>
 
-          <Collapse in={showHotFields} timeout={220} unmountOnExit>
-            <Box
-              sx={{
-                mt: 2,
-                pt: 2,
-                borderTop: dashedBorderColor,
-              }}
-            >
-              <Typography
-                variant="caption"
-                fontWeight={700}
-                color={hotSectionLabelColor}
-                sx={{ display: "block", mb: 1.5 }}
-              >
-                CHỈ SỐ ĐÁNH GIÁ ĐỘ HOT & THÔNG TIN MỞ RỘNG
-              </Typography>
-
-              <Box
-                sx={{
-                  display: "grid",
-                  gridTemplateColumns: {
-                    xs: "repeat(2, 1fr)",
-                    sm: "repeat(3, 1fr)",
-                    md: "repeat(6, 1fr)",
-                  },
-                  gap: 1.5,
-                }}
-              >
-                <TextField name="product_b_n_7_ng_y_5"
-                  size="small"
-                  type="number"
-                  label="Bán 7 ngày"
-                  value={form.sales_7d}
-                  onChange={(e) => handleFieldChange("sales_7d", e.target.value)}
-                />
-                <TextField name="product_b_n_30_ng_y_6"
-                  size="small"
-                  type="number"
-                  label="Bán 30 ngày"
-                  value={form.sales_30d}
-                  onChange={(e) => handleFieldChange("sales_30d", e.target.value)}
-                />
-                <TextField name="product_t_ng_l_t_b_n_7"
-                  size="small"
-                  type="number"
-                  label="Tổng lượt bán"
-                  value={form.sales_count}
-                  onChange={(e) => handleFieldChange("sales_count", e.target.value)}
-                />
-                <TextField name="product_t_n_kho_8"
-                  size="small"
-                  type="number"
-                  label="Tồn kho"
-                  value={form.stock}
-                  onChange={(e) => handleFieldChange("stock", e.target.value)}
-                />
-                <TextField name="product_sao_rating_9"
-                  size="small"
-                  type="number"
-                  inputProps={{ step: "0.1", min: "0", max: "5" }}
-                  label="Sao (Rating)"
-                  value={form.rating}
-                  onChange={(e) => handleFieldChange("rating", e.target.value)}
-                />
-                <TextField name="product_l_t_nh_gi_10"
-                  size="small"
-                  type="number"
-                  label="Lượt đánh giá"
-                  value={form.review_count}
-                  onChange={(e) => handleFieldChange("review_count", e.target.value)}
-                />
-              </Box>
-
-              <Box
-                sx={{
-                  display: "grid",
-                  gridTemplateColumns: {
-                    xs: "1fr",
-                    sm: "repeat(2, 1fr)",
-                    md: "repeat(4, 1fr)",
-                  },
-                  gap: 1.5,
-                  mt: 1.5,
-                }}
-              >
-                <TextField name="product_video_koc_g_n_11"
-                  size="small"
-                  type="number"
-                  label="Video KOC gắn"
-                  value={form.creator_video_count}
-                  onChange={(e) =>
-                    handleFieldChange("creator_video_count", e.target.value)
-                  }
-                />
-                <TextField name="product_m_sp_s_n_id_12"
-                  size="small"
-                  label="Mã SP sàn (ID)"
-                  value={form.external_id}
-                  onChange={(e) => handleFieldChange("external_id", e.target.value)}
-                />
-                <TextField name="product_t_n_shop_13"
-                  size="small"
-                  label="Tên Shop"
-                  value={form.shop_name}
-                  onChange={(e) => handleFieldChange("shop_name", e.target.value)}
-                />
-                <FormControl size="small">
-                  <InputLabel id="product-status-label" htmlFor="product-status-select">Trạng thái</InputLabel>
-                  <Select
-                    id="product-status-select"
-                    labelId="product-status-label"
-                    name="product_tr_ng_th_i_14"
-                    label="Trạng thái"
-                    value={form.status}
-                    onChange={(e) => handleFieldChange("status", e.target.value)}
+          {/* Right Inspector */}
+          {selectedProduct && (
+            <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2, position: { lg: "sticky" }, top: 76 }}>
+              <Stack spacing={2}>
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={2} alignItems="flex-start">
+                  <Box
+                    onClick={() => openGallery(selectedProduct)}
+                    sx={{
+                      width: 96,
+                      height: 96,
+                      borderRadius: 2,
+                      overflow: "hidden",
+                      flexShrink: 0,
+                      cursor: "pointer",
+                      border: "1px solid",
+                      borderColor: "divider",
+                      position: "relative",
+                    }}
                   >
-                    {STATUSES.map((st) => (
-                      <MenuItem key={st} value={st}>
-                        {st}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              </Box>
+                    <Avatar
+                      src={inspectorImages[0] || selectedProduct.thumbnail_url || undefined}
+                      variant="square"
+                      sx={{ width: "100%", height: "100%" }}
+                    >
+                      <ImageOutlinedIcon />
+                    </Avatar>
+                    <Chip
+                      size="small"
+                      label={`${inspectorImages.length} ảnh`}
+                      sx={{
+                        position: "absolute",
+                        bottom: 4,
+                        right: 4,
+                        height: 18,
+                        fontSize: 10,
+                        bgcolor: "rgba(0,0,0,0.65)",
+                        color: "#fff",
+                      }}
+                    />
+                  </Box>
 
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap mb={0.75}>
+                      <Chip
+                        size="small"
+                        icon={<LocalFireDepartmentIcon sx={{ fontSize: 14 }} />}
+                        label={`Hot ${Number(selectedProduct.hot_score ?? estimateHotScore(selectedProduct))}`}
+                        color="warning"
+                        variant="outlined"
+                      />
+                      <Chip size="small" label={selectedProduct.source || "manual"} variant="outlined" />
+                      <Chip
+                        size="small"
+                        label={selectedProduct.status || "new"}
+                        color={selectedProduct.status === "ready" ? "success" : "default"}
+                        variant="outlined"
+                      />
+                    </Stack>
+                    <Typography variant="h6" fontWeight={700} sx={{ lineHeight: 1.3 }}>
+                      {selectedProduct.title}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      Shop: {selectedProduct.shop_name || "Chưa cập nhật"} · Ngành:{" "}
+                      {selectedProduct.category || "Chung"} · ID #{selectedProduct.id}
+                    </Typography>
+                  </Box>
+                </Stack>
+
+                <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 1.25 }}>
+                  <Paper variant="outlined" sx={{ p: 1.25, borderRadius: 1.5, bgcolor: "background.default" }}>
+                    <Typography variant="caption" color="text.secondary">
+                      GIÁ BÁN
+                    </Typography>
+                    <Typography variant="subtitle1" fontWeight={700}>
+                      {formatVnd(selectedProduct.price)}
+                    </Typography>
+                  </Paper>
+                  <Paper variant="outlined" sx={{ p: 1.25, borderRadius: 1.5, bgcolor: "background.default" }}>
+                    <Typography variant="caption" color="text.secondary">
+                      HOA HỒNG
+                    </Typography>
+                    <Typography variant="subtitle1" fontWeight={700} color="success.main">
+                      {selectedProduct.commission_rate ?? 0}%
+                    </Typography>
+                  </Paper>
+                  <Paper variant="outlined" sx={{ p: 1.25, borderRadius: 1.5, bgcolor: "background.default" }}>
+                    <Typography variant="caption" color="text.secondary">
+                      KHO / BÁN 7D
+                    </Typography>
+                    <Typography variant="subtitle1" fontWeight={700}>
+                      {selectedProduct.stock ?? 0} / {selectedProduct.sales_7d ?? 0}
+                    </Typography>
+                  </Paper>
+                </Box>
+
+                {selectedProduct.description && (
+                  <Box>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.4 }}>
+                      Mô tả / Điểm nổi bật
+                    </Typography>
+                    <Typography variant="body2" color="text.primary" sx={{ whiteSpace: "pre-line" }}>
+                      {selectedProduct.description}
+                    </Typography>
+                  </Box>
+                )}
+
+                <Box>
+                  <Stack direction="row" justifyContent="space-between" alignItems="center" mb={0.75}>
+                    <Typography variant="caption" color="text.secondary">
+                      Hashtags đi chung mặc định {loadingInspector ? "(đang tải...)" : `(${inspectorHashtags.length})`}
+                    </Typography>
+                    <Button
+                      size="small"
+                      startIcon={<LocalOfferOutlinedIcon sx={{ fontSize: 14 }} />}
+                      onClick={() => openTagBindModal(selectedProduct)}
+                    >
+                      Chỉnh sửa Hashtag
+                    </Button>
+                  </Stack>
+                  <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+                    {inspectorHashtags.length === 0 ? (
+                      <Typography variant="caption" color="text.secondary">
+                        Chưa gắn hashtag nào.
+                      </Typography>
+                    ) : (
+                      inspectorHashtags.map((h) => (
+                        <Chip key={h.id || h.tag} size="small" label={h.tag} color="primary" variant="outlined" />
+                      ))
+                    )}
+                  </Stack>
+                </Box>
+
+                <Divider />
+
+                <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1}>
+                  <Button
+                    color="error"
+                    startIcon={<DeleteOutlineIcon fontSize="small" />}
+                    onClick={() => handleDeleteProduct(selectedProduct)}
+                  >
+                    Xóa
+                  </Button>
+                  <Stack direction="row" spacing={1}>
+                    <Button
+                      variant="outlined"
+                      startIcon={<ImageOutlinedIcon fontSize="small" />}
+                      onClick={() => openGallery(selectedProduct)}
+                    >
+                      Xem bộ ảnh ({inspectorImages.length})
+                    </Button>
+                    <Button
+                      variant="contained"
+                      startIcon={<EditOutlinedIcon fontSize="small" />}
+                      onClick={() => openEditModal(selectedProduct)}
+                    >
+                      Chỉnh sửa đầy đủ
+                    </Button>
+                  </Stack>
+                </Stack>
+              </Stack>
+            </Paper>
+          )}
+        </Box>
+      )}
+
+      {/* CREATE / EDIT PRODUCT DIALOG */}
+      <Dialog open={modalOpen} onClose={() => setModalOpen(false)} maxWidth="md" fullWidth>
+        <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <Typography variant="subtitle1" fontWeight={700}>
+            {editingProduct ? `Chỉnh sửa sản phẩm #${editingProduct.id}` : "Thêm sản phẩm mới"}
+          </Typography>
+          <Stack direction="row" spacing={1} alignItems="center">
+            <Chip
+              size="small"
+              color="warning"
+              label={`🔥 Hot Score: ${estimateHotScore(form)}`}
+            />
+            <IconButton size="small" onClick={() => setModalOpen(false)}>
+              <CloseIcon fontSize="small" />
+            </IconButton>
+          </Stack>
+        </DialogTitle>
+        <Box component="form" onSubmit={handleSaveModal}>
+          <DialogContent dividers>
+            <Stack spacing={2}>
+              <TextField
+                size="small"
+                label="Tên sản phẩm"
+                value={form.title}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+                required
+                fullWidth
+              />
               <Box
                 sx={{
                   display: "grid",
-                  gridTemplateColumns: { xs: "1fr", md: "1fr 1fr 1.4fr" },
+                  gridTemplateColumns: { xs: "1fr", sm: "repeat(3, 1fr)" },
                   gap: 1.5,
-                  mt: 1.5,
                 }}
               >
                 <TextField
                   size="small"
+                  select
+                  label="Nguồn"
+                  value={form.source}
+                  onChange={(e) => setForm({ ...form, source: e.target.value })}
+                >
+                  {SOURCES.map((s) => (
+                    <MenuItem key={s} value={s}>
+                      {s}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  size="small"
+                  select
+                  label="Trạng thái"
+                  value={form.status}
+                  onChange={(e) => setForm({ ...form, status: e.target.value })}
+                >
+                  {STATUSES.map((s) => (
+                    <MenuItem key={s} value={s}>
+                      {s}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  size="small"
+                  label="Mã sản phẩm (external_id)"
+                  value={form.external_id}
+                  onChange={(e) => setForm({ ...form, external_id: e.target.value })}
+                />
+                <TextField
+                  size="small"
+                  label="Shop"
+                  value={form.shop_name}
+                  onChange={(e) => setForm({ ...form, shop_name: e.target.value })}
+                />
+                <TextField
+                  size="small"
                   label="Ngành hàng"
                   value={form.category}
-                  onChange={(e) => handleFieldChange("category", e.target.value)}
+                  onChange={(e) => setForm({ ...form, category: e.target.value })}
                 />
-                <TextField name="product_link_s_n_ph_m_15"
+                <TextField
                   size="small"
-                  label="Link sản phẩm"
-                  value={form.source_url}
-                  onChange={(e) => handleFieldChange("source_url", e.target.value)}
+                  type="number"
+                  label="Giá bán (VNĐ)"
+                  value={form.price}
+                  onChange={(e) => setForm({ ...form, price: e.target.value })}
                 />
-                <TextField name="product_i_m_n_i_b_t_n_i_au_kh_ch_16"
+                <TextField
                   size="small"
-                  label="Điểm nổi bật / Nỗi đau khách hàng"
-                  value={form.description}
-                  onChange={(e) => handleFieldChange("description", e.target.value)}
+                  type="number"
+                  inputProps={{ step: "0.1" }}
+                  label="Hoa hồng (%)"
+                  value={form.commission_rate}
+                  onChange={(e) => setForm({ ...form, commission_rate: e.target.value })}
+                />
+                <TextField
+                  size="small"
+                  type="number"
+                  label="Tồn kho"
+                  value={form.stock}
+                  onChange={(e) => setForm({ ...form, stock: e.target.value })}
+                />
+                <TextField
+                  size="small"
+                  type="number"
+                  inputProps={{ step: "0.1", min: 0, max: 5 }}
+                  label="Đánh giá (0–5)"
+                  value={form.rating}
+                  onChange={(e) => setForm({ ...form, rating: e.target.value })}
+                />
+                <TextField
+                  size="small"
+                  type="number"
+                  label="Bán 7 ngày"
+                  value={form.sales_7d}
+                  onChange={(e) => setForm({ ...form, sales_7d: e.target.value })}
+                />
+                <TextField
+                  size="small"
+                  type="number"
+                  label="Bán 30 ngày"
+                  value={form.sales_30d}
+                  onChange={(e) => setForm({ ...form, sales_30d: e.target.value })}
+                />
+                <TextField
+                  size="small"
+                  type="number"
+                  label="Tổng lượt bán"
+                  value={form.sales_count}
+                  onChange={(e) => setForm({ ...form, sales_count: e.target.value })}
+                />
+                <TextField
+                  size="small"
+                  type="number"
+                  label="Lượt đánh giá"
+                  value={form.review_count}
+                  onChange={(e) => setForm({ ...form, review_count: e.target.value })}
+                />
+                <TextField
+                  size="small"
+                  type="number"
+                  label="Số video KOC"
+                  value={form.creator_video_count}
+                  onChange={(e) => setForm({ ...form, creator_video_count: e.target.value })}
                 />
               </Box>
-              <ProductImagesEditor
-                images={form.images}
-                onChange={(nextImages) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    images: nextImages,
-                    thumbnail_url: nextImages[0] || "",
-                  }))
-                }
-                uploading={uploadingImage}
-                onUploadFiles={handleUploadImage}
+              <TextField
+                size="small"
+                label="Link gốc sản phẩm (source_url)"
+                value={form.source_url}
+                onChange={(e) => setForm({ ...form, source_url: e.target.value })}
+                fullWidth
               />
-            </Box>
-          </Collapse>
-        </CardContent>
-      </Card>
-
-      <Card
-        sx={{
-          bgcolor: "background.paper",
-          border: "1px solid",
-          borderColor: "divider",
-          borderRadius: 2.5,
-        }}
-      >
-        <TableContainer>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>ID</TableCell>
-                <TableCell>Sản phẩm</TableCell>
-                <TableCell>Nguồn / Ngách</TableCell>
-                <TableCell align="right">Giá bán</TableCell>
-                <TableCell align="right">Hoa hồng</TableCell>
-                <TableCell align="right">Bán (7d / Tổng)</TableCell>
-                <TableCell align="right">Kho / Sao</TableCell>
-                <TableCell align="center">Hot Score</TableCell>
-                <TableCell align="center">AI</TableCell>
-              <TableCell align="right">Thao tác</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {safeProducts.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={10} align="center" sx={{ py: 4, color: mutedColor }}>
-                    Chưa có sản phẩm nào trong D1.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                safeProducts.map((p) => {
-                  const score = Number(p.hot_score || 0);
-                  const attached = effectiveHashtagsMap?.[p.id] || [];
-                  return (
-                    <TableRow key={p.id} hover>
-                      <TableCell>#{p.id}</TableCell>
-                      <TableCell>
-                        <Stack direction="row" spacing={1.25} alignItems="center">
-                          <Tooltip title={p.thumbnail_url ? "Bấm để xem bộ ảnh sản phẩm" : "Chưa có ảnh (bấm để mở)"}>
-                            <Avatar
-                              src={p.thumbnail_url || undefined}
-                              alt={p.title}
-                              variant="rounded"
-                              onClick={() => openGalleryModal(p)}
-                              sx={{
-                                width: 44,
-                                height: 44,
-                                bgcolor: "action.hover",
-                                flexShrink: 0,
-                                cursor: "pointer",
-                                transition: "transform 0.15s ease, box-shadow 0.15s ease",
-                                "&:hover": {
-                                  transform: "scale(1.06)",
-                                  boxShadow: 2,
-                                },
-                              }}
-                            >
-                              <ImageOutlinedIcon fontSize="small" />
-                            </Avatar>
-                          </Tooltip>
-                          <Box sx={{ minWidth: 0 }}>
-                            <Typography variant="body2" fontWeight={600} color={headingColor}>
-                              {p.title}
-                            </Typography>
-                        {attached.length > 0 && (
-                          <Stack direction="row" spacing={0.5} flexWrap="wrap" sx={{ mt: 0.5 }}>
-                            {attached.map((h) => (
-                              <Chip
-                                key={h.id}
-                                size="small"
-                                label={`#${h.tag}`}
-                                sx={{ height: 20, fontSize: "0.7rem" }}
-                              />
-                            ))}
-                          </Stack>
-                        )}
-                          </Box>
-                        </Stack>
-                      </TableCell>
-                      <TableCell>
-                        <Typography variant="body2">{p.source}</Typography>
-                        <Typography variant="caption" color={mutedTextColor}>
-                          {p.category || "-"}
-                        </Typography>
-                      </TableCell>
-                      <TableCell align="right">{formatVnd(p.price)}</TableCell>
-                      <TableCell align="right">
-                        <Chip
-                          size="small"
-                          label={`${Number(p.commission_rate || 0)}%`}
-                          variant="outlined"
-                        />
-                      </TableCell>
-                      <TableCell align="right">
-                        <Typography variant="body2" fontWeight={600} color={salesPosColor}>
-                          +{Number(p.sales_7d || 0)}
-                        </Typography>
-                        <Typography variant="caption" color={mutedTextColor}>
-                          Tổng: {Number(p.sales_count || 0)}
-                        </Typography>
-                      </TableCell>
-                      <TableCell align="right">
-                        <Typography variant="body2">Kho: {Number(p.stock || 0)}</Typography>
-                        <Typography variant="caption" color={mutedTextColor}>
-                          {Number(p.rating || 0).toFixed(1)}★ ({Number(p.review_count || 0)})
-                        </Typography>
-                      </TableCell>
-                      <TableCell align="center">
-                        <Chip
-                          size="small"
-                          icon={<LocalFireDepartmentIcon sx={{ fontSize: 15 }} />}
-                          label={score.toFixed(1)}
-                          sx={{
-                            fontWeight: 700,
-                            bgcolor:
-                              score >= 70
-                                ? "rgba(239,68,68,0.18)"
-                                : score >= 40
-                                ? "rgba(245,158,11,0.18)"
-                                : (isDark ? "rgba(100,116,139,0.2)" : "#e2e8f0"),
-                            color:
-                              score >= 70
-                                ? "#fca5a5"
-                                : score >= 40
-                                ? "#fcd34d"
-                                : (isDark ? "#cbd5e1" : "#334155"),
-                          }}
-                        />
-                      </TableCell>
-                      <TableCell align="center">
-                        <Tooltip
-                          title={
-                            Number(p.ai_enabled || 0) === 1
-                              ? "Đang BẬT chạy AI cho sản phẩm này"
-                              : "Đang TẮT chạy AI (bấm để bật)"
-                          }
-                        >
-                          <Switch
-                            size="small"
-                            checked={Number(p.ai_enabled || 0) === 1}
-                            onChange={() => onToggleAi && onToggleAi(p)}
-                          />
-                        </Tooltip>
-                      </TableCell>
-                      <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                        <Tooltip title="Chỉnh sửa sản phẩm & nhiều ảnh">
-                          <IconButton
-                            size="small"
-                            color="info"
-                            onClick={() => openEditModal(p)}
-                          >
-                            <EditOutlinedIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title="Gắn / sửa Hashtags đi chung">
-                          <IconButton
-                            size="small"
-                            color="primary"
-                            onClick={() => openHashtagModal(p)}
-                          >
-                            <LocalOfferOutlinedIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title="Xóa sản phẩm">
-                          <IconButton
-                            size="small"
-                            color="error"
-                            onClick={() => handleDelete(p)}
-                          >
-                            <DeleteOutlineIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })
+              <TextField
+                size="small"
+                multiline
+                minRows={2}
+                label="Mô tả / Điểm nổi bật"
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                fullWidth
+              />
+              {!editingProduct && hashtags.length > 0 && (
+                <FormControl size="small" fullWidth>
+                  <InputLabel id="create-prod-hashtags">Hashtags mặc định</InputLabel>
+                  <Select
+                    labelId="create-prod-hashtags"
+                    label="Hashtags mặc định"
+                    multiple
+                    value={form.hashtag_ids}
+                    onChange={(e) => setForm({ ...form, hashtag_ids: e.target.value })}
+                    renderValue={(sel) =>
+                      sel
+                        .map((id) => hashtags.find((h) => Number(h.id) === Number(id))?.tag || `#${id}`)
+                        .join(", ")
+                    }
+                  >
+                    {hashtags.map((h) => (
+                      <MenuItem key={h.id} value={Number(h.id)}>
+                        <Checkbox checked={form.hashtag_ids.includes(Number(h.id))} size="small" />
+                        <ListItemText primary={h.tag} secondary={h.category} />
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
               )}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Card>
+              <Box>
+                <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
+                  Bộ ảnh sản phẩm (★ đặt làm ảnh bìa)
+                </Typography>
+                <ProductImagesEditor
+                  images={form.images}
+                  onChange={(imgs) => setForm((prev) => ({ ...prev, images: imgs }))}
+                  uploading={uploading}
+                  onUploadFiles={handleUploadFiles}
+                />
+              </Box>
+            </Stack>
+          </DialogContent>
+          <DialogActions>
+            <Button color="inherit" onClick={() => setModalOpen(false)}>
+              Hủy
+            </Button>
+            <Button type="submit" variant="contained" disabled={saving}>
+              {saving ? "Đang lưu..." : editingProduct ? "Cập nhật" : "Lưu sản phẩm"}
+            </Button>
+          </DialogActions>
+        </Box>
+      </Dialog>
 
-      <Dialog
-        open={hashtagModalOpen}
-        onClose={() => setHashtagModalOpen(false)}
-        maxWidth="sm"
-        fullWidth
-      >
-        <DialogTitle>
-          Hashtags đi chung với: {activeProduct?.title || ""}
-        </DialogTitle>
+      {/* HASHTAG BIND DIALOG */}
+      <Dialog open={tagModalOpen} onClose={() => setTagModalOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Hashtags đi chung với: {activeProduct?.title || ""}</DialogTitle>
         <DialogContent dividers>
           <Alert severity="info" sx={{ mb: 2 }}>
             Khi chọn sản phẩm này ở tab <strong>Kịch bản &amp; Video</strong>, hệ thống sẽ tự lấy
             bộ hashtag này làm mặc định.
           </Alert>
-          <FormControl fullWidth size="small">
-            <InputLabel id="product-modal-hashtags-label" htmlFor="product-modal-hashtags-select">Danh sách Hashtags của sản phẩm</InputLabel>
-            <Select
-              id="product-modal-hashtags-select"
-              labelId="product-modal-hashtags-label"
-              name="product_danh_s_ch_hashtags_c_a_s_17"
-              multiple
-              label="Danh sách Hashtags của sản phẩm"
-              value={selectedHashtagIds}
-              onChange={(e) =>
-                setSelectedHashtagIds(e.target.value.map((v) => Number(v)))
-              }
-              renderValue={(selected) => (
-                <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-                  {selected.map((id) => {
-                    const h = hashtagById.get(Number(id));
-                    return (
-                      <Chip
-                        key={id}
-                        size="small"
-                        label={h ? `#${h.tag}` : `#${id}`}
-                      />
-                    );
-                  })}
-                </Box>
-              )}
-            >
-              {safeHashtags.map((h) => (
-                <MenuItem key={h.id} value={Number(h.id)}>
-                  #{h.tag} {h.category ? `(${h.category})` : ""}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setHashtagModalOpen(false)}>Hủy</Button>
-          <Button
-            variant="contained"
-            onClick={handleSaveProductHashtags}
-            disabled={savingHashtags}
-          >
-            {savingHashtags ? "Đang lưu..." : "Lưu Hashtags"}
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      <Dialog
-        open={editModalOpen}
-        onClose={() => !savingEdit && setEditModalOpen(false)}
-        maxWidth="md"
-        fullWidth
-      >
-        <DialogTitle>
-          Chỉnh sửa sản phẩm #{editingProduct?.id || ""}
-        </DialogTitle>
-        <DialogContent dividers>
-          <Box
-            sx={{
-              display: "grid",
-              gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", md: "1fr 1fr 1fr" },
-              gap: 1.5,
-            }}
-          >
-            <TextField
-              size="small"
-              label="Tên sản phẩm"
-              value={editForm.title}
-              onChange={(e) => setEditForm((prev) => ({ ...prev, title: e.target.value }))}
-              sx={{ gridColumn: { xs: "span 1", sm: "span 2" } }}
-            />
-            <FormControl size="small" fullWidth>
-              <InputLabel>Nguồn</InputLabel>
-              <Select
-                label="Nguồn"
-                value={editForm.source}
-                onChange={(e) => setEditForm((prev) => ({ ...prev, source: e.target.value }))}
-              >
-                {SOURCES.map((s) => (
-                  <MenuItem key={s} value={s}>
-                    {s}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            <TextField
-              size="small"
-              label="Ngành hàng"
-              value={editForm.category}
-              onChange={(e) => setEditForm((prev) => ({ ...prev, category: e.target.value }))}
-            />
-            <TextField
-              size="small"
-              label="Giá bán (VND)"
-              type="number"
-              value={editForm.price}
-              onChange={(e) => setEditForm((prev) => ({ ...prev, price: e.target.value }))}
-            />
-            <TextField
-              size="small"
-              label="Hoa hồng (%)"
-              type="number"
-              value={editForm.commission_rate}
-              onChange={(e) =>
-                setEditForm((prev) => ({ ...prev, commission_rate: e.target.value }))
-              }
-            />
-            <TextField
-              size="small"
-              label="Tồn kho"
-              type="number"
-              value={editForm.stock}
-              onChange={(e) => setEditForm((prev) => ({ ...prev, stock: e.target.value }))}
-            />
-            <TextField
-              size="small"
-              label="Lượt bán 7d"
-              type="number"
-              value={editForm.sales_7d}
-              onChange={(e) => setEditForm((prev) => ({ ...prev, sales_7d: e.target.value }))}
-            />
-            <TextField
-              size="small"
-              label="Tổng lượt bán"
-              type="number"
-              value={editForm.sales_count}
-              onChange={(e) => setEditForm((prev) => ({ ...prev, sales_count: e.target.value }))}
-            />
-            <TextField
-              size="small"
-              label="Đánh giá (sao)"
-              type="number"
-              inputProps={{ step: 0.1, min: 0, max: 5 }}
-              value={editForm.rating}
-              onChange={(e) => setEditForm((prev) => ({ ...prev, rating: e.target.value }))}
-            />
-            <TextField
-              size="small"
-              label="Số review"
-              type="number"
-              value={editForm.review_count}
-              onChange={(e) => setEditForm((prev) => ({ ...prev, review_count: e.target.value }))}
-            />
-            <FormControl size="small" fullWidth>
-              <InputLabel>Trạng thái</InputLabel>
-              <Select
-                label="Trạng thái"
-                value={editForm.status}
-                onChange={(e) => setEditForm((prev) => ({ ...prev, status: e.target.value }))}
-              >
-                {STATUSES.map((s) => (
-                  <MenuItem key={s} value={s}>
-                    {s}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            <TextField
-              size="small"
-              label="Tên shop"
-              value={editForm.shop_name}
-              onChange={(e) => setEditForm((prev) => ({ ...prev, shop_name: e.target.value }))}
-            />
-            <TextField
-              size="small"
-              label="Link sản phẩm"
-              value={editForm.source_url}
-              onChange={(e) => setEditForm((prev) => ({ ...prev, source_url: e.target.value }))}
-              sx={{ gridColumn: { xs: "span 1", sm: "span 2" } }}
-            />
-            <TextField
-              size="small"
-              label="Điểm nổi bật / Nỗi đau khách hàng"
-              multiline
-              minRows={2}
-              value={editForm.description}
-              onChange={(e) => setEditForm((prev) => ({ ...prev, description: e.target.value }))}
-              sx={{ gridColumn: { xs: "span 1", sm: "span 2", md: "span 3" } }}
-            />
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+            {hashtags.map((h) => {
+              const id = Number(h.id);
+              const selected = selectedHashtagIds.includes(id);
+              return (
+                <Chip
+                  key={id}
+                  label={selected ? `✓ ${h.tag}` : h.tag}
+                  color={selected ? "primary" : "default"}
+                  variant={selected ? "filled" : "outlined"}
+                  onClick={() =>
+                    setSelectedHashtagIds((prev) =>
+                      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+                    )
+                  }
+                />
+              );
+            })}
           </Box>
-
-          <ProductImagesEditor
-            label="Bộ ảnh sản phẩm (ảnh đầu tiên là ảnh bìa)"
-            images={editForm.images}
-            onChange={(nextImages) =>
-              setEditForm((prev) => ({
-                ...prev,
-                images: nextImages,
-                thumbnail_url: nextImages[0] || "",
-              }))
-            }
-            uploading={uploadingEditImage}
-            onUploadFiles={handleUploadEditImages}
-          />
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setEditModalOpen(false)} disabled={savingEdit}>
+          <Button color="inherit" onClick={() => setTagModalOpen(false)}>
             Hủy
           </Button>
-          <Button variant="contained" onClick={handleSaveEdit} disabled={savingEdit}>
-            {savingEdit ? "Đang lưu..." : "Lưu thay đổi"}
+          <Button variant="contained" disabled={savingTags} onClick={handleSaveTags}>
+            {savingTags ? "Đang lưu..." : "Lưu bộ Hashtag"}
           </Button>
         </DialogActions>
       </Dialog>
 
-      <Dialog
-        open={galleryOpen}
-        onClose={() => setGalleryOpen(false)}
-        maxWidth="md"
-        fullWidth
-      >
+      {/* GALLERY LIGHTBOX DIALOG */}
+      <Dialog open={galleryOpen} onClose={() => setGalleryOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle
           sx={{
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
             gap: 1,
-            pr: 1.5,
           }}
         >
           <Box sx={{ minWidth: 0 }}>
@@ -1493,157 +1090,50 @@ export default function ProductsTab({
             </Typography>
           </Box>
           <IconButton size="small" onClick={() => setGalleryOpen(false)}>
-            <CloseIcon />
+            <CloseIcon fontSize="small" />
           </IconButton>
         </DialogTitle>
         <DialogContent dividers>
           {galleryImages.length === 0 ? (
-            <Box
-              sx={{
-                py: 8,
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                gap: 1,
-                color: "text.secondary",
-              }}
-            >
-              {galleryLoading ? (
-                <CircularProgress size={28} />
-              ) : (
-                <>
-                  <ImageOutlinedIcon sx={{ fontSize: 48, opacity: 0.5 }} />
-                  <Typography variant="body2">
-                    Sản phẩm này chưa có ảnh. Bấm nút sửa để tải ảnh lên.
-                  </Typography>
-                </>
-              )}
-            </Box>
+            <Typography color="text.secondary" align="center" sx={{ py: 5 }}>
+              Sản phẩm chưa có ảnh nào.
+            </Typography>
           ) : (
-            <Box>
+            <Stack spacing={1.5} alignItems="center">
               <Box
-                onTouchStart={(e) => setTouchStartX(e.touches[0]?.clientX ?? null)}
-                onTouchEnd={(e) => {
-                  if (touchStartX === null) return;
-                  const endX = e.changedTouches[0]?.clientX ?? touchStartX;
-                  const delta = endX - touchStartX;
-                  if (delta > 50) handleGalleryPrev();
-                  else if (delta < -50) handleGalleryNext();
-                  setTouchStartX(null);
-                }}
+                component="img"
+                src={galleryImages[galleryIndex]}
+                alt=""
                 sx={{
-                  position: "relative",
                   width: "100%",
-                  height: { xs: 300, sm: 420 },
-                  bgcolor: isDark ? "rgba(15,23,42,0.85)" : "#f1f5f9",
+                  maxHeight: 420,
+                  objectFit: "contain",
                   borderRadius: 2,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  overflow: "hidden",
-                  userSelect: "none",
+                  bgcolor: "background.default",
                 }}
-              >
-                <Box
-                  component="img"
-                  src={galleryImages[galleryIndex]}
-                  alt={`${galleryProduct?.title || "product"}-${galleryIndex + 1}`}
-                  sx={{
-                    maxWidth: "100%",
-                    maxHeight: "100%",
-                    objectFit: "contain",
-                    display: "block",
-                  }}
-                />
-                {galleryImages.length > 1 && (
-                  <>
-                    <IconButton
-                      onClick={handleGalleryPrev}
-                      sx={{
-                        position: "absolute",
-                        left: 10,
-                        bgcolor: "rgba(0,0,0,0.55)",
-                        color: "#fff",
-                        "&:hover": { bgcolor: "rgba(0,0,0,0.8)" },
-                      }}
-                    >
-                      <ChevronLeftIcon />
-                    </IconButton>
-                    <IconButton
-                      onClick={handleGalleryNext}
-                      sx={{
-                        position: "absolute",
-                        right: 10,
-                        bgcolor: "rgba(0,0,0,0.55)",
-                        color: "#fff",
-                        "&:hover": { bgcolor: "rgba(0,0,0,0.8)" },
-                      }}
-                    >
-                      <ChevronRightIcon />
-                    </IconButton>
-                  </>
-                )}
-              </Box>
-
+              />
               {galleryImages.length > 1 && (
-                <Stack
-                  direction="row"
-                  spacing={1}
-                  sx={{
-                    mt: 2,
-                    pb: 0.5,
-                    overflowX: "auto",
-                  }}
-                >
-                  {galleryImages.map((url, idx) => (
-                    <Box
-                      key={`${url}-${idx}`}
-                      onClick={() => setGalleryIndex(idx)}
-                      sx={{
-                        width: 68,
-                        height: 68,
-                        borderRadius: 1.5,
-                        overflow: "hidden",
-                        flexShrink: 0,
-                        cursor: "pointer",
-                        border: idx === galleryIndex ? "2px solid" : "1px solid",
-                        borderColor: idx === galleryIndex ? "primary.main" : "divider",
-                        opacity: idx === galleryIndex ? 1 : 0.65,
-                        transition: "opacity 0.15s ease, border-color 0.15s ease",
-                        "&:hover": { opacity: 1 },
-                      }}
-                    >
-                      <Avatar
-                        src={url}
-                        variant="square"
-                        sx={{ width: "100%", height: "100%" }}
-                      >
-                        <ImageOutlinedIcon fontSize="small" />
-                      </Avatar>
-                    </Box>
-                  ))}
+                <Stack direction="row" spacing={1.5} alignItems="center">
+                  <IconButton
+                    onClick={() =>
+                      setGalleryIndex((i) => (i - 1 + galleryImages.length) % galleryImages.length)
+                    }
+                  >
+                    <ChevronLeftIcon />
+                  </IconButton>
+                  <Typography variant="caption" color="text.secondary">
+                    {galleryIndex + 1} / {galleryImages.length}
+                  </Typography>
+                  <IconButton
+                    onClick={() => setGalleryIndex((i) => (i + 1) % galleryImages.length)}
+                  >
+                    <ChevronRightIcon />
+                  </IconButton>
                 </Stack>
               )}
-            </Box>
+            </Stack>
           )}
         </DialogContent>
-        <DialogActions>
-          {galleryProduct && (
-            <Button
-              startIcon={<EditOutlinedIcon />}
-              onClick={() => {
-                const target = galleryProduct;
-                setGalleryOpen(false);
-                openEditModal(target);
-              }}
-            >
-              Chỉnh sửa ảnh
-            </Button>
-          )}
-          <Button variant="contained" onClick={() => setGalleryOpen(false)}>
-            Đóng
-          </Button>
-        </DialogActions>
       </Dialog>
     </Stack>
   );

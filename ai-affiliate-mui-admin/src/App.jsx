@@ -440,9 +440,15 @@ export default function App() {
             {activeTab === "hashtags" && (
               <HashtagsTab
                 items={hashtags}
+                onNotify={notify}
                 onCreate={async (payload) => {
                   await d1Api.create("hashtags", payload);
                   notify("Đã thêm hashtag mới!");
+                  await loadAllData();
+                }}
+                onUpdate={async (id, payload) => {
+                  await d1Api.update("hashtags", id, payload);
+                  notify(`Đã cập nhật hashtag #${id}`);
                   await loadAllData();
                 }}
                 onDelete={async (id) => {
