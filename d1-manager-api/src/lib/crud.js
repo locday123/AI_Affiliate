@@ -77,6 +77,7 @@ export const TABLE_SCHEMAS = {
       "title_caption",
       "hook_text",
       "script_body",
+      "script_notes",
       "cta_text",
       "hashtags_used",
       "video_url",

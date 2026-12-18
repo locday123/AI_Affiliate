@@ -232,6 +232,7 @@ function buildQueuedSchedulePayload(product, prodTags, slotMs, slotStr, dayStr) 
     script_body:
       product?.description ||
       `Lịch bán hàng tự động trong ngày cho ${titleText} (giá tham khảo: ${priceText}).`,
+    script_notes: "",
     cta_text: "Xem chi tiết sản phẩm và chốt đơn theo khung giờ.",
     hashtags_used: tagText,
     scheduled_at: formatVnIsoLocal(slotMs),
@@ -365,10 +366,10 @@ export async function planDailySchedulesForEnabledProducts(env, options = {}) {
 
     const insertRes = await env.DB.prepare(
       `INSERT INTO videos (
-        product_id, prompt_id, title_caption, hook_text, script_body, cta_text,
+        product_id, prompt_id, title_caption, hook_text, script_body, script_notes, cta_text,
         hashtags_used, thumbnail_url, affiliate_link, scheduled_at, status,
         created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
     )
       .bind(
         payload.product_id,
@@ -376,6 +377,7 @@ export async function planDailySchedulesForEnabledProducts(env, options = {}) {
         aiData?.title_caption || payload.title_caption,
         aiData?.hook_text || payload.hook_text,
         aiData?.script_body || payload.script_body,
+        aiData?.script_notes || payload.script_notes || null,
         aiData?.cta_text || payload.cta_text,
         aiData?.hashtags_used || payload.hashtags_used,
         payload.thumbnail_url,
@@ -468,6 +470,7 @@ function buildScheduledExecutionOutput(videoRow, product, promptRow, prodTags, a
       `${highlights} Giá tham khảo: ${priceText}.${
         promptRow?.name ? ` (Mẫu: ${promptRow.name})` : ""
       }`,
+    script_notes: aiData?.script_notes || videoRow.script_notes || null,
     cta_text:
       aiData?.cta_text ||
       videoRow.cta_text ||
@@ -575,6 +578,7 @@ export async function runScheduledAiScripts(env, options = {}) {
         title_caption = ?,
         hook_text = ?,
         script_body = ?,
+        script_notes = ?,
         cta_text = ?,
         hashtags_used = ?,
         video_url = ?,
@@ -589,6 +593,7 @@ export async function runScheduledAiScripts(env, options = {}) {
         built.title_caption,
         built.hook_text,
         built.script_body,
+        built.script_notes,
         built.cta_text,
         built.hashtags_used,
         built.video_url,
