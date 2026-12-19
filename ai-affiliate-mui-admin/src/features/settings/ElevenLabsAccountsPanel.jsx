@@ -7,7 +7,9 @@ import {
   CircularProgress,
   IconButton,
   InputAdornment,
+  LinearProgress,
   MenuItem,
+  Tooltip,
   Stack,
   Switch,
   TextField,
@@ -16,8 +18,10 @@ import {
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import RefreshIcon from "@mui/icons-material/Refresh";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import VisibilityOffOutlinedIcon from "@mui/icons-material/VisibilityOffOutlined";
+import { aiApi } from "../../services/aiApi.js";
 import { d1Api } from "../../services/d1Api.js";
 
 const EL_MODELS = [
@@ -44,6 +48,18 @@ export default function ElevenLabsAccountsPanel({ active, onNotify }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [showKey, setShowKey] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [elUsage, setElUsage] = useState(null);
+  const [loadingUsage, setLoadingUsage] = useState(false);
+
+  const loadUsage = useCallback(async () => {
+    setLoadingUsage(true);
+    try {
+      const res = await aiApi.getElevenLabsUsage().catch(() => null);
+      if (res?.data) setElUsage(res.data);
+    } finally {
+      setLoadingUsage(false);
+    }
+  }, []);
 
   const loadAccounts = useCallback(async () => {
     setLoading(true);
@@ -56,7 +72,8 @@ export default function ElevenLabsAccountsPanel({ active, onNotify }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+    loadUsage();
+  }, [loadUsage]);
 
   useEffect(() => {
     if (active) loadAccounts();
@@ -142,6 +159,85 @@ export default function ElevenLabsAccountsPanel({ active, onNotify }) {
         </Alert>
       )}
 
+      {/* Tổng credits ElevenLabs */}
+      {elUsage && (elUsage.any_ok || accounts.length > 0) && (
+        <Box
+          sx={{
+            p: 1.5,
+            border: 1,
+            borderColor: "divider",
+            borderRadius: 2,
+            bgcolor: "background.default",
+          }}
+        >
+          <Stack direction="row" alignItems="center" justifyContent="space-between" mb={0.75}>
+            <Stack direction="row" spacing={0.75} alignItems="center">
+              <Typography variant="caption" fontWeight={700}>
+                Credits ElevenLabs
+              </Typography>
+              <Chip
+                size="small"
+                label={elUsage.any_ok ? "Live API" : "Chưa có quyền đọc"}
+                color={elUsage.any_ok ? "info" : "default"}
+                variant="outlined"
+                sx={{ height: 18, fontSize: "0.65rem" }}
+              />
+            </Stack>
+            <Tooltip title="Làm mới số dư credits">
+              <span>
+                <IconButton
+                  size="small"
+                  onClick={loadUsage}
+                  disabled={loadingUsage}
+                  sx={{ p: 0.25 }}
+                >
+                  {loadingUsage ? <CircularProgress size={13} /> : <RefreshIcon sx={{ fontSize: 15 }} />}
+                </IconButton>
+              </span>
+            </Tooltip>
+          </Stack>
+          {elUsage.any_ok ? (
+            <>
+              <Stack direction="row" justifyContent="space-between" alignItems="baseline" mb={0.5}>
+                <Typography variant="caption" color="text.secondary">
+                  Đã dùng{" "}
+                  <Box component="span" sx={{ color: "text.primary", fontWeight: 700 }}>
+                    {Number(elUsage.total_used || 0).toLocaleString("vi-VN")}
+                  </Box>
+                  /{Number(elUsage.total_limit || 0).toLocaleString("vi-VN")}
+                </Typography>
+                <Typography
+                  variant="caption"
+                  fontWeight={700}
+                  color={Number(elUsage.total_remaining || 0) <= 500 ? "error.main" : "success.main"}
+                >
+                  Còn {Number(elUsage.total_remaining || 0).toLocaleString("vi-VN")}
+                </Typography>
+              </Stack>
+              <LinearProgress
+                variant="determinate"
+                value={Math.min(
+                  100,
+                  Math.round(
+                    (Number(elUsage.total_used || 0) / Math.max(Number(elUsage.total_limit || 1), 1)) * 100
+                  )
+                )}
+                color={
+                  Number(elUsage.total_used || 0) / Math.max(Number(elUsage.total_limit || 1), 1) >= 0.9
+                    ? "error"
+                    : "primary"
+                }
+                sx={{ height: 6, borderRadius: 3 }}
+              />
+            </>
+          ) : (
+            <Typography variant="caption" color="text.secondary" sx={{ fontSize: "0.7rem" }}>
+              Bật quyền <strong>User → Read</strong> khi tạo API Key ElevenLabs để xem số dư trực tiếp tại đây.
+            </Typography>
+          )}
+        </Box>
+      )}
+
       {/* Danh sách tài khoản hiện có */}
       {loading ? (
         <Stack alignItems="center" py={2}>
@@ -192,6 +288,38 @@ export default function ElevenLabsAccountsPanel({ active, onNotify }) {
                   <Typography variant="caption" color="text.secondary" display="block" noWrap>
                     Voice: {acc.voice_id} · {acc.model_id}
                   </Typography>
+                  {(() => {
+                    const u = elUsage?.accounts?.[String(acc.id)];
+                    if (!u || Number(acc.is_active) !== 1) return null;
+                    if (!u.ok) {
+                      return (
+                        <Typography variant="caption" color="warning.main" sx={{ fontSize: "0.68rem", display: "block", mt: 0.25 }}>
+                          {u.error}
+                        </Typography>
+                      );
+                    }
+                    const resetStr = u.next_reset_unix
+                      ? new Date(Number(u.next_reset_unix) * 1000).toLocaleDateString("vi-VN")
+                      : "";
+                    return (
+                      <Stack direction="row" spacing={0.75} alignItems="center" mt={0.5} flexWrap="wrap">
+                        <Typography variant="caption" color="text.secondary" sx={{ fontSize: "0.7rem" }}>
+                          {u.tier ? `Gói ${u.tier} · ` : ""}
+                          {Number(u.character_count || 0).toLocaleString("vi-VN")}/
+                          {Number(u.character_limit || 0).toLocaleString("vi-VN")} · Còn{" "}
+                          {Number(u.remaining || 0).toLocaleString("vi-VN")}
+                          {resetStr ? ` · Reset ${resetStr}` : ""}
+                        </Typography>
+                        <Chip
+                          size="small"
+                          label={Number(u.remaining || 0) <= 0 ? "Hết credits" : "Còn"}
+                          color={Number(u.remaining || 0) <= 0 ? "error" : "success"}
+                          variant="outlined"
+                          sx={{ height: 17, fontSize: "0.62rem" }}
+                        />
+                      </Stack>
+                    );
+                  })()}
                 </Box>
 
                 <Stack direction="row" alignItems="center" spacing={0.25}>

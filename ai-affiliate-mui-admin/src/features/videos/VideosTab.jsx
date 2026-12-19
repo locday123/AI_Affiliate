@@ -1876,184 +1876,23 @@ export default function VideosTab({
               {/* Left Sidebar: AI Generator & Upload Controls */}
               <Paper variant="outlined" sx={{ p: 2.25, borderRadius: 2 }}>
                 <Stack spacing={1.75}>
-                  <Box>
-                    <Typography variant="subtitle2" fontWeight={700}>
-                      Tạo ảnh AI &amp; Thêm cảnh
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      Cloudflare Workers AI · {(
-                        cfAccounts.filter((a) => Number(a.is_active) === 1).length * 10000
-                      ).toLocaleString("vi-VN")} Neurons/ngày
-                    </Typography>
-                  </Box>
-
-                  {/* Quota Tracker Card */}
-                  <Paper
-                    variant="outlined"
-                    sx={{
-                      p: 1.25,
-                      borderRadius: 1.5,
-                      bgcolor: "rgba(255,255,255,0.02)",
-                    }}
-                  >
-                    <Stack direction="row" alignItems="center" justifyContent="space-between" mb={0.5}>
-                      <Stack direction="row" spacing={0.75} alignItems="center">
-                        <Typography variant="caption" fontWeight={700}>
-                          Quota hôm nay
-                        </Typography>
-                        <Chip
-                          size="small"
-                          label={cfUsage?.any_ok ? "Cloudflare API" : "D1 tự đếm"}
-                          color={cfUsage?.any_ok ? "info" : "default"}
-                          variant="outlined"
-                          sx={{ height: 17, fontSize: 9.5 }}
-                        />
-                      </Stack>
-                      <Stack direction="row" spacing={0.5} alignItems="center">
-                        <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10 }}>
-                          Reset 07:00
-                        </Typography>
-                        <Tooltip title="Quản lý danh sách tài khoản Cloudflare">
-                          <IconButton
-                            size="small"
-                            onClick={() => setCfModalOpen(true)}
-                            sx={{ p: 0.25 }}
-                          >
-                            <SettingsOutlinedIcon sx={{ fontSize: 14 }} />
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title="Làm mới quota">
-                          <span>
-                            <IconButton
-                              size="small"
-                              onClick={() => loadAiUsage(true)}
-                              disabled={loadingAiUsage}
-                              sx={{ p: 0.25 }}
-                            >
-                              {loadingAiUsage ? (
-                                <CircularProgress size={12} />
-                              ) : (
-                                <RefreshIcon sx={{ fontSize: 14 }} />
-                              )}
-                            </IconButton>
-                          </span>
-                        </Tooltip>
-                      </Stack>
-                    </Stack>
-
-                    {(() => {
-                      const pickAccount = (label, fallbackName) => {
-                        const cfAcc = cfUsage?.accounts?.[label];
-                        const d1Acc = aiUsage?.accounts?.[label];
-                        const rawName = (d1Acc?.display_name || "").trim();
-                        const isBareId = /^d1_\d+$/i.test(rawName);
-                        if (cfAcc?.ok) {
-                          return {
-                            account_label: label,
-                            display_name: fallbackName || cfAcc.display_name,
-                            used_neurons: Number(cfAcc.used_neurons || 0),
-                            remaining_neurons: Number(cfAcc.remaining_neurons ?? 10000),
-                            daily_limit: Number(cfAcc.daily_limit || 10000),
-                            count_label: `${cfAcc.requests_count || 0} req`,
-                            exhausted: Boolean(cfAcc.exhausted || d1Acc?.exhausted),
-                            source: "CF",
-                            error: null,
-                          };
-                        }
-                        if (d1Acc) {
-                          return {
-                            account_label: label,
-                            display_name: fallbackName || (isBareId ? label.toUpperCase() : rawName),
-                            used_neurons: Number(d1Acc.used_neurons || 0),
-                            remaining_neurons: Number(d1Acc.remaining_neurons ?? 10000),
-                            daily_limit: Number(d1Acc.daily_limit || 10000),
-                            count_label: `${d1Acc.images_count || 0} ảnh`,
-                            exhausted: Boolean(d1Acc.exhausted),
-                            source: "D1",
-                            error: cfAcc?.error || null,
-                          };
-                        }
-                        return {
-                          account_label: label,
-                          display_name: fallbackName || label.toUpperCase(),
-                          used_neurons: 0,
-                          remaining_neurons: 10000,
-                          daily_limit: 10000,
-                          count_label: "0 ảnh",
-                          exhausted: false,
-                          source: "D1",
-                          error: cfAcc?.error || null,
-                        };
-                      };
-
-                      const activeD1Accounts = cfAccounts.filter((a) => Number(a.is_active) === 1);
-                      const dynamicLabels = activeD1Accounts.map((a) => [`d1_${a.id}`, a.label]);
-                      const mergedAccounts = dynamicLabels
-                        .map(([lbl, name]) => pickAccount(lbl, name))
-                        .filter(Boolean);
-
-                      const totalLimit = activeD1Accounts.length * 10000;
-                      const totalUsed = Math.round(mergedAccounts.reduce((acc, a) => acc + a.used_neurons, 0) * 10) / 10;
-                      const totalRemaining = Math.round(mergedAccounts.reduce((acc, a) => acc + (a.exhausted ? 0 : a.remaining_neurons), 0) * 10) / 10;
-                      const pct = Math.min(100, Math.round((totalUsed / Math.max(totalLimit, 1)) * 100));
-
-                      return (
-                        <Stack spacing={0.75}>
-                          <Stack direction="row" justifyContent="space-between" alignItems="baseline">
-                            <Typography variant="caption" color="text.secondary">
-                              Đã dùng{" "}
-                              <Box component="span" sx={{ color: "text.primary", fontWeight: 700 }}>
-                                {totalUsed.toLocaleString("vi-VN")}
-                              </Box>
-                              /{totalLimit.toLocaleString("vi-VN")}
-                            </Typography>
-                            <Typography variant="caption" color={totalRemaining <= 500 ? "error.main" : "success.main"} fontWeight={700}>
-                              Còn {totalRemaining.toLocaleString("vi-VN")}
-                            </Typography>
-                          </Stack>
-                          <LinearProgress
-                            variant="determinate"
-                            value={pct}
-                            color={pct >= 90 ? "error" : pct >= 65 ? "warning" : "primary"}
-                            sx={{ height: 6, borderRadius: 3 }}
-                          />
-                          {mergedAccounts.length > 0 ? (
-                            <Stack spacing={0.5} pt={0.25}>
-                              {mergedAccounts.map((acc) => (
-                                <Box key={acc.account_label}>
-                                  <Stack
-                                    direction="row"
-                                    justifyContent="space-between"
-                                    alignItems="center"
-                                  >
-                                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: 11 }}>
-                                      {acc.display_name} [{acc.source}]: {acc.used_neurons.toLocaleString("vi-VN")} ({acc.count_label})
-                                    </Typography>
-                                    <Chip
-                                      size="small"
-                                      label={acc.exhausted ? "Hết quota" : "Còn"}
-                                      color={acc.exhausted ? "error" : "success"}
-                                      variant="outlined"
-                                      sx={{ height: 18, fontSize: 10 }}
-                                    />
-                                  </Stack>
-                                  {acc.error && (
-                                    <Typography variant="caption" color="warning.main" sx={{ fontSize: 10, display: "block" }}>
-                                      CF API: {acc.error}
-                                    </Typography>
-                                  )}
-                                </Box>
-                              ))}
-                            </Stack>
-                          ) : (
-                            <Typography variant="caption" color="text.secondary" sx={{ fontSize: 11 }}>
-                              Chưa có tài khoản Cloudflare nào đang bật. Bấm ⚙ để thêm.
-                            </Typography>
-                          )}
-                        </Stack>
-                      );
-                    })()}
-                  </Paper>
+                  <Stack direction="row" alignItems="flex-start" justifyContent="space-between" spacing={1}>
+                    <Box>
+                      <Typography variant="subtitle2" fontWeight={700}>
+                        Tạo ảnh AI &amp; Thêm cảnh
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Cloudflare Workers AI · {(
+                          cfAccounts.filter((a) => Number(a.is_active) === 1).length * 10000
+                        ).toLocaleString("vi-VN")} Neurons/ngày
+                      </Typography>
+                    </Box>
+                    <Tooltip title="Xem quota & quản lý tài khoản Cloudflare AI">
+                      <IconButton size="small" onClick={() => setCfModalOpen(true)}>
+                        <SettingsOutlinedIcon sx={{ fontSize: 17 }} />
+                      </IconButton>
+                    </Tooltip>
+                  </Stack>
 
                   <Box>
                     <Typography

@@ -10,4 +10,4 @@ export const AI_API_BASE_URL = "https://ai-affiliate-ai-worker.xuanloc060393phu.
 export const ELEVENLABS_VOICE_ID = "EXAVITQu4vr4xnSDxMaL";
 
 // Phiên bản giao diện ai-affiliate-mui-admin
-export const ADMIN_VERSION = "v49";
+export const ADMIN_VERSION = "v50";

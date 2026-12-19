@@ -24,6 +24,7 @@ async function aiRequest(path, options = {}) {
 export const aiApi = {
   health: () => aiRequest("/api/health", {}),
   getCfUsage: () => aiRequest("/api/ai/cf-usage", {}),
+  getElevenLabsUsage: () => aiRequest("/api/ai/elevenlabs-usage", {}),
   generateScript: (payload) =>
     aiRequest("/api/ai/generate-script", {
       method: "POST",

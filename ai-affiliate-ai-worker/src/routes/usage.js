@@ -1,5 +1,6 @@
 import { jsonOk, jsonError } from "../lib/response.js";
 import { loadManagedCfAccounts } from "../lib/cfAccounts.js";
+import { loadManagedElevenLabsAccounts } from "../lib/elevenlabsAccounts.js";
 
 async function fetchCfAccountNeuronsToday(accountId, apiToken, dateUtc, displayName, accountLabel) {
   const cleanAccountId = String(accountId || "").trim();
@@ -195,3 +196,104 @@ export async function handleGetCfUsage(env) {
   });
 }
 
+
+
+async function fetchElevenLabsSubscription(acc) {
+  try {
+    const res = await fetch("https://api.elevenlabs.io/v1/user/subscription", {
+      method: "GET",
+      headers: {
+        "xi-api-key": acc.api_key,
+        Accept: "application/json",
+      },
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data) {
+      const msg = String(data?.detail?.message || data?.detail || `HTTP ${res.status}`);
+      const isPerm =
+        res.status === 401 ||
+        res.status === 403 ||
+        msg.toLowerCase().includes("permission") ||
+        msg.toLowerCase().includes("user_read");
+      return {
+        id: acc.id,
+        label: acc.label,
+        ok: false,
+        tier: null,
+        character_count: 0,
+        character_limit: 0,
+        remaining: 0,
+        next_reset_unix: null,
+        status: null,
+        error: isPerm ? "API Key thiếu quyền User → Read" : msg.slice(0, 120),
+      };
+    }
+
+    const used = Number(data.character_count || 0);
+    const limit = Number(data.character_limit || 0);
+    const remaining = Math.max(limit - used, 0);
+    return {
+      id: acc.id,
+      label: acc.label,
+      ok: true,
+      tier: data.tier || null,
+      character_count: used,
+      character_limit: limit,
+      remaining,
+      next_reset_unix: data.next_character_count_reset_unix || null,
+      status: data.status || null,
+      error: null,
+    };
+  } catch (err) {
+    return {
+      id: acc.id,
+      label: acc.label,
+      ok: false,
+      tier: null,
+      character_count: 0,
+      character_limit: 0,
+      remaining: 0,
+      next_reset_unix: null,
+      status: null,
+      error: String(err?.message || "Lỗi kết nối ElevenLabs").slice(0, 120),
+    };
+  }
+}
+
+export async function handleGetElevenLabsUsage(env) {
+  const { accounts } = await loadManagedElevenLabsAccounts(env);
+  if (!accounts.length) {
+    return jsonOk({
+      any_ok: false,
+      total_used: 0,
+      total_limit: 0,
+      total_remaining: 0,
+      accounts: {},
+    });
+  }
+
+  const results = await Promise.all(accounts.map((acc) => fetchElevenLabsSubscription(acc)));
+  const map = {};
+  let totalUsed = 0;
+  let totalLimit = 0;
+  let totalRemaining = 0;
+  let anyOk = false;
+
+  for (const r of results) {
+    map[String(r.id)] = r;
+    if (r.ok) {
+      anyOk = true;
+      totalUsed += r.character_count;
+      totalLimit += r.character_limit;
+      totalRemaining += r.remaining;
+    }
+  }
+
+  return jsonOk({
+    any_ok: anyOk,
+    total_used: totalUsed,
+    total_limit: totalLimit,
+    total_remaining: totalRemaining,
+    accounts: map,
+  });
+}

@@ -8,7 +8,9 @@ import {
   Divider,
   IconButton,
   InputAdornment,
+  LinearProgress,
   MenuItem,
+  Tooltip,
   Stack,
   Switch,
   TextField,
@@ -17,9 +19,11 @@ import {
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import RefreshIcon from "@mui/icons-material/Refresh";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import VisibilityOffOutlinedIcon from "@mui/icons-material/VisibilityOffOutlined";
+import { aiApi } from "../../services/aiApi.js";
 import { d1Api } from "../../services/d1Api.js";
 
 const IMAGE_MODELS = [
@@ -48,6 +52,23 @@ export default function CfAccountsPanel({ active, onNotify }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [showToken, setShowToken] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [d1Usage, setD1Usage] = useState(null);
+  const [cfUsage, setCfUsage] = useState(null);
+  const [loadingUsage, setLoadingUsage] = useState(false);
+
+  const loadQuota = useCallback(async () => {
+    setLoadingUsage(true);
+    try {
+      const [d1Res, cfRes] = await Promise.all([
+        d1Api.getAiUsageToday(false).catch(() => null),
+        aiApi.getCfUsage().catch(() => null),
+      ]);
+      if (d1Res?.data) setD1Usage(d1Res.data);
+      if (cfRes?.data) setCfUsage(cfRes.data);
+    } finally {
+      setLoadingUsage(false);
+    }
+  }, []);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -66,7 +87,8 @@ export default function CfAccountsPanel({ active, onNotify }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+    loadQuota();
+  }, [loadQuota]);
 
   useEffect(() => {
     if (active) loadAll();
@@ -193,6 +215,115 @@ export default function CfAccountsPanel({ active, onNotify }) {
         </Alert>
       )}
 
+      {(() => {
+        const activeAccounts = accounts.filter((a) => Number(a.is_active) === 1);
+        const getAccQuota = (acc) => {
+          const lbl = `d1_${acc.id}`;
+          const cfAcc = cfUsage?.accounts?.[lbl];
+          const d1Acc = d1Usage?.accounts?.[lbl];
+          if (cfAcc?.ok) {
+            return {
+              source: "CF",
+              used: Number(cfAcc.used_neurons || 0),
+              remaining: Number(cfAcc.remaining_neurons ?? 10000),
+              limit: Number(cfAcc.daily_limit || 10000),
+              countLabel: `${cfAcc.requests_count || 0} req`,
+              exhausted: Boolean(cfAcc.exhausted || d1Acc?.exhausted),
+            };
+          }
+          if (d1Acc) {
+            return {
+              source: "D1",
+              used: Number(d1Acc.used_neurons || 0),
+              remaining: Number(d1Acc.remaining_neurons ?? 10000),
+              limit: Number(d1Acc.daily_limit || 10000),
+              countLabel: `${d1Acc.images_count || 0} ảnh`,
+              exhausted: Boolean(d1Acc.exhausted),
+            };
+          }
+          return {
+            source: "D1",
+            used: 0,
+            remaining: 10000,
+            limit: 10000,
+            countLabel: "0 ảnh",
+            exhausted: false,
+          };
+        };
+        const activeQuotas = activeAccounts.map(getAccQuota);
+        const totalLimit = activeAccounts.length * 10000;
+        const totalUsed = Math.round(activeQuotas.reduce((s, q) => s + q.used, 0) * 10) / 10;
+        const totalRemaining =
+          Math.round(activeQuotas.reduce((s, q) => s + (q.exhausted ? 0 : q.remaining), 0) * 10) / 10;
+        const pct = Math.min(100, Math.round((totalUsed / Math.max(totalLimit, 1)) * 100));
+
+        return (
+          <Box
+            sx={{
+              p: 1.5,
+              border: 1,
+              borderColor: "divider",
+              borderRadius: 2,
+              bgcolor: "background.default",
+            }}
+          >
+            <Stack direction="row" alignItems="center" justifyContent="space-between" mb={0.75}>
+              <Stack direction="row" spacing={0.75} alignItems="center">
+                <Typography variant="caption" fontWeight={700}>
+                  Quota hôm nay
+                </Typography>
+                <Chip
+                  size="small"
+                  label={cfUsage?.any_ok ? "Cloudflare API" : "D1 tự đếm"}
+                  color={cfUsage?.any_ok ? "info" : "default"}
+                  variant="outlined"
+                  sx={{ height: 18, fontSize: "0.65rem" }}
+                />
+              </Stack>
+              <Stack direction="row" spacing={0.5} alignItems="center">
+                <Typography variant="caption" color="text.secondary" sx={{ fontSize: "0.68rem" }}>
+                  Reset 07:00
+                </Typography>
+                <Tooltip title="Làm mới quota">
+                  <span>
+                    <IconButton
+                      size="small"
+                      onClick={loadQuota}
+                      disabled={loadingUsage}
+                      sx={{ p: 0.25 }}
+                    >
+                      {loadingUsage ? <CircularProgress size={13} /> : <RefreshIcon sx={{ fontSize: 15 }} />}
+                    </IconButton>
+                  </span>
+                </Tooltip>
+              </Stack>
+            </Stack>
+            <Stack direction="row" justifyContent="space-between" alignItems="baseline" mb={0.5}>
+              <Typography variant="caption" color="text.secondary">
+                Đã dùng{" "}
+                <Box component="span" sx={{ color: "text.primary", fontWeight: 700 }}>
+                  {totalUsed.toLocaleString("vi-VN")}
+                </Box>
+                /{totalLimit.toLocaleString("vi-VN")}
+              </Typography>
+              <Typography
+                variant="caption"
+                fontWeight={700}
+                color={totalRemaining <= 500 && totalLimit > 0 ? "error.main" : "success.main"}
+              >
+                Còn {totalRemaining.toLocaleString("vi-VN")}
+              </Typography>
+            </Stack>
+            <LinearProgress
+              variant="determinate"
+              value={pct}
+              color={pct >= 90 ? "error" : pct >= 65 ? "warning" : "primary"}
+              sx={{ height: 6, borderRadius: 3 }}
+            />
+          </Box>
+        );
+      })()}
+
       {loading ? (
         <Stack alignItems="center" py={2}>
           <CircularProgress size={22} />
@@ -242,6 +373,37 @@ export default function CfAccountsPanel({ active, onNotify }) {
                   <Typography variant="caption" color="text.secondary" display="block" noWrap>
                     Account ID: {acc.account_id}
                   </Typography>
+                  {(() => {
+                    const lbl = `d1_${acc.id}`;
+                    const cfAcc = cfUsage?.accounts?.[lbl];
+                    const d1Acc = d1Usage?.accounts?.[lbl];
+                    const isActive = Number(acc.is_active) === 1;
+                    const used = cfAcc?.ok ? Number(cfAcc.used_neurons || 0) : Number(d1Acc?.used_neurons || 0);
+                    const remaining = cfAcc?.ok
+                      ? Number(cfAcc.remaining_neurons ?? 10000)
+                      : Number(d1Acc?.remaining_neurons ?? 10000);
+                    const exhausted = Boolean(cfAcc?.exhausted || d1Acc?.exhausted);
+                    const src = cfAcc?.ok ? "CF" : "D1";
+                    const countLbl = cfAcc?.ok
+                      ? `${cfAcc.requests_count || 0} req`
+                      : `${d1Acc?.images_count || 0} ảnh`;
+                    if (!isActive) return null;
+                    return (
+                      <Stack direction="row" spacing={0.75} alignItems="center" mt={0.5} flexWrap="wrap">
+                        <Typography variant="caption" color="text.secondary" sx={{ fontSize: "0.7rem" }}>
+                          [{src}] {used.toLocaleString("vi-VN")}/10.000 ({countLbl}) · Còn{" "}
+                          {exhausted ? 0 : remaining.toLocaleString("vi-VN")}
+                        </Typography>
+                        <Chip
+                          size="small"
+                          label={exhausted ? "Hết quota" : "Còn"}
+                          color={exhausted ? "error" : "success"}
+                          variant="outlined"
+                          sx={{ height: 17, fontSize: "0.62rem" }}
+                        />
+                      </Stack>
+                    );
+                  })()}
                 </Box>
 
                 <Stack direction="row" alignItems="center" spacing={0.25}>

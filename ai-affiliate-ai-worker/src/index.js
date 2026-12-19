@@ -8,7 +8,7 @@ import { loadAiConfig } from "./lib/aiConfig.js";
 import { handleGenerateScript } from "./routes/script.js";
 import { handleGenerateImage } from "./routes/image.js";
 import { handleGenerateVoice } from "./routes/voice.js";
-import { handleGetCfUsage } from "./routes/usage.js";
+import { handleGetCfUsage, handleGetElevenLabsUsage } from "./routes/usage.js";
 
 function detectActiveProvider(env, aiConfig) {
   const pref = String(aiConfig?.provider || "").toLowerCase();
@@ -61,8 +61,12 @@ export default {
       return handleGetCfUsage(env);
     }
 
+    if (request.method === "GET" && path === "/api/ai/elevenlabs-usage") {
+      return handleGetElevenLabsUsage(env);
+    }
+
     if (request.method !== "POST") {
-      return jsonError("Chỉ hỗ trợ GET /api/health, GET /api/ai/cf-usage và POST /api/ai/*", 405);
+      return jsonError("Chỉ hỗ trợ GET /api/health, GET /api/ai/cf-usage, GET /api/ai/elevenlabs-usage và POST /api/ai/*", 405);
     }
 
     let body = {};
