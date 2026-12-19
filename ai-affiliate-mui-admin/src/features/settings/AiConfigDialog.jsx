@@ -218,8 +218,7 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
           <LlmAccountsPanel active={open && tab === 1} onNotify={onNotify} />
         ) : tab === 2 ? (
           <ElevenLabsAccountsPanel active={open && tab === 2} onNotify={onNotify} />
-        ) : (
-        {loading ? (
+        ) : loading ? (
           <Stack alignItems="center" justifyContent="center" py={5} spacing={1.5}>
             <CircularProgress size={28} />
             <Typography variant="caption" color="text.secondary">
@@ -481,7 +480,6 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
               </Typography>
             )}
           </Stack>
-        )}
         )}
       </DialogContent>
 
