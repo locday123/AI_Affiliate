@@ -158,7 +158,7 @@ export default function LlmAccountsPanel({ active, onNotify }) {
           }}
         >
           <Typography variant="caption" color="text.secondary">
-            Chưa có tài khoản LLM nào trong danh sách đa TK. Hiện sẽ dùng key đơn ở tab Model chung (nếu có).
+            Chưa có tài khoản LLM nào. Bấm thêm bên dưới để cấu hình Requesty hoặc OpenRouter.
           </Typography>
         </Box>
       ) : (
@@ -195,7 +195,7 @@ export default function LlmAccountsPanel({ active, onNotify }) {
                     />
                   </Stack>
                   <Typography variant="caption" color="text.secondary" display="block" noWrap>
-                    {acc.default_model ? `Model riêng: ${acc.default_model}` : "Dùng model mặc định ở tab Model chung"}
+                    {acc.default_model ? `Model riêng: ${acc.default_model}` : "Mặc định: google/gemini-4-hydrogen"}
                   </Typography>
                 </Box>
 
@@ -289,12 +289,12 @@ export default function LlmAccountsPanel({ active, onNotify }) {
           />
 
           <TextField
-            label="Model riêng (tùy chọn)"
+            label="Model sử dụng"
             size="small"
             fullWidth
             value={form.default_model}
             onChange={(e) => setForm((f) => ({ ...f, default_model: e.target.value }))}
-            placeholder="Để trống nếu dùng model ở tab Model chung"
+            placeholder="VD: google/gemma-4-31b-it hoặc openai/gpt-4o-mini"
           />
 
           <TextField
