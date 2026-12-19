@@ -1,4 +1,4 @@
-import { AI_API_BASE_URL, ELEVENLABS_VOICE_ID } from "./config.js";
+import { AI_API_BASE_URL } from "./config.js";
 
 async function aiRequest(path, options = {}) {
   const baseUrl = AI_API_BASE_URL.replace(/\/+$/, "");
@@ -37,9 +37,6 @@ export const aiApi = {
   generateVoice: (payload) =>
     aiRequest("/api/ai/generate-voice", {
       method: "POST",
-      body: JSON.stringify({
-        voice_id: ELEVENLABS_VOICE_ID,
-        ...payload,
-      }),
+      body: JSON.stringify(payload || {}),
     }),
 };
