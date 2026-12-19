@@ -259,7 +259,7 @@ export default function ElevenLabsAccountsPanel({ active, onNotify }) {
           </Typography>
         </Box>
       ) : (
-        <Stack spacing={1}>
+        <Stack spacing={1} sx={{ maxHeight: 280, overflowY: "auto", pr: 0.75 }}>
           {accounts.map((acc) => (
             <Box
               key={acc.id}
