@@ -39,7 +39,7 @@ import {
   handleUpdateCfAccount,
 } from "./routes/cfAccounts.js";
 import { handleActivePromptByKey } from "./routes/prompts.js";
-import { handleUploadImageFromUrl, handleUploadProductImage } from "./routes/upload.js";
+import { handleUploadAudioFromUrl, handleUploadImageFromUrl, handleUploadProductImage } from "./routes/upload.js";
 import {
   handleCreateSchedule,
   handleDeleteSchedule,
@@ -73,7 +73,7 @@ export default {
         return jsonOk({
           service: "ai-affiliate-server",
           database: "ai_affiliate",
-          version: "v24",
+          version: "v25",
         });
       }
 
@@ -226,6 +226,11 @@ export default {
       // Lưu ảnh AI tạo (URL hoặc base64) lên Cloudinary: POST /api/upload/image-from-url
       if (path === "/api/upload/image-from-url" && request.method === "POST") {
         return handleUploadImageFromUrl(request, env);
+      }
+
+      // Lưu audio MP3 (ElevenLabs base64 hoặc URL) lên Cloudinary: POST /api/upload/audio-from-url
+      if (path === "/api/upload/audio-from-url" && request.method === "POST") {
+        return handleUploadAudioFromUrl(request, env);
       }
 
       // Upload ảnh sản phẩm lên Cloudinary: POST /api/upload/product-image

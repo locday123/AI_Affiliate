@@ -81,6 +81,8 @@ export const TABLE_SCHEMAS = {
       "cta_text",
       "hashtags_used",
       "video_url",
+      "audio_url",
+      "audio_public_id",
       "thumbnail_url",
       "affiliate_link",
       "scheduled_at",

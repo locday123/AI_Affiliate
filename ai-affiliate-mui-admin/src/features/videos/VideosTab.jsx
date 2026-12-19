@@ -73,6 +73,8 @@ const INITIAL_FORM = {
   cta_text: "",
   script_notes: "",
   thumbnail_url: "",
+  audio_url: "",
+  audio_public_id: "",
 };
 
 const INITIAL_CONFIG_FORM = {
@@ -428,8 +430,10 @@ export default function VideosTab({
       cta_text: row.cta_text || "",
       script_notes: row.script_notes || "",
       thumbnail_url: row.thumbnail_url || "",
+      audio_url: row.audio_url || "",
+      audio_public_id: row.audio_public_id || "",
     });
-    setFormAudioUrl(rowAudioMap[row.id] || "");
+    setFormAudioUrl(rowAudioMap[row.id] || row.audio_url || "");
     setSelectedPromptIds(row.prompt_id ? [Number(row.prompt_id)] : []);
     setImageCustomPrompt("");
     if (row.product_id) {
@@ -541,14 +545,54 @@ export default function VideosTab({
         script_body: form.script_body,
         cta_text: form.cta_text,
       });
-      const audioUrl = res?.data?.audio_data_url || "";
-      setFormAudioUrl(audioUrl);
-      if (editingId && audioUrl) {
-        setRowAudioMap((prev) => ({ ...prev, [editingId]: audioUrl }));
+      const rawAudioUrl = res?.data?.audio_data_url || "";
+      if (!rawAudioUrl) {
+        throw new Error("Không nhận được dữ liệu audio từ ElevenLabs.");
       }
+
+      let finalAudioUrl = rawAudioUrl;
+      let finalPublicId = "";
+      let savedCloud = false;
+
+      try {
+        const upRes = await d1Api.uploadAudioFromUrl(rawAudioUrl, "ai-affiliate/audios");
+        if (upRes?.data?.url) {
+          finalAudioUrl = upRes.data.url;
+          finalPublicId = upRes.data.public_id || "";
+          savedCloud = true;
+        }
+      } catch (uploadErr) {
+        notify(
+          `Đã tạo audio nhưng chưa lưu được lên Cloudinary (${uploadErr.message}).`,
+          "warning"
+        );
+      }
+
+      setFormAudioUrl(finalAudioUrl);
+      if (savedCloud) {
+        setForm((prev) => ({
+          ...prev,
+          audio_url: finalAudioUrl,
+          audio_public_id: finalPublicId,
+        }));
+      }
+      if (editingId && finalAudioUrl) {
+        setRowAudioMap((prev) => ({ ...prev, [editingId]: finalAudioUrl }));
+        if (savedCloud) {
+          await d1Api
+            .update("videos", editingId, {
+              audio_url: finalAudioUrl,
+              audio_public_id: finalPublicId || null,
+            })
+            .catch(() => {});
+        }
+      }
+
       notify(
-        `Đã tạo thoại ElevenLabs (${res?.data?.character_count || 0} ký tự)!`,
-        "success"
+        savedCloud
+          ? `Đã tạo thoại ElevenLabs (${res?.data?.character_count || 0} ký tự) & lưu Cloudinary!`
+          : `Đã tạo thoại ElevenLabs tạm (${res?.data?.character_count || 0} ký tự)!`,
+        savedCloud ? "success" : "warning"
       );
     } catch (err) {
       notify(err.message || "Lỗi gọi ElevenLabs qua AI Worker", "error");
@@ -566,9 +610,40 @@ export default function VideosTab({
         cta_text: row.cta_text,
         text: !row.hook_text && !row.script_body && !row.cta_text ? row.title_caption : "",
       });
-      const audioUrl = res?.data?.audio_data_url || "";
-      setRowAudioMap((prev) => ({ ...prev, [row.id]: audioUrl }));
-      notify(`Đã tạo thoại ElevenLabs cho kịch bản #${row.id}!`, "success");
+      const rawAudioUrl = res?.data?.audio_data_url || "";
+      if (!rawAudioUrl) {
+        throw new Error("Không nhận được dữ liệu audio từ ElevenLabs.");
+      }
+
+      let finalAudioUrl = rawAudioUrl;
+      let finalPublicId = "";
+      let savedCloud = false;
+
+      try {
+        const upRes = await d1Api.uploadAudioFromUrl(rawAudioUrl, "ai-affiliate/audios");
+        if (upRes?.data?.url) {
+          finalAudioUrl = upRes.data.url;
+          finalPublicId = upRes.data.public_id || "";
+          savedCloud = true;
+          await d1Api.update("videos", row.id, {
+            audio_url: finalAudioUrl,
+            audio_public_id: finalPublicId || null,
+          });
+        }
+      } catch (uploadErr) {
+        notify(
+          `Đã tạo audio nhưng chưa lưu được lên Cloudinary (${uploadErr.message}).`,
+          "warning"
+        );
+      }
+
+      setRowAudioMap((prev) => ({ ...prev, [row.id]: finalAudioUrl }));
+      notify(
+        savedCloud
+          ? `Đã tạo thoại & lưu MP3 lên Cloudinary cho kịch bản #${row.id}!`
+          : `Đã tạo thoại tạm cho kịch bản #${row.id}!`,
+        savedCloud ? "success" : "warning"
+      );
     } catch (err) {
       notify(err.message || "Lỗi tạo thoại ElevenLabs", "error");
     } finally {
@@ -868,6 +943,8 @@ export default function VideosTab({
       cta_text: form.cta_text.trim() || null,
       script_notes: form.script_notes.trim() || null,
       thumbnail_url: videoImages[0]?.image_url || form.thumbnail_url.trim() || null,
+      audio_url: form.audio_url ? form.audio_url.trim() : null,
+      audio_public_id: form.audio_public_id ? form.audio_public_id.trim() : null,
     };
 
     setSubmitting(true);
@@ -1205,7 +1282,7 @@ export default function VideosTab({
             const matchedProduct = productMap.get(Number(row.product_id));
             const thumb = row.thumbnail_url || matchedProduct?.thumbnail_url || "";
             const statusInfo = STATUS_META[row.status] || { label: row.status || "—", color: "default" };
-            const audioSrc = rowAudioMap[row.id];
+            const audioSrc = rowAudioMap[row.id] || row.audio_url || "";
             const totalChars =
               (row.hook_text || "").length +
               (row.script_body || "").length +
@@ -2497,7 +2574,7 @@ export default function VideosTab({
           const prod = productMap.get(Number(detailRow.product_id));
           const st = STATUS_META[detailRow.status] || { label: detailRow.status, color: "default" };
           const thumb = detailRow.thumbnail_url || prod?.thumbnail_url || "";
-          const audioSrc = rowAudioMap[detailRow.id];
+          const audioSrc = rowAudioMap[detailRow.id] || detailRow.audio_url || "";
 
           return (
             <>

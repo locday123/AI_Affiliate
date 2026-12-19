@@ -95,5 +95,12 @@ export const SQL_MIGRATIONS = [
       "CREATE TABLE IF NOT EXISTS llm_accounts (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  label TEXT NOT NULL,\n  provider TEXT NOT NULL DEFAULT 'requesty',\n  base_url TEXT NOT NULL DEFAULT 'https://router.us.requesty.ai/v1',\n  default_model TEXT,\n  key_encrypted TEXT NOT NULL,\n  key_hint TEXT NOT NULL,\n  priority INTEGER NOT NULL DEFAULT 10,\n  is_active INTEGER NOT NULL DEFAULT 1,\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
       "CREATE INDEX IF NOT EXISTS idx_llm_accounts_active_priority\n  ON llm_accounts(is_active, priority ASC, id ASC)"
     ]
+  },
+  {
+    "name": "0014_videos_audio.sql",
+    "statements": [
+      "ALTER TABLE videos ADD COLUMN audio_url TEXT",
+      "ALTER TABLE videos ADD COLUMN audio_public_id TEXT"
+    ]
   }
 ];

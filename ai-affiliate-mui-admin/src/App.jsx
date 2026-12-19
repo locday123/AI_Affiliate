@@ -88,8 +88,23 @@ function isWaitingVideoRecord(vid) {
   return status === "scheduled" || status === "draft" || status === "generating";
 }
 
+const ACTIVE_TAB_STORAGE_KEY = "ai_affiliate_active_tab";
+const VALID_TAB_KEYS = new Set(NAV_ITEMS.map((item) => item.key));
+
+function getInitialActiveTab() {
+  try {
+    const hashKey = window.location.hash.replace(/^#/, "").trim();
+    if (VALID_TAB_KEYS.has(hashKey)) return hashKey;
+  } catch {}
+  try {
+    const saved = window.localStorage.getItem(ACTIVE_TAB_STORAGE_KEY);
+    if (saved && VALID_TAB_KEYS.has(saved)) return saved;
+  } catch {}
+  return "dashboard";
+}
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState("dashboard");
+  const [activeTab, setActiveTab] = useState(() => getInitialActiveTab());
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [aiConfigOpen, setAiConfigOpen] = useState(false);
@@ -121,8 +136,29 @@ export default function App() {
     : DRAWER_EXPANDED_WIDTH;
 
   const handleSelectTab = useCallback((key) => {
-    setActiveTab(key);
+    const nextKey = VALID_TAB_KEYS.has(key) ? key : "dashboard";
+    setActiveTab(nextKey);
     setMobileOpen(false);
+    try {
+      window.localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, nextKey);
+      if (window.location.hash !== `#${nextKey}`) {
+        window.history.replaceState(null, "", `#${nextKey}`);
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const hashKey = window.location.hash.replace(/^#/, "").trim();
+      if (VALID_TAB_KEYS.has(hashKey)) {
+        setActiveTab(hashKey);
+        try {
+          window.localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, hashKey);
+        } catch {}
+      }
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
   const dashboardStats = useMemo(() => {

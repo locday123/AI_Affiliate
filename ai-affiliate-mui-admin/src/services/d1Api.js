@@ -74,6 +74,12 @@ export const d1Api = {
       method: "POST",
       body: JSON.stringify({ source, folder }),
     }),
+  // Lưu audio MP3 (ElevenLabs base64 hoặc URL) lên Cloudinary
+  uploadAudioFromUrl: (source, folder = "ai-affiliate/audios") =>
+    request("/api/upload/audio-from-url", {
+      method: "POST",
+      body: JSON.stringify({ source, folder }),
+    }),
   // Quản lý nhiều tài khoản LLM (Requesty / OpenRouter, API key mã hóa AES-GCM trong D1)
   listLlmAccounts: () => request("/api/llm-accounts"),
   createLlmAccount: (payload) =>
