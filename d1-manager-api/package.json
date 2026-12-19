@@ -3,11 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "db:build": "node scripts/build-migrations.mjs",
     "db:migrate": "node scripts/migrate-d1.mjs",
     "db:migrate:local": "node scripts/migrate-d1.mjs --local",
-    "build": "node scripts/migrate-d1.mjs && wrangler deploy --dry-run",
-    "deploy": "node scripts/migrate-d1.mjs && wrangler deploy",
-    "deploy:local": "node scripts/migrate-d1.mjs --local && wrangler dev"
+    "prebuild": "node scripts/build-migrations.mjs",
+    "build": "wrangler deploy --dry-run",
+    "predeploy": "node scripts/build-migrations.mjs",
+    "deploy": "wrangler deploy",
+    "deploy:local": "node scripts/build-migrations.mjs && wrangler dev"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

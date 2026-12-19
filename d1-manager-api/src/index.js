@@ -16,6 +16,7 @@ import {
 import { handleGetVideoImages, handleSyncVideoImages } from "./routes/videoImages.js";
 import { handleGetAiUsageToday, handleLogAiUsage } from "./routes/aiUsage.js";
 import { handleGetAiConfig, handleUpdateAiConfig } from "./routes/aiConfig.js";
+import { getMigrationsStatus, runAutoMigrations } from "./lib/autoMigrate.js";
 import {
   handleCreateCfAccount,
   handleDeleteCfAccount,
@@ -50,13 +51,26 @@ export default {
     const path = url.pathname.replace(/\/+$/, "") || "/";
 
     try {
+      // Tự động chạy các file SQL migration mới (chỉ chạy 1 lần mỗi isolate, bỏ qua file đã áp dụng)
+      await runAutoMigrations(env);
+
       // Kiểm tra sức khỏe API
       if (path === "/" || path === "/api/health") {
         return jsonOk({
           service: "ai-affiliate-server",
           database: "ai_affiliate",
-          version: "v18",
+          version: "v19",
         });
+      }
+
+      // Kiểm tra trạng thái & ép chạy lại SQL migrations trong D1
+      if (path === "/api/admin/migrations" && request.method === "GET") {
+        const status = await getMigrationsStatus(env);
+        return jsonOk(status);
+      }
+      if (path === "/api/admin/migrate" && request.method === "POST") {
+        const result = await runAutoMigrations(env, { force: true });
+        return jsonOk(result);
       }
 
       // Cấu hình model AI dùng chung lưu trong D1: GET / PUT / PATCH /api/ai-config

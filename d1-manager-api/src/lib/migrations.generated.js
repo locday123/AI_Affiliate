@@ -1,0 +1,76 @@
+// File này được tự động tạo bởi scripts/build-migrations.mjs từ thư mục migrations/*.sql
+// Không sửa thủ công — hãy thêm file .sql mới vào migrations/ rồi chạy npm run db:build
+export const SQL_MIGRATIONS = [
+  {
+    "name": "0001_ai_schedules.sql",
+    "statements": [
+      "CREATE TABLE IF NOT EXISTS ai_schedules (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL,\n  prompt_key TEXT NOT NULL DEFAULT 'script_hook_cta',\n  cron_expr TEXT NOT NULL DEFAULT '0 */2 * * *',\n  min_hot_score REAL NOT NULL DEFAULT 0,\n  batch_size INTEGER NOT NULL DEFAULT 3,\n  target_status TEXT NOT NULL DEFAULT 'pending_approval',\n  is_active INTEGER NOT NULL DEFAULT 1,\n  last_run_at TEXT,\n  last_run_status TEXT,\n  last_run_summary TEXT,\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "CREATE INDEX IF NOT EXISTS idx_ai_schedules_active\n  ON ai_schedules(is_active, id DESC)",
+      "INSERT OR IGNORE INTO ai_schedules (\n  id, name, prompt_key, cron_expr, min_hot_score, batch_size, target_status, is_active, last_run_status, last_run_summary\n) VALUES (\n  1,\n  'Tự động tạo kịch bản SP nổi bật mỗi 2 giờ',\n  'script_hook_cta',\n  '0 */2 * * *',\n  0,\n  3,\n  'pending_approval',\n  1,\n  'idle',\n  'Chờ lịch chạy tự động hoặc chạy thủ công'\n)"
+    ]
+  },
+  {
+    "name": "0002_videos_columns.sql",
+    "statements": [
+      "SELECT 1"
+    ]
+  },
+  {
+    "name": "0003_products_ai_enabled.sql",
+    "statements": [
+      "SELECT 1"
+    ]
+  },
+  {
+    "name": "0004_auto_24h_config.sql",
+    "statements": [
+      "CREATE TABLE IF NOT EXISTS auto_24h_config (\n  id INTEGER PRIMARY KEY,\n  enabled INTEGER NOT NULL DEFAULT 1,\n  daily_video_limit INTEGER NOT NULL DEFAULT 6,\n  slots_text TEXT NOT NULL DEFAULT '08:30,11:30,14:30,17:30,20:00,21:30',\n  min_gap_minutes INTEGER NOT NULL DEFAULT 90,\n  prompt_id INTEGER,\n  model_name TEXT,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "INSERT OR IGNORE INTO auto_24h_config (\n  id, enabled, daily_video_limit, slots_text, min_gap_minutes\n) VALUES (\n  1,\n  1,\n  6,\n  '08:30,11:30,14:30,17:30,20:00,21:30',\n  90\n)",
+      "INSERT OR IGNORE INTO prompts (\n  id, prompt_key, name, model_name, version, system_prompt, user_template, is_active\n) VALUES (\n  1,\n  'script_hook_cta',\n  'Kịch bản Review ngắn 30s chuẩn chuyển đổi',\n  'google/gemini-4-hydrogen',\n  1,\n  'Bạn là chuyên gia viết kịch bản video ngắn TikTok/Shopee Video chuyển đổi cao, ngôn ngữ tự nhiên, đánh trúng nỗi đau người dùng trong 3 giây đầu.',\n  'Sản phẩm: {{title}}\\nNgành hàng: {{category}}\\nGiá bán: {{price}} VND\\nĐiểm nổi bật: {{highlights}}\\nHashtags gợi ý: {{hashtags}}\\nHãy trả về DUY NHẤT JSON hợp lệ gồm: title_caption, hook_text, script_body, cta_text, hashtags_used.',\n  1\n)"
+    ]
+  },
+  {
+    "name": "0005_product_images.sql",
+    "statements": [
+      "CREATE TABLE IF NOT EXISTS product_images (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  product_id INTEGER NOT NULL,\n  image_url TEXT NOT NULL,\n  sort_order INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE\n)",
+      "CREATE INDEX IF NOT EXISTS idx_product_images_product\n  ON product_images(product_id, sort_order ASC, id ASC)",
+      "INSERT INTO product_images (product_id, image_url, sort_order)\nSELECT id, thumbnail_url, 0\nFROM products\nWHERE thumbnail_url IS NOT NULL\n  AND TRIM(thumbnail_url) != ''\n  AND NOT EXISTS (\n    SELECT 1 FROM product_images pi WHERE pi.product_id = products.id\n  )"
+    ]
+  },
+  {
+    "name": "0006_video_images.sql",
+    "statements": [
+      "CREATE TABLE IF NOT EXISTS video_images (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  video_id INTEGER NOT NULL,\n  image_url TEXT NOT NULL,\n  scene_label TEXT,\n  sort_order INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE CASCADE\n)",
+      "CREATE INDEX IF NOT EXISTS idx_video_images_video\n  ON video_images(video_id, sort_order ASC, id ASC)",
+      "INSERT INTO video_images (video_id, image_url, scene_label, sort_order)\nSELECT id, thumbnail_url, 'Cảnh 1', 0\nFROM videos\nWHERE thumbnail_url IS NOT NULL\n  AND TRIM(thumbnail_url) != ''\n  AND NOT EXISTS (\n    SELECT 1 FROM video_images vi WHERE vi.video_id = videos.id\n  )"
+    ]
+  },
+  {
+    "name": "0007_ai_usage_logs.sql",
+    "statements": [
+      "CREATE TABLE IF NOT EXISTS ai_usage_logs (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  date_utc TEXT NOT NULL,\n  account_label TEXT NOT NULL,\n  model_id TEXT NOT NULL,\n  steps INTEGER NOT NULL DEFAULT 4,\n  neurons REAL NOT NULL DEFAULT 0,\n  status TEXT NOT NULL DEFAULT 'success',\n  video_id INTEGER,\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "CREATE INDEX IF NOT EXISTS idx_ai_usage_date_utc\n  ON ai_usage_logs(date_utc)",
+      "CREATE INDEX IF NOT EXISTS idx_ai_usage_date_account\n  ON ai_usage_logs(date_utc, account_label)"
+    ]
+  },
+  {
+    "name": "0008_cf_accounts.sql",
+    "statements": [
+      "CREATE TABLE IF NOT EXISTS cf_accounts (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  label TEXT NOT NULL,\n  account_id TEXT NOT NULL UNIQUE,\n  token_encrypted TEXT NOT NULL,\n  token_hint TEXT NOT NULL,\n  priority INTEGER NOT NULL DEFAULT 10,\n  is_active INTEGER NOT NULL DEFAULT 1,\n  is_main_binding INTEGER NOT NULL DEFAULT 0,\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "CREATE INDEX IF NOT EXISTS idx_cf_accounts_active_priority\n  ON cf_accounts(is_active, priority ASC, id ASC)"
+    ]
+  },
+  {
+    "name": "0009_videos_script_notes.sql",
+    "statements": [
+      "ALTER TABLE videos ADD COLUMN script_notes TEXT"
+    ]
+  },
+  {
+    "name": "0010_ai_config.sql",
+    "statements": [
+      "CREATE TABLE IF NOT EXISTS ai_config (\n  id INTEGER PRIMARY KEY,\n  provider TEXT NOT NULL DEFAULT 'requesty',\n  base_url TEXT NOT NULL DEFAULT 'https://router.us.requesty.ai/v1',\n  default_model TEXT NOT NULL DEFAULT 'google/gemini-4-hydrogen',\n  image_enhance_model TEXT NOT NULL DEFAULT 'google/gemini-3.1-flash-lite',\n  image_model TEXT NOT NULL DEFAULT '@cf/black-forest-labs/flux-1-schnell',\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "INSERT OR IGNORE INTO ai_config (\n  id,\n  provider,\n  base_url,\n  default_model,\n  image_enhance_model,\n  image_model\n) VALUES (\n  1,\n  'requesty',\n  'https://router.us.requesty.ai/v1',\n  'google/gemini-4-hydrogen',\n  'google/gemini-3.1-flash-lite',\n  '@cf/black-forest-labs/flux-1-schnell'\n)"
+    ]
+  }
+];
