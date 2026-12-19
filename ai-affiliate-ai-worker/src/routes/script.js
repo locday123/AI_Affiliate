@@ -2,7 +2,6 @@ import { jsonOk, jsonError } from "../lib/response.js";
 import { DEFAULT_REQUESTY_BASE_URL, DEFAULT_OPENROUTER_BASE_URL } from "../config.js";
 import { loadAiConfig } from "../lib/aiConfig.js";
 import { callRequestyScript } from "../providers/requesty.js";
-import { callCloudflareAiGatewayScript } from "../providers/cfGateway.js";
 import { callOpenRouterScript } from "../providers/openrouter.js";
 
 function buildFallbackScript(product, hashtagsUsed, extra = {}) {
@@ -233,16 +232,6 @@ export async function handleGenerateScript(env, body) {
       parseScriptJson,
       { apiKeyOverride: openrouterKey, modelOverride: effectiveModel, baseUrlOverride: openrouterBaseUrl }
     );
-  } else if (preferredProvider === "cf-gateway") {
-    if (!((env?.CF_AI_GATEWAY_API_KEY && env?.CF_AI_GATEWAY_ACCOUNT_ID) || env?.CF_TOKEN_ENCRYPTION_KEY)) {
-      return jsonError(
-        "Bạn đang chọn Provider là Cloudflare AI Gateway trong Cấu hình AI nhưng chưa cấu hình key/tài khoản Cloudflare.",
-        400
-      );
-    }
-    aiRes = await callCloudflareAiGatewayScript(
-      env, product, hashtagsUsed, promptConfig, promptsList, accountMode, buildScriptPrompt, parseScriptJson
-    );
   } else if (requestyKey) {
     aiRes = await callRequestyScript(
       env,
@@ -261,13 +250,9 @@ export async function handleGenerateScript(env, body) {
       parseScriptJson,
       { apiKeyOverride: openrouterKey, modelOverride: effectiveModel, baseUrlOverride: DEFAULT_OPENROUTER_BASE_URL }
     );
-  } else if ((env?.CF_AI_GATEWAY_API_KEY && env?.CF_AI_GATEWAY_ACCOUNT_ID) || env?.CF_TOKEN_ENCRYPTION_KEY) {
-    aiRes = await callCloudflareAiGatewayScript(
-      env, product, hashtagsUsed, promptConfig, promptsList, accountMode, buildScriptPrompt, parseScriptJson
-    );
   } else {
     return jsonError(
-      "Chưa cấu hình REQUESTY_API_KEY (hoặc OPENROUTER_API_KEY / Cloudflare AI Gateway) trên ai-affiliate-ai-worker",
+      "Chưa lưu Requesty API Key hoặc OpenRouter API Key trong Cấu hình AI (D1).",
       400
     );
   }

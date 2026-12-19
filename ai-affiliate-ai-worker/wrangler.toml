@@ -6,20 +6,14 @@ compatibility_date = "2026-03-01"
 binding = "AI"
 
 [vars]
-# Model AI (default_model, image_enhance_model, image_model, base_url) được lưu trong D1 (bảng ai_config)
-# Không cần sửa biến môi trường ở đây khi đổi model!
-CF_AI_GATEWAY_ID = "ai-google-gateway"
-
-# Voice mặc định
+# Model AI & API Keys (Requesty / OpenRouter) được lưu mã hóa AES-GCM trong D1 (bảng ai_config)
 ELEVENLABS_VOICE_ID = "EXAVITQu4vr4xnSDxMaL"
 ELEVENLABS_MODEL_ID = "eleven_multilingual_v2"
 
-# Secrets (nhập qua CLI hoặc Cloudflare Dashboard, không ghi vào file source):
-# npx wrangler secret put REQUESTY_API_KEY
+# Secret bắt buộc trên Cloudflare Dashboard:
 # npx wrangler secret put CF_TOKEN_ENCRYPTION_KEY
+# (Tùy chọn nếu dùng tạo giọng đọc):
 # npx wrangler secret put ELEVENLABS_API_KEY
-# (Tùy chọn dự phòng):
-# npx wrangler secret put OPENROUTER_API_KEY
 
 [[services]]
 binding = "D1_API"

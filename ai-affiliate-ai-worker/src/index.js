@@ -10,11 +10,14 @@ import { handleGenerateImage } from "./routes/image.js";
 import { handleGenerateVoice } from "./routes/voice.js";
 import { handleGetCfUsage } from "./routes/usage.js";
 
-function detectActiveProvider(env) {
-  if (env?.REQUESTY_API_KEY) return "requesty";
-  if (env?.OPENROUTER_API_KEY) return "openrouter";
-  if (env?.CF_AI_GATEWAY_API_KEY && env?.CF_AI_GATEWAY_ACCOUNT_ID) return "cloudflare-ai-gateway";
-  if (env?.CF_TOKEN_ENCRYPTION_KEY) return "cloudflare-ai-gateway-d1";
+function detectActiveProvider(env, aiConfig) {
+  const pref = String(aiConfig?.provider || "").toLowerCase();
+  const hasRq = Boolean(aiConfig?.requesty_api_key || aiConfig?.has_requesty_key || env?.REQUESTY_API_KEY);
+  const hasOr = Boolean(aiConfig?.openrouter_api_key || aiConfig?.has_openrouter_key || env?.OPENROUTER_API_KEY);
+  if (pref === "openrouter" && hasOr) return "openrouter";
+  if (pref === "requesty" && hasRq) return "requesty";
+  if (hasRq) return "requesty";
+  if (hasOr) return "openrouter";
   return "unconfigured";
 }
 
@@ -33,7 +36,7 @@ export default {
         service: "ai-affiliate-ai-worker",
         mode: "modular-ai-api",
         version: WORKER_VERSION,
-        ai_provider: detectActiveProvider(env),
+        ai_provider: detectActiveProvider(env, aiConfig),
         ai_config_source: aiConfig.source,
         ai_config: {
           provider: aiConfig.provider,
@@ -48,9 +51,6 @@ export default {
         openrouter_model: aiConfig.default_model || DEFAULT_OPENROUTER_MODEL,
         image_provider: "cloudflare-workers-ai",
         has_ai_binding: Boolean(env?.AI),
-        has_cf_ai_gateway_key: Boolean(env?.CF_AI_GATEWAY_API_KEY),
-        has_cf_ai_gateway_account_id: Boolean(env?.CF_AI_GATEWAY_ACCOUNT_ID),
-        cf_ai_gateway_id: env?.CF_AI_GATEWAY_ID || null,
         has_cf_d1_encryption_key: Boolean(env?.CF_TOKEN_ENCRYPTION_KEY),
         has_elevenlabs_key: Boolean(env?.ELEVENLABS_API_KEY),
         default_voice_id: env?.ELEVENLABS_VOICE_ID || DEFAULT_ELEVENLABS_VOICE_ID,

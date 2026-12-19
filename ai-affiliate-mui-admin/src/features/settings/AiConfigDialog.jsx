@@ -235,7 +235,6 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
             >
               <MenuItem value="requesty">Requesty (Endpoint US)</MenuItem>
               <MenuItem value="openrouter">OpenRouter</MenuItem>
-              <MenuItem value="cf-gateway">Cloudflare AI Gateway (Dự phòng)</MenuItem>
             </TextField>
 
             <Box>

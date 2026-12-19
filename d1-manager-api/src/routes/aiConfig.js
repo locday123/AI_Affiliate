@@ -10,7 +10,7 @@ const DEFAULT_AI_CONFIG = {
   image_model: "@cf/black-forest-labs/flux-1-schnell",
 };
 
-const ALLOWED_PROVIDERS = new Set(["requesty", "openrouter", "cf-gateway"]);
+const ALLOWED_PROVIDERS = new Set(["requesty", "openrouter"]);
 
 const EXTRA_KEY_COLUMNS = [
   { name: "requesty_key_encrypted", def: "TEXT" },

@@ -2,7 +2,7 @@ import { DEFAULT_CF_IMAGE_MODEL } from "../config.js";
 import { jsonOk, jsonError, jsonErrorWithMeta, arrayBufferToBase64 } from "../lib/response.js";
 import { aspectRatioToDimensions, fetchImageAsBlob, fetchImageAsDataUrl } from "../lib/media.js";
 import { loadAiConfig } from "../lib/aiConfig.js";
-import { loadManagedCfAccounts, resolveCfGatewayCredentials } from "../lib/cfAccounts.js";
+import { loadManagedCfAccounts } from "../lib/cfAccounts.js";
 import { enhancePromptWithRequesty } from "../providers/requesty.js";
 import { isFlux2Model, runCfWorkersAiRest, estimateCfNeurons, isCfQuotaError } from "../providers/workersAi.js";
 
@@ -48,113 +48,40 @@ function buildFinalImagePrompt(product, script, promptConfig, extraPrompt) {
 }
 
 
-async function enhanceImagePromptWithGemini(env, rawPrompt, product, referenceImageUrl, aspectRatio, accountMode = "", aiConfig = null) {
+async function enhanceImagePromptWithGemini(env, rawPrompt, product, referenceImageUrl, aspectRatio, _accountMode = "", aiConfig = null) {
   const safeFallback = (note = null) => ({
     prompt: String(rawPrompt || "").trim().slice(0, 1950),
     enhanced: false,
     note,
   });
 
-  const imageDataUrl = await fetchImageAsDataUrl(referenceImageUrl);
-
-  // Ưu tiên Requesty khi provider là requesty (không gửi nhầm key Requesty sang OpenRouter URL)
   const isRequestySelected = !aiConfig?.provider || aiConfig.provider === "requesty";
   const requestyKey = String(aiConfig?.requesty_api_key || env?.REQUESTY_API_KEY || "").trim();
-  if (isRequestySelected && requestyKey) {
-    const safeRequestyUrl = String(aiConfig?.base_url || "").includes("requesty.ai")
-      ? aiConfig.base_url
-      : "";
-    const rqRes = await enhancePromptWithRequesty(env, {
-      rawPrompt,
-      product,
-      imageDataUrl,
-      aspectRatio,
-      apiKey: requestyKey,
-      model: aiConfig?.image_enhance_model || "",
-      baseUrl: safeRequestyUrl,
-    });
-    if (rqRes.ok) {
-      const text = String(rqRes.rawText || "").replace(/^["'`]+|["'`]+$/g, "").trim();
-      if (text) {
-        return { prompt: text.slice(0, 1950), enhanced: true, note: null };
-      }
-      return safeFallback("Requesty Gemini 3.1 không trả nội dung prompt.");
+  if (!isRequestySelected || !requestyKey) {
+    return safeFallback(null);
+  }
+
+  const imageDataUrl = await fetchImageAsDataUrl(referenceImageUrl);
+  const safeRequestyUrl = String(aiConfig?.base_url || "").includes("requesty.ai")
+    ? aiConfig.base_url
+    : "";
+  const rqRes = await enhancePromptWithRequesty(env, {
+    rawPrompt,
+    product,
+    imageDataUrl,
+    aspectRatio,
+    apiKey: requestyKey,
+    model: aiConfig?.image_enhance_model || "",
+    baseUrl: safeRequestyUrl,
+  });
+  if (rqRes.ok) {
+    const text = String(rqRes.rawText || "").replace(/^["'`]+|["'`]+$/g, "").trim();
+    if (text) {
+      return { prompt: text.slice(0, 1950), enhanced: true, note: null };
     }
-    return safeFallback(rqRes.detail);
+    return safeFallback("Requesty không trả nội dung prompt ảnh.");
   }
-
-  // Fallback sang Cloudflare AI Gateway nếu chưa đặt REQUESTY_API_KEY
-  const creds = await resolveCfGatewayCredentials(env, accountMode);
-  if (!creds?.apiKey || !creds?.accountId) {
-    return safeFallback(creds?.error || "Chưa cấu hình REQUESTY_API_KEY hoặc Cloudflare AI Gateway để tối ưu prompt.");
-  }
-
-  const gatewayId = String(env?.CF_AI_GATEWAY_ID || "").trim();
-  const headers = {
-    Authorization: `Bearer ${creds.apiKey}`,
-    "Content-Type": "application/json",
-    "cf-aig-request-timeout": "15000",
-    "cf-aig-max-attempts": "1",
-  };
-  if (gatewayId) headers["cf-aig-gateway-id"] = gatewayId;
-
-  const userParts = [
-    {
-      type: "text",
-      text: [
-        `Product title: ${String(product?.title || "product")}`,
-        product?.category ? `Category: ${String(product.category)}` : "",
-        `Target aspect ratio: ${aspectRatio}`,
-        `Raw prompt / Vietnamese notes:\n${String(rawPrompt || "").slice(0, 3000)}`,
-        "Write ONE cohesive, natural English product photography prompt (max 1500 characters) for FLUX. Output plain text only — no quotes, no markdown, no bullet points, no preamble. If an image is attached, faithfully describe its exact color, finish, shape, camera layout/details, and proportions so the generated photo matches the real product closely. Keep lighting realistic and candid (not CGI/plastic render).",
-      ].filter(Boolean).join("\n"),
-    },
-  ];
-  if (imageDataUrl) {
-    userParts.push({ type: "image_url", image_url: { url: imageDataUrl } });
-  }
-
-  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${creds.accountId}/ai/v1/chat/completions`;
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 16000);
-  try {
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        model: aiConfig?.image_enhance_model || "google/gemini-3.1-flash-lite",
-        messages: [
-          {
-            role: "system",
-            content: "You are a commercial product photography prompt engineer for FLUX. Convert Vietnamese notes and optional reference product images into a single concise, vivid English photography prompt strictly under 1500 characters. Return ONLY the prompt text.",
-          },
-          { role: "user", content: userParts },
-        ],
-        max_tokens: 550,
-        reasoning_effort: "low",
-      }),
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      const errTxt = await res.text().catch(() => "");
-      return safeFallback(`Gemini 3.1 enhancer lỗi HTTP ${res.status}: ${errTxt.slice(0, 140)}`);
-    }
-    const data = await res.json();
-    const content = data?.choices?.[0]?.message?.content;
-    const text = (Array.isArray(content) ? content.map((p) => p?.text || "").join("") : String(content || ""))
-      .replace(/^["'`]+|["'`]+$/g, "")
-      .trim();
-    if (!text) return safeFallback("Gemini 3.1 không trả nội dung prompt.");
-    return { prompt: text.slice(0, 1950), enhanced: true, note: null };
-  } catch (err) {
-    return safeFallback(
-      err?.name === "AbortError"
-        ? "Gemini 3.1 enhancer timeout (16s), dùng prompt gốc."
-        : `Gemini 3.1 enhancer lỗi: ${String(err?.message || err).slice(0, 120)}`
-    );
-  } finally {
-    clearTimeout(timeoutId);
-  }
+  return safeFallback(rqRes.detail);
 }
 
 export async function handleGenerateImage(env, body) {
