@@ -21,6 +21,7 @@ import VisibilityOffOutlinedIcon from "@mui/icons-material/VisibilityOffOutlined
 import { d1Api } from "../../services/d1Api.js";
 
 const EL_MODELS = [
+  { value: "eleven_v3", label: "eleven_v3 (Biểu cảm cao · 70+ ngôn ngữ · 1 credit/ký tự)" },
   { value: "eleven_multilingual_v2", label: "eleven_multilingual_v2 (Ổn định tiếng Việt · 1 credit/ký tự)" },
   { value: "eleven_flash_v2_5", label: "eleven_flash_v2_5 (Nhanh, rẻ 50% · 0.5 credit/ký tự)" },
   { value: "eleven_v4", label: "eleven_v4 (Mới nhất · 90+ ngôn ngữ)" },

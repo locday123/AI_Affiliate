@@ -86,10 +86,21 @@ export async function handleGenerateVoice(env, body) {
       body: JSON.stringify({
         text: combinedText,
         model_id: acc.model_id,
-        voice_settings: {
-          stability: Number(body?.stability ?? 0.45),
-          similarity_boost: Number(body?.similarity_boost ?? 0.78),
-        },
+        voice_settings:
+          acc.model_id === "eleven_v3"
+            ? {
+                stability: [0, 0.5, 1].reduce((best, cur) =>
+                  Math.abs(cur - Number(body?.stability ?? 0.5)) <
+                  Math.abs(best - Number(body?.stability ?? 0.5))
+                    ? cur
+                    : best
+                ),
+                similarity_boost: Number(body?.similarity_boost ?? 0.78),
+              }
+            : {
+                stability: Number(body?.stability ?? 0.45),
+                similarity_boost: Number(body?.similarity_boost ?? 0.78),
+              },
       }),
     });
 
