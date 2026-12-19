@@ -23,6 +23,7 @@ import { d1Api } from "../../services/d1Api.js";
 const DEFAULT_URLS = {
   requesty: "https://router.us.requesty.ai/v1",
   openrouter: "https://openrouter.ai/api/v1",
+  freemodel: "https://freemodel.in/v1",
 };
 
 const EMPTY_FORM = {
@@ -273,11 +274,20 @@ export default function LlmAccountsPanel({ active, onNotify }) {
             value={form.provider}
             onChange={(e) => {
               const p = e.target.value;
-              setForm((f) => ({ ...f, provider: p, base_url: DEFAULT_URLS[p] || f.base_url }));
+              setForm((f) => ({
+                ...f,
+                provider: p,
+                base_url: DEFAULT_URLS[p] || f.base_url,
+                default_model:
+                  p === "freemodel" && !f.default_model.trim()
+                    ? "deepseek-v4.1-flash-1017"
+                    : f.default_model,
+              }));
             }}
           >
             <MenuItem value="requesty">Requesty (Endpoint US)</MenuItem>
             <MenuItem value="openrouter">OpenRouter</MenuItem>
+            <MenuItem value="freemodel">FreeModel (freemodel.in · 1M Free/tháng)</MenuItem>
           </TextField>
 
           <TextField

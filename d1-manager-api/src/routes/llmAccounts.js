@@ -1,12 +1,12 @@
 import { decryptSecret, encryptSecret, maskToken } from "../lib/crypto.js";
 import { jsonError, jsonOk } from "../lib/response.js";
 
-const ALLOWED_PROVIDERS = new Set(["requesty", "openrouter"]);
+const ALLOWED_PROVIDERS = new Set(["requesty", "openrouter", "freemodel"]);
 
 function defaultBaseUrl(provider) {
-  return provider === "openrouter"
-    ? "https://openrouter.ai/api/v1"
-    : "https://router.us.requesty.ai/v1";
+  if (provider === "openrouter") return "https://openrouter.ai/api/v1";
+  if (provider === "freemodel") return "https://freemodel.in/v1";
+  return "https://router.us.requesty.ai/v1";
 }
 
 async function ensureLlmAccountsTable(env) {

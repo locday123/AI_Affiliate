@@ -1,5 +1,5 @@
 import { jsonOk, jsonError } from "../lib/response.js";
-import { DEFAULT_REQUESTY_BASE_URL, DEFAULT_OPENROUTER_BASE_URL } from "../config.js";
+import { DEFAULT_REQUESTY_BASE_URL, DEFAULT_OPENROUTER_BASE_URL , DEFAULT_FREEMODEL_BASE_URL } from "../config.js";
 import { loadAiConfig } from "../lib/aiConfig.js";
 import { loadManagedLlmAccounts } from "../lib/llmAccounts.js";
 import { callRequestyScript } from "../providers/requesty.js";
@@ -216,7 +216,13 @@ export async function handleGenerateScript(env, body) {
   const candidates = llmPool.map((acc) => ({
     label: acc.label,
     provider: String(acc.provider || "requesty").toLowerCase(),
-    baseUrl: acc.base_url || (acc.provider === "openrouter" ? DEFAULT_OPENROUTER_BASE_URL : DEFAULT_REQUESTY_BASE_URL),
+    baseUrl:
+      acc.base_url ||
+      (acc.provider === "openrouter"
+        ? DEFAULT_OPENROUTER_BASE_URL
+        : acc.provider === "freemodel"
+        ? DEFAULT_FREEMODEL_BASE_URL
+        : DEFAULT_REQUESTY_BASE_URL),
     apiKey: acc.api_key,
     model: String(acc.default_model || requestedModel || "").trim(),
   }));
