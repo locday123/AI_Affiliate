@@ -566,7 +566,7 @@ export default function App() {
           sx={{
             flexGrow: 1,
             minWidth: 0,
-            overflowX: "hidden",
+            overflowX: "clip",
             pt: { xs: "calc(12px + env(safe-area-inset-top))", md: 3 },
             pb: { xs: "calc(76px + env(safe-area-inset-bottom))", md: 3 },
           }}

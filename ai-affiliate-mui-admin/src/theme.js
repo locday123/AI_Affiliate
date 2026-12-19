@@ -82,15 +82,47 @@ export function createAppTheme(mode = "light") {
     components: {
       MuiCssBaseline: {
         styleOverrides: {
+          "*": {
+            scrollbarWidth: "thin",
+            scrollbarColor: isDark
+              ? "rgba(148, 163, 184, 0.28) transparent"
+              : "rgba(100, 116, 139, 0.28) transparent",
+          },
+          "*::-webkit-scrollbar": {
+            width: "7px",
+            height: "7px",
+          },
+          "*::-webkit-scrollbar-track": {
+            background: "transparent",
+          },
+          "*::-webkit-scrollbar-thumb": {
+            backgroundColor: isDark
+              ? "rgba(148, 163, 184, 0.28)"
+              : "rgba(100, 116, 139, 0.28)",
+            borderRadius: "999px",
+            border: "2px solid transparent",
+            backgroundClip: "content-box",
+          },
+          "*::-webkit-scrollbar-thumb:hover": {
+            backgroundColor: isDark
+              ? "rgba(148, 163, 184, 0.52)"
+              : "rgba(100, 116, 139, 0.5)",
+          },
+          "*::-webkit-scrollbar-button": {
+            display: "none",
+            width: 0,
+            height: 0,
+          },
+          "*::-webkit-scrollbar-corner": {
+            background: "transparent",
+          },
           html: {
-            overflowX: "hidden",
             WebkitTextSizeAdjust: "100%",
           },
           body: {
             fontSize: "0.8125rem",
-            overflowX: "hidden",
+            overflowX: "clip",
             WebkitTapHighlightColor: "transparent",
-            overscrollBehaviorY: "contain",
             transition: THEME_TRANSITION,
           },
           code: {
