@@ -1868,10 +1868,12 @@ export default function VideosTab({
                       const pickAccount = (label, fallbackName) => {
                         const cfAcc = cfUsage?.accounts?.[label];
                         const d1Acc = aiUsage?.accounts?.[label];
+                        const rawName = (d1Acc?.display_name || "").trim();
+                        const isBareId = /^d1_\d+$/i.test(rawName);
                         if (cfAcc?.ok) {
                           return {
                             account_label: label,
-                            display_name: cfAcc.display_name || fallbackName,
+                            display_name: fallbackName || cfAcc.display_name,
                             used_neurons: Number(cfAcc.used_neurons || 0),
                             remaining_neurons: Number(cfAcc.remaining_neurons ?? 10000),
                             daily_limit: Number(cfAcc.daily_limit || 10000),
@@ -1884,7 +1886,7 @@ export default function VideosTab({
                         if (d1Acc) {
                           return {
                             account_label: label,
-                            display_name: d1Acc.display_name || fallbackName,
+                            display_name: fallbackName || (isBareId ? label.toUpperCase() : rawName),
                             used_neurons: Number(d1Acc.used_neurons || 0),
                             remaining_neurons: Number(d1Acc.remaining_neurons ?? 10000),
                             daily_limit: Number(d1Acc.daily_limit || 10000),
@@ -1894,7 +1896,17 @@ export default function VideosTab({
                             error: cfAcc?.error || null,
                           };
                         }
-                        return null;
+                        return {
+                          account_label: label,
+                          display_name: fallbackName || label.toUpperCase(),
+                          used_neurons: 0,
+                          remaining_neurons: 10000,
+                          daily_limit: 10000,
+                          count_label: "0 ảnh",
+                          exhausted: false,
+                          source: "D1",
+                          error: cfAcc?.error || null,
+                        };
                       };
 
                       const activeD1Accounts = cfAccounts.filter((a) => Number(a.is_active) === 1);

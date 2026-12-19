@@ -140,9 +140,36 @@ async function buildTodaySummary(env, hasSecondary = true) {
     };
   };
 
+  let activeCfRows = [];
+  try {
+    const cfRes = await env.DB.prepare(
+      `SELECT id, label FROM cf_accounts WHERE is_active = 1 ORDER BY priority ASC, id ASC`
+    ).all();
+    activeCfRows = cfRes?.results || [];
+  } catch {
+    activeCfRows = [];
+  }
+
   const secondary = buildAccountStats("secondary_rest", "TK Phụ (REST)");
   const main = buildAccountStats("main_binding", "TK Chính (Binding)");
-  const activeAccounts = hasSecondary ? [secondary, main] : [main];
+
+  const d1AccountsMap = {};
+  for (const row of activeCfRows) {
+    const key = `d1_${row.id}`;
+    d1AccountsMap[key] = buildAccountStats(key, row.label || key.toUpperCase());
+  }
+  for (const [k] of byAccount.entries()) {
+    if (k.startsWith("d1_") && !d1AccountsMap[k]) {
+      d1AccountsMap[k] = buildAccountStats(k, k.toUpperCase());
+    }
+  }
+
+  const activeAccounts =
+    activeCfRows.length > 0
+      ? activeCfRows.map((row) => d1AccountsMap[`d1_${row.id}`])
+      : hasSecondary
+      ? [secondary, main]
+      : [main];
 
   const totalLimit = activeAccounts.reduce((acc, a) => acc + a.daily_limit, 0);
   const totalUsed = round1(activeAccounts.reduce((acc, a) => acc + a.used_neurons, 0));
@@ -161,11 +188,7 @@ async function buildTodaySummary(env, hasSecondary = true) {
     accounts: {
       secondary_rest: secondary,
       main_binding: main,
-      ...Object.fromEntries(
-        Array.from(byAccount.entries())
-          .filter(([k]) => k.startsWith("d1_"))
-          .map(([k]) => [k, buildAccountStats(k, k.toUpperCase())])
-      ),
+      ...d1AccountsMap,
     },
     recent_logs: data.recent,
   };
