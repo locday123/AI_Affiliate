@@ -1,6 +1,7 @@
 import { jsonOk, jsonError } from "../lib/response.js";
 import { DEFAULT_REQUESTY_BASE_URL, DEFAULT_OPENROUTER_BASE_URL } from "../config.js";
 import { loadAiConfig } from "../lib/aiConfig.js";
+import { loadManagedLlmAccounts } from "../lib/llmAccounts.js";
 import { callRequestyScript } from "../providers/requesty.js";
 import { callOpenRouterScript } from "../providers/openrouter.js";
 
@@ -185,6 +186,10 @@ function parseScriptJson(rawText, product, hashtagsUsed, providerLabel) {
 }
 
 
+function isLlmFailoverStatus(status) {
+  return status === 401 || status === 402 || status === 403 || status === 429 || status === 502 || status === 503 || status === 504;
+}
+
 export async function handleGenerateScript(env, body) {
   const product = body?.product || body || {};
   const title = String(product?.title || "").trim();
@@ -195,75 +200,88 @@ export async function handleGenerateScript(env, body) {
   const hashtagsUsed = String(body?.hashtags_used || product?.hashtags_used || "").trim();
   const promptConfig = body?.prompt && typeof body.prompt === "object" ? body.prompt : null;
   const promptsList = Array.isArray(body?.prompts) ? body.prompts : [];
-  const accountMode = String(body?.account_mode || body?.cf_account_mode || "").trim();
   const builtPrompt = buildScriptPrompt(product, hashtagsUsed, promptConfig, promptsList);
 
-  // Đọc cấu hình model & provider chung từ D1 (bảng ai_config)
-  const aiConfig = await loadAiConfig(env);
+  // Đọc cấu hình chung & danh sách tài khoản LLM đa TK từ D1
+  const [aiConfig, { accounts: llmPool }] = await Promise.all([
+    loadAiConfig(env),
+    loadManagedLlmAccounts(env),
+  ]);
+
+  const requestedModel = String(body?.model_name || promptConfig?.model_name || aiConfig.default_model || "").trim();
   const preferredProvider = String(aiConfig.provider || "requesty").trim().toLowerCase();
-  const effectiveModel = String(body?.model_name || promptConfig?.model_name || aiConfig.default_model || "").trim();
 
-  const requestyBaseUrl = String(aiConfig.base_url || "").includes("requesty.ai")
-    ? aiConfig.base_url
-    : DEFAULT_REQUESTY_BASE_URL;
-  const openrouterBaseUrl = String(aiConfig.base_url || "").includes("openrouter.ai")
-    ? aiConfig.base_url
-    : DEFAULT_OPENROUTER_BASE_URL;
+  // Xây danh sách candidate theo thứ tự ưu tiên:
+  // 1) Toàn bộ tài khoản đang bật trong bảng llm_accounts (sắp theo priority ASC)
+  const candidates = llmPool.map((acc) => ({
+    label: acc.label,
+    provider: String(acc.provider || "requesty").toLowerCase(),
+    baseUrl: acc.base_url || (acc.provider === "openrouter" ? DEFAULT_OPENROUTER_BASE_URL : DEFAULT_REQUESTY_BASE_URL),
+    apiKey: acc.api_key,
+    model: String(acc.default_model || requestedModel || "").trim(),
+  }));
 
-  const requestyKey = String(aiConfig.requesty_api_key || env?.REQUESTY_API_KEY || "").trim();
-  const openrouterKey = String(aiConfig.openrouter_api_key || env?.OPENROUTER_API_KEY || "").trim();
+  // 2) Fallback về key đơn trong ai_config hoặc env secret nếu llm_accounts chưa có TK nào
+  if (candidates.length === 0) {
+    const rqKey = String(aiConfig.requesty_api_key || env?.REQUESTY_API_KEY || "").trim();
+    const orKey = String(aiConfig.openrouter_api_key || env?.OPENROUTER_API_KEY || "").trim();
+    const rqBase = String(aiConfig.base_url || "").includes("requesty.ai") ? aiConfig.base_url : DEFAULT_REQUESTY_BASE_URL;
+    const orBase = String(aiConfig.base_url || "").includes("openrouter.ai") ? aiConfig.base_url : DEFAULT_OPENROUTER_BASE_URL;
 
-  // Tôn trọng provider đã chọn trong D1 (ưu tiên API key lưu mã hóa trong D1, fallback sang env secret)
-  let aiRes;
-  if (preferredProvider === "openrouter") {
-    if (!openrouterKey) {
-      return jsonError(
-        "Bạn đang chọn OpenRouter nhưng chưa lưu OpenRouter API Key (vào Cấu hình AI để nhập và lưu vào D1).",
-        400
-      );
+    if (preferredProvider === "openrouter") {
+      if (orKey) candidates.push({ label: "OpenRouter (ai_config)", provider: "openrouter", baseUrl: orBase, apiKey: orKey, model: requestedModel });
+      if (rqKey) candidates.push({ label: "Requesty (dự phòng)", provider: "requesty", baseUrl: rqBase, apiKey: rqKey, model: requestedModel });
+    } else {
+      if (rqKey) candidates.push({ label: "Requesty (ai_config)", provider: "requesty", baseUrl: rqBase, apiKey: rqKey, model: requestedModel });
+      if (orKey) candidates.push({ label: "OpenRouter (dự phòng)", provider: "openrouter", baseUrl: orBase, apiKey: orKey, model: requestedModel });
     }
-    aiRes = await callOpenRouterScript(
-      env,
-      product,
-      hashtagsUsed,
-      promptConfig,
-      promptsList,
-      buildScriptPrompt,
-      parseScriptJson,
-      { apiKeyOverride: openrouterKey, modelOverride: effectiveModel, baseUrlOverride: openrouterBaseUrl }
-    );
-  } else if (requestyKey) {
-    aiRes = await callRequestyScript(
-      env,
-      builtPrompt,
-      (rawText, label) => parseScriptJson(rawText, product, hashtagsUsed, label),
-      { apiKey: requestyKey, model: effectiveModel, baseUrl: requestyBaseUrl }
-    );
-  } else if (openrouterKey) {
-    aiRes = await callOpenRouterScript(
-      env,
-      product,
-      hashtagsUsed,
-      promptConfig,
-      promptsList,
-      buildScriptPrompt,
-      parseScriptJson,
-      { apiKeyOverride: openrouterKey, modelOverride: effectiveModel, baseUrlOverride: DEFAULT_OPENROUTER_BASE_URL }
-    );
-  } else {
+  }
+
+  if (candidates.length === 0) {
     return jsonError(
-      "Chưa lưu Requesty API Key hoặc OpenRouter API Key trong Cấu hình AI (D1).",
+      "Chưa có tài khoản LLM nào trong D1. Mở Cấu hình AI → tab LLM (Đa TK) để thêm Requesty / OpenRouter API Key.",
       400
     );
   }
 
-  if (aiRes.ok) {
-    return jsonOk(aiRes.data);
+  const errors = [];
+  for (let i = 0; i < candidates.length; i++) {
+    const acc = candidates[i];
+    let aiRes;
+    if (acc.provider === "openrouter") {
+      aiRes = await callOpenRouterScript(
+        env,
+        product,
+        hashtagsUsed,
+        promptConfig,
+        promptsList,
+        buildScriptPrompt,
+        parseScriptJson,
+        { apiKeyOverride: acc.apiKey, modelOverride: acc.model, baseUrlOverride: acc.baseUrl }
+      );
+    } else {
+      aiRes = await callRequestyScript(
+        env,
+        builtPrompt,
+        (rawText, label) => parseScriptJson(rawText, product, hashtagsUsed, label),
+        { apiKey: acc.apiKey, model: acc.model, baseUrl: acc.baseUrl }
+      );
+    }
+
+    if (aiRes?.ok) {
+      return jsonOk({ ...aiRes.data, account_label: acc.label });
+    }
+
+    errors.push(`[${acc.label}] ${aiRes?.detail || "Lỗi không xác định"}`);
+    if (i < candidates.length - 1 && isLlmFailoverStatus(Number(aiRes?.status || 0))) {
+      continue;
+    }
+    break;
   }
 
   return jsonOk(
     buildFallbackScript(product, hashtagsUsed, {
-      note: `${aiRes.detail} — đang dùng mẫu dự phòng.`,
+      note: `${errors.join(" | ")} — đang dùng mẫu dự phòng.`,
     })
   );
 }

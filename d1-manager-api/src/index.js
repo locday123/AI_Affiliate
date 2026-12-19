@@ -17,6 +17,13 @@ import { handleGetVideoImages, handleSyncVideoImages } from "./routes/videoImage
 import { handleGetAiUsageToday, handleLogAiUsage } from "./routes/aiUsage.js";
 import { handleGetAiConfig, handleInternalGetAiConfig, handleUpdateAiConfig } from "./routes/aiConfig.js";
 import {
+  handleCreateLlmAccount,
+  handleDeleteLlmAccount,
+  handleInternalListLlmAccounts,
+  handleListLlmAccounts,
+  handleUpdateLlmAccount,
+} from "./routes/llmAccounts.js";
+import {
   handleCreateElevenLabsAccount,
   handleDeleteElevenLabsAccount,
   handleInternalListElevenLabsAccounts,
@@ -66,7 +73,7 @@ export default {
         return jsonOk({
           service: "ai-affiliate-server",
           database: "ai_affiliate",
-          version: "v22",
+          version: "v23",
         });
       }
 
@@ -135,6 +142,29 @@ export default {
         }
         if (request.method === "DELETE") {
           return handleDeleteSchedule(env, scheduleId);
+        }
+      }
+
+      // Quản lý nhiều tài khoản LLM (Requesty / OpenRouter, API key mã hóa AES-GCM trong D1)
+      if (path === "/api/llm-accounts/internal" && request.method === "GET") {
+        return handleInternalListLlmAccounts(request, env);
+      }
+      if (path === "/api/llm-accounts") {
+        if (request.method === "GET") return handleListLlmAccounts(env);
+        if (request.method === "POST") {
+          const body = await request.json();
+          return handleCreateLlmAccount(env, body);
+        }
+      }
+      const llmAccountMatch = path.match(/^\/api\/llm-accounts\/(\d+)$/);
+      if (llmAccountMatch) {
+        const llmId = llmAccountMatch[1];
+        if (request.method === "PATCH" || request.method === "PUT") {
+          const body = await request.json();
+          return handleUpdateLlmAccount(env, llmId, body);
+        }
+        if (request.method === "DELETE") {
+          return handleDeleteLlmAccount(env, llmId);
         }
       }
 

@@ -74,6 +74,22 @@ export const d1Api = {
       method: "POST",
       body: JSON.stringify({ source, folder }),
     }),
+  // Quản lý nhiều tài khoản LLM (Requesty / OpenRouter, API key mã hóa AES-GCM trong D1)
+  listLlmAccounts: () => request("/api/llm-accounts"),
+  createLlmAccount: (payload) =>
+    request("/api/llm-accounts", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateLlmAccount: (id, payload) =>
+    request(`/api/llm-accounts/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteLlmAccount: (id) =>
+    request(`/api/llm-accounts/${id}`, {
+      method: "DELETE",
+    }),
   // Quản lý nhiều tài khoản ElevenLabs (API key mã hóa AES-GCM trong D1)
   listElevenLabsAccounts: () => request("/api/elevenlabs-accounts"),
   createElevenLabsAccount: (payload) =>

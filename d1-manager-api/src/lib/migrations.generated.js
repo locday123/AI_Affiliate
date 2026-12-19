@@ -88,5 +88,12 @@ export const SQL_MIGRATIONS = [
       "CREATE TABLE IF NOT EXISTS elevenlabs_accounts (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  label TEXT NOT NULL,\n  voice_id TEXT NOT NULL,\n  model_id TEXT NOT NULL DEFAULT 'eleven_multilingual_v2',\n  key_encrypted TEXT NOT NULL,\n  key_hint TEXT NOT NULL,\n  priority INTEGER NOT NULL DEFAULT 10,\n  is_active INTEGER NOT NULL DEFAULT 1,\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
       "CREATE INDEX IF NOT EXISTS idx_elevenlabs_accounts_active_priority\n  ON elevenlabs_accounts(is_active, priority ASC, id ASC)"
     ]
+  },
+  {
+    "name": "0013_llm_accounts.sql",
+    "statements": [
+      "CREATE TABLE IF NOT EXISTS llm_accounts (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  label TEXT NOT NULL,\n  provider TEXT NOT NULL DEFAULT 'requesty',\n  base_url TEXT NOT NULL DEFAULT 'https://router.us.requesty.ai/v1',\n  default_model TEXT,\n  key_encrypted TEXT NOT NULL,\n  key_hint TEXT NOT NULL,\n  priority INTEGER NOT NULL DEFAULT 10,\n  is_active INTEGER NOT NULL DEFAULT 1,\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "CREATE INDEX IF NOT EXISTS idx_llm_accounts_active_priority\n  ON llm_accounts(is_active, priority ASC, id ASC)"
+    ]
   }
 ];

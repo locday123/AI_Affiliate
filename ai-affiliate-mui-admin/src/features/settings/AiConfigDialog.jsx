@@ -29,6 +29,7 @@ import VisibilityOffOutlinedIcon from "@mui/icons-material/VisibilityOffOutlined
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { d1Api } from "../../services/d1Api.js";
 import ElevenLabsAccountsPanel from "./ElevenLabsAccountsPanel.jsx";
+import LlmAccountsPanel from "./LlmAccountsPanel.jsx";
 
 const BASE_URL_PRESETS = [
   { label: "Requesty US", url: "https://router.us.requesty.ai/v1" },
@@ -207,13 +208,16 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
         variant="fullWidth"
         sx={{ minHeight: 42, borderBottom: 1, borderColor: "divider" }}
       >
-        <Tab label="Model & LLM" sx={{ minHeight: 42, fontSize: "0.8rem", fontWeight: 600 }} />
-        <Tab label="ElevenLabs (Đa TK)" sx={{ minHeight: 42, fontSize: "0.8rem", fontWeight: 600 }} />
+        <Tab label="Model chung" sx={{ minHeight: 42, fontSize: "0.78rem", fontWeight: 600 }} />
+        <Tab label="LLM (Đa TK)" sx={{ minHeight: 42, fontSize: "0.78rem", fontWeight: 600 }} />
+        <Tab label="ElevenLabs (Đa TK)" sx={{ minHeight: 42, fontSize: "0.78rem", fontWeight: 600 }} />
       </Tabs>
 
       <DialogContent sx={{ pt: 2.5 }}>
         {tab === 1 ? (
-          <ElevenLabsAccountsPanel active={open && tab === 1} onNotify={onNotify} />
+          <LlmAccountsPanel active={open && tab === 1} onNotify={onNotify} />
+        ) : tab === 2 ? (
+          <ElevenLabsAccountsPanel active={open && tab === 2} onNotify={onNotify} />
         ) : (
         {loading ? (
           <Stack alignItems="center" justifyContent="center" py={5} spacing={1.5}>
