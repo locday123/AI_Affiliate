@@ -31,9 +31,18 @@ const EL_MODELS = [
   { value: "eleven_v4", label: "eleven_v4 (Mới nhất · 90+ ngôn ngữ)" },
 ];
 
+const EVERAI_MODELS = [
+  { value: "everai-v2.0", label: "everai-v2.0 (Tự nhiên nhất · thẻ cảm xúc)" },
+  { value: "everai-v1.6", label: "everai-v1.6 (Mặc định · chất lượng cao)" },
+  { value: "everai-v1.5", label: "everai-v1.5 (Ổn định tiếng Việt)" },
+  { value: "everai-v1.5-turbo", label: "everai-v1.5-turbo (Nhanh · rẻ 50%)" },
+  { value: "everai-v1", label: "everai-v1 (Nền tảng)" },
+];
+
 const EMPTY_FORM = {
   id: null,
   label: "",
+  provider: "elevenlabs",
   voice_id: "",
   model_id: "eleven_multilingual_v2",
   api_key: "",
@@ -139,6 +148,7 @@ export default function ElevenLabsAccountsPanel({ active, onNotify }) {
     try {
       const payload = {
         label: form.label.trim(),
+        provider: form.provider || "elevenlabs",
         voice_id: form.voice_id.trim(),
         model_id: form.model_id,
         priority: Number(form.priority || 10),
@@ -315,6 +325,13 @@ export default function ElevenLabsAccountsPanel({ active, onNotify }) {
                     <Typography variant="body2" fontWeight={700} noWrap>
                       {acc.label}
                     </Typography>
+                    <Chip
+                      size="small"
+                      label={acc.provider === "everai" ? "EverAI" : "ElevenLabs"}
+                      color={acc.provider === "everai" ? "secondary" : "primary"}
+                      variant="outlined"
+                      sx={{ height: 20, fontSize: "0.66rem" }}
+                    />
                     <Chip size="small" label={`P${acc.priority}`} sx={{ height: 20, fontSize: "0.68rem" }} />
                     <Chip
                       size="small"
@@ -401,11 +418,13 @@ export default function ElevenLabsAccountsPanel({ active, onNotify }) {
                     size="small"
                     onClick={() => {
                       setEditing(true);
+                      const p = acc.provider === "everai" ? "everai" : "elevenlabs";
                       setForm({
                         id: acc.id,
                         label: acc.label,
+                        provider: p,
                         voice_id: acc.voice_id,
-                        model_id: acc.model_id || "eleven_multilingual_v2",
+                        model_id: acc.model_id || (p === "everai" ? "everai-v1.6" : "eleven_multilingual_v2"),
                         api_key: "",
                         priority: acc.priority ?? 10,
                       });
@@ -434,7 +453,7 @@ export default function ElevenLabsAccountsPanel({ active, onNotify }) {
         }}
       >
         <Typography variant="caption" fontWeight={700} display="block" mb={1.25}>
-          {editing ? `SỬA TÀI KHOẢN #${form.id}` : "THÊM TÀI KHOẢN ELEVENLABS MỚI"}
+          {editing ? `SỬA TÀI KHOẢN #${form.id}` : "THÊM TÀI KHOẢN GIỌNG NÓI (ELEVENLABS / EVERAI)"}
         </Typography>
 
         <Stack spacing={1.5}>
@@ -458,12 +477,39 @@ export default function ElevenLabsAccountsPanel({ active, onNotify }) {
           </Stack>
 
           <TextField
-            label="Voice ID"
+            select
+            label="Nhà cung cấp (Provider)"
+            size="small"
+            fullWidth
+            value={form.provider || "elevenlabs"}
+            onChange={(e) => {
+              const p = e.target.value;
+              setForm((f) => ({
+                ...f,
+                provider: p,
+                model_id: p === "everai" ? "everai-v1.6" : "eleven_v3",
+                voice_id:
+                  p === "everai" && !f.voice_id.trim()
+                    ? "vi_male_lehoang_mb"
+                    : f.voice_id,
+              }));
+            }}
+          >
+            <MenuItem value="elevenlabs">ElevenLabs</MenuItem>
+            <MenuItem value="everai">EverAI (Tiếng Việt · Basic 99k/tháng có API)</MenuItem>
+          </TextField>
+
+          <TextField
+            label={form.provider === "everai" ? "Voice Code (EverAI)" : "Voice ID (ElevenLabs)"}
             size="small"
             fullWidth
             value={form.voice_id}
             onChange={(e) => setForm((f) => ({ ...f, voice_id: e.target.value }))}
-            placeholder="Dán Voice ID giọng đã clone trên ElevenLabs"
+            placeholder={
+              form.provider === "everai"
+                ? "VD: vi_male_lehoang_mb, vi_female_kieunhi_mn"
+                : "Dán Voice ID trên ElevenLabs"
+            }
           />
 
           <TextField
@@ -474,7 +520,7 @@ export default function ElevenLabsAccountsPanel({ active, onNotify }) {
             value={form.model_id}
             onChange={(e) => setForm((f) => ({ ...f, model_id: e.target.value }))}
           >
-            {EL_MODELS.map((m) => (
+            {(form.provider === "everai" ? EVERAI_MODELS : EL_MODELS).map((m) => (
               <MenuItem key={m.value} value={m.value}>
                 {m.label}
               </MenuItem>
@@ -482,7 +528,7 @@ export default function ElevenLabsAccountsPanel({ active, onNotify }) {
           </TextField>
 
           <TextField
-            label="ElevenLabs API Key"
+            label={form.provider === "everai" ? "EverAI API Key (Bearer)" : "ElevenLabs API Key"}
             size="small"
             fullWidth
             type={showKey ? "text" : "password"}
@@ -491,7 +537,9 @@ export default function ElevenLabsAccountsPanel({ active, onNotify }) {
             placeholder={
               editing
                 ? "Để trống nếu giữ nguyên API key cũ..."
-                : "Dán xi-api-key của tài khoản ElevenLabs"
+                : form.provider === "everai"
+                ? "Dán API key từ everai.vn/api"
+                : "Dán API key (sk_...) của tài khoản ElevenLabs"
             }
             autoComplete="new-password"
             InputProps={{

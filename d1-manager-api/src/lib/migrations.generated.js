@@ -102,5 +102,11 @@ export const SQL_MIGRATIONS = [
       "ALTER TABLE videos ADD COLUMN audio_url TEXT",
       "ALTER TABLE videos ADD COLUMN audio_public_id TEXT"
     ]
+  },
+  {
+    "name": "0015_tts_provider.sql",
+    "statements": [
+      "ALTER TABLE elevenlabs_accounts ADD COLUMN provider TEXT NOT NULL DEFAULT 'elevenlabs'"
+    ]
   }
 ];

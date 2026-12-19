@@ -68,7 +68,7 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
         sx={{ minHeight: 42, borderBottom: 1, borderColor: "divider" }}
       >
         <Tab label="LLM (Đa TK)" sx={{ minHeight: 42, fontSize: "0.78rem", fontWeight: 600 }} />
-        <Tab label="ElevenLabs (Đa TK)" sx={{ minHeight: 42, fontSize: "0.78rem", fontWeight: 600 }} />
+        <Tab label="Giọng nói (Đa TK)" sx={{ minHeight: 42, fontSize: "0.78rem", fontWeight: 600 }} />
         <Tab label="AI Image (Đa TK)" sx={{ minHeight: 42, fontSize: "0.78rem", fontWeight: 600 }} />
       </Tabs>
 

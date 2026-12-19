@@ -199,6 +199,21 @@ export async function handleGetCfUsage(env) {
 
 
 async function fetchElevenLabsSubscription(acc) {
+  if (String(acc.provider || "elevenlabs").toLowerCase() === "everai") {
+    return {
+      id: acc.id,
+      label: acc.label,
+      ok: false,
+      provider: "everai",
+      tier: null,
+      character_count: 0,
+      character_limit: 0,
+      remaining: 0,
+      next_reset_unix: null,
+      status: null,
+      error: "EverAI chưa có API kiểm tra số dư",
+    };
+  }
   try {
     const res = await fetch("https://api.elevenlabs.io/v1/user/subscription", {
       method: "GET",
