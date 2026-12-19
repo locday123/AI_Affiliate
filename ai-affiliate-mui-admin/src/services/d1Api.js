@@ -74,6 +74,22 @@ export const d1Api = {
       method: "POST",
       body: JSON.stringify({ source, folder }),
     }),
+  // Quản lý nhiều tài khoản ElevenLabs (API key mã hóa AES-GCM trong D1)
+  listElevenLabsAccounts: () => request("/api/elevenlabs-accounts"),
+  createElevenLabsAccount: (payload) =>
+    request("/api/elevenlabs-accounts", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateElevenLabsAccount: (id, payload) =>
+    request(`/api/elevenlabs-accounts/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteElevenLabsAccount: (id) =>
+    request(`/api/elevenlabs-accounts/${id}`, {
+      method: "DELETE",
+    }),
   // Quản lý nhiều tài khoản Cloudflare (token mã hóa AES-GCM trong D1)
   listCfAccounts: () => request("/api/cf-accounts"),
   createCfAccount: (payload) =>

@@ -14,6 +14,8 @@ import {
   InputAdornment,
   MenuItem,
   Stack,
+  Tab,
+  Tabs,
   TextField,
   Typography,
   useMediaQuery,
@@ -26,6 +28,7 @@ import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import VisibilityOffOutlinedIcon from "@mui/icons-material/VisibilityOffOutlined";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { d1Api } from "../../services/d1Api.js";
+import ElevenLabsAccountsPanel from "./ElevenLabsAccountsPanel.jsx";
 
 const BASE_URL_PRESETS = [
   { label: "Requesty US", url: "https://router.us.requesty.ai/v1" },
@@ -70,6 +73,7 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
   const [openrouterKeyInput, setOpenrouterKeyInput] = useState("");
   const [showRequestyKey, setShowRequestyKey] = useState(false);
   const [showOpenrouterKey, setShowOpenrouterKey] = useState(false);
+  const [tab, setTab] = useState(0);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -197,7 +201,20 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
 
       <Divider />
 
+      <Tabs
+        value={tab}
+        onChange={(_, v) => setTab(v)}
+        variant="fullWidth"
+        sx={{ minHeight: 42, borderBottom: 1, borderColor: "divider" }}
+      >
+        <Tab label="Model & LLM" sx={{ minHeight: 42, fontSize: "0.8rem", fontWeight: 600 }} />
+        <Tab label="ElevenLabs (Đa TK)" sx={{ minHeight: 42, fontSize: "0.8rem", fontWeight: 600 }} />
+      </Tabs>
+
       <DialogContent sx={{ pt: 2.5 }}>
+        {tab === 1 ? (
+          <ElevenLabsAccountsPanel active={open && tab === 1} onNotify={onNotify} />
+        ) : (
         {loading ? (
           <Stack alignItems="center" justifyContent="center" py={5} spacing={1.5}>
             <CircularProgress size={28} />
@@ -461,6 +478,7 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
             )}
           </Stack>
         )}
+        )}
       </DialogContent>
 
       <Divider />
@@ -469,14 +487,16 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
         <Button onClick={onClose} disabled={saving} color="inherit">
           Đóng
         </Button>
-        <Button
-          variant="contained"
-          startIcon={saving ? <CircularProgress size={16} color="inherit" /> : <SaveOutlinedIcon fontSize="small" />}
-          onClick={handleSave}
-          disabled={loading || saving}
-        >
-          {saving ? "Đang lưu..." : "Lưu vào D1"}
-        </Button>
+        {tab === 0 && (
+          <Button
+            variant="contained"
+            startIcon={saving ? <CircularProgress size={16} color="inherit" /> : <SaveOutlinedIcon fontSize="small" />}
+            onClick={handleSave}
+            disabled={loading || saving}
+          >
+            {saving ? "Đang lưu..." : "Lưu vào D1"}
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );

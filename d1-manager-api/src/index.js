@@ -16,6 +16,13 @@ import {
 import { handleGetVideoImages, handleSyncVideoImages } from "./routes/videoImages.js";
 import { handleGetAiUsageToday, handleLogAiUsage } from "./routes/aiUsage.js";
 import { handleGetAiConfig, handleInternalGetAiConfig, handleUpdateAiConfig } from "./routes/aiConfig.js";
+import {
+  handleCreateElevenLabsAccount,
+  handleDeleteElevenLabsAccount,
+  handleInternalListElevenLabsAccounts,
+  handleListElevenLabsAccounts,
+  handleUpdateElevenLabsAccount,
+} from "./routes/elevenlabsAccounts.js";
 import { getMigrationsStatus, runAutoMigrations } from "./lib/autoMigrate.js";
 import {
   handleCreateCfAccount,
@@ -59,7 +66,7 @@ export default {
         return jsonOk({
           service: "ai-affiliate-server",
           database: "ai_affiliate",
-          version: "v21",
+          version: "v22",
         });
       }
 
@@ -128,6 +135,29 @@ export default {
         }
         if (request.method === "DELETE") {
           return handleDeleteSchedule(env, scheduleId);
+        }
+      }
+
+      // Quản lý nhiều tài khoản ElevenLabs (API key mã hóa AES-GCM trong D1)
+      if (path === "/api/elevenlabs-accounts/internal" && request.method === "GET") {
+        return handleInternalListElevenLabsAccounts(request, env);
+      }
+      if (path === "/api/elevenlabs-accounts") {
+        if (request.method === "GET") return handleListElevenLabsAccounts(env);
+        if (request.method === "POST") {
+          const body = await request.json();
+          return handleCreateElevenLabsAccount(env, body);
+        }
+      }
+      const elAccountMatch = path.match(/^\/api\/elevenlabs-accounts\/(\d+)$/);
+      if (elAccountMatch) {
+        const elId = elAccountMatch[1];
+        if (request.method === "PATCH" || request.method === "PUT") {
+          const body = await request.json();
+          return handleUpdateElevenLabsAccount(env, elId, body);
+        }
+        if (request.method === "DELETE") {
+          return handleDeleteElevenLabsAccount(env, elId);
         }
       }
 

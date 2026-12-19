@@ -1,4 +1,4 @@
-export const WORKER_VERSION = "v36";
+export const WORKER_VERSION = "v37";
 
 export const DEFAULT_REQUESTY_BASE_URL = "https://router.us.requesty.ai/v1";
 export const DEFAULT_REQUESTY_MODEL = "google/gemini-4-hydrogen";

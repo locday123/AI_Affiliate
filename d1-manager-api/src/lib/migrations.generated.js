@@ -81,5 +81,12 @@ export const SQL_MIGRATIONS = [
       "ALTER TABLE ai_config ADD COLUMN openrouter_key_encrypted TEXT",
       "ALTER TABLE ai_config ADD COLUMN openrouter_key_hint TEXT"
     ]
+  },
+  {
+    "name": "0012_elevenlabs_accounts.sql",
+    "statements": [
+      "CREATE TABLE IF NOT EXISTS elevenlabs_accounts (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  label TEXT NOT NULL,\n  voice_id TEXT NOT NULL,\n  model_id TEXT NOT NULL DEFAULT 'eleven_multilingual_v2',\n  key_encrypted TEXT NOT NULL,\n  key_hint TEXT NOT NULL,\n  priority INTEGER NOT NULL DEFAULT 10,\n  is_active INTEGER NOT NULL DEFAULT 1,\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "CREATE INDEX IF NOT EXISTS idx_elevenlabs_accounts_active_priority\n  ON elevenlabs_accounts(is_active, priority ASC, id ASC)"
+    ]
   }
 ];

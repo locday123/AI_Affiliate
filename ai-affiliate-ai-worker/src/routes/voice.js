@@ -1,14 +1,14 @@
+import { DEFAULT_ELEVENLABS_MODEL_ID, DEFAULT_ELEVENLABS_VOICE_ID } from "../config.js";
 import { jsonOk, jsonError, arrayBufferToBase64 } from "../lib/response.js";
+import { loadManagedElevenLabsAccounts } from "../lib/elevenlabsAccounts.js";
+
+function isFailoverStatus(status, errText = "") {
+  if (status === 401 || status === 402 || status === 429) return true;
+  const lower = String(errText || "").toLowerCase();
+  return lower.includes("quota") || lower.includes("insufficient") || lower.includes("exceeds");
+}
 
 export async function handleGenerateVoice(env, body) {
-  const apiKey = env?.ELEVENLABS_API_KEY;
-  if (!apiKey) {
-    return jsonError(
-      "Chưa cấu hình ELEVENLABS_API_KEY trên ai-affiliate-ai-worker (chạy: npx wrangler secret put ELEVENLABS_API_KEY)",
-      400
-    );
-  }
-
   const combinedText = [
     body?.text,
     body?.hook_text,
@@ -23,46 +23,99 @@ export async function handleGenerateVoice(env, body) {
     return jsonError("Thiếu nội dung lời thoại để chuyển thành giọng nói", 400);
   }
 
-  const voiceId = String(
-    body?.voice_id || env?.ELEVENLABS_VOICE_ID || "EXAVITQu4vr4xnSDxMaL"
-  ).trim();
-  const modelId = String(
-    body?.model_id || env?.ELEVENLABS_MODEL_ID || "eleven_multilingual_v2"
-  ).trim();
+  const { accounts: managedAccounts } = await loadManagedElevenLabsAccounts(env);
+  const requestedAccountId = body?.account_id ? Number(body.account_id) : null;
 
-  const ttsUrl = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`;
-  const ttsRes = await fetch(ttsUrl, {
-    method: "POST",
-    headers: {
-      "xi-api-key": apiKey,
-      "Content-Type": "application/json",
-      Accept: "audio/mpeg",
-    },
-    body: JSON.stringify({
-      text: combinedText,
-      model_id: modelId,
-      voice_settings: {
-        stability: Number(body?.stability ?? 0.45),
-        similarity_boost: Number(body?.similarity_boost ?? 0.78),
+  let candidates = [];
+  if (requestedAccountId) {
+    const picked = managedAccounts.find((a) => Number(a.id) === requestedAccountId);
+    if (!picked) {
+      return jsonError(`Không tìm thấy hoặc tài khoản ElevenLabs #${requestedAccountId} đang tắt.`, 400);
+    }
+    candidates = [
+      {
+        source: "d1",
+        account_id: picked.id,
+        account_label: picked.label,
+        api_key: picked.api_key,
+        voice_id: String(body?.voice_id || picked.voice_id).trim(),
+        model_id: String(body?.model_id || picked.model_id || DEFAULT_ELEVENLABS_MODEL_ID).trim(),
       },
-    }),
-  });
-
-  if (!ttsRes.ok) {
-    const errText = await ttsRes.text();
-    return jsonError(`Lỗi ElevenLabs API (${ttsRes.status}): ${errText.slice(0, 300)}`, 502);
+    ];
+  } else {
+    candidates = managedAccounts.map((acc) => ({
+      source: "d1",
+      account_id: acc.id,
+      account_label: acc.label,
+      api_key: acc.api_key,
+      voice_id: String(body?.voice_id || acc.voice_id).trim(),
+      model_id: String(body?.model_id || acc.model_id || DEFAULT_ELEVENLABS_MODEL_ID).trim(),
+    }));
   }
 
-  const audioBuffer = await ttsRes.arrayBuffer();
-  const base64Audio = arrayBufferToBase64(audioBuffer);
+  // Fallback về env secret nếu D1 chưa có tài khoản nào
+  if (candidates.length === 0 && env?.ELEVENLABS_API_KEY) {
+    candidates.push({
+      source: "env",
+      account_id: null,
+      account_label: "ENV",
+      api_key: String(env.ELEVENLABS_API_KEY).trim(),
+      voice_id: String(body?.voice_id || env?.ELEVENLABS_VOICE_ID || DEFAULT_ELEVENLABS_VOICE_ID).trim(),
+      model_id: String(body?.model_id || env?.ELEVENLABS_MODEL_ID || DEFAULT_ELEVENLABS_MODEL_ID).trim(),
+    });
+  }
 
-  return jsonOk({
-    voice_id: voiceId,
-    model_id: modelId,
-    character_count: combinedText.length,
-    mime_type: "audio/mpeg",
-    audio_data_url: `data:audio/mpeg;base64,${base64Audio}`,
-  });
+  if (candidates.length === 0) {
+    return jsonError(
+      "Chưa có tài khoản ElevenLabs nào trong D1 (mở Cấu hình AI → tab ElevenLabs để thêm tài khoản).",
+      400
+    );
+  }
+
+  const errors = [];
+  for (let i = 0; i < candidates.length; i++) {
+    const acc = candidates[i];
+    const ttsUrl = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(acc.voice_id)}`;
+    const ttsRes = await fetch(ttsUrl, {
+      method: "POST",
+      headers: {
+        "xi-api-key": acc.api_key,
+        "Content-Type": "application/json",
+        Accept: "audio/mpeg",
+      },
+      body: JSON.stringify({
+        text: combinedText,
+        model_id: acc.model_id,
+        voice_settings: {
+          stability: Number(body?.stability ?? 0.45),
+          similarity_boost: Number(body?.similarity_boost ?? 0.78),
+        },
+      }),
+    });
+
+    if (ttsRes.ok) {
+      const audioBuffer = await ttsRes.arrayBuffer();
+      const base64Audio = arrayBufferToBase64(audioBuffer);
+      return jsonOk({
+        voice_id: acc.voice_id,
+        model_id: acc.model_id,
+        account_label: acc.account_label,
+        account_source: acc.source,
+        character_count: combinedText.length,
+        mime_type: "audio/mpeg",
+        audio_data_url: `data:audio/mpeg;base64,${base64Audio}`,
+      });
+    }
+
+    const errText = await ttsRes.text().catch(() => "");
+    errors.push(`[${acc.account_label}] HTTP ${ttsRes.status}: ${errText.slice(0, 180)}`);
+
+    // Tự chuyển sang tài khoản kế tiếp nếu hết quota / sai key / rate-limit
+    if (i < candidates.length - 1 && isFailoverStatus(ttsRes.status, errText)) {
+      continue;
+    }
+    break;
+  }
+
+  return jsonError(`Lỗi ElevenLabs API: ${errors.join(" | ")}`, 502);
 }
-
-
