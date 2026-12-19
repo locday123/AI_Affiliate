@@ -1,6 +1,6 @@
 import { DEFAULT_OPENROUTER_BASE_URL, DEFAULT_OPENROUTER_MODEL } from "../config.js";
 
-export async function callOpenRouterScript(env, product, hashtagsUsed, promptConfig = null, promptsList = [], buildScriptPromptFn, parseScriptJsonFn) {
+export async function callOpenRouterScript(env, product, hashtagsUsed, promptConfig = null, promptsList = [], buildScriptPromptFn, parseScriptJsonFn, options = {}) {
   const apiKey = env?.OPENROUTER_API_KEY;
   if (!apiKey) {
     return {
@@ -11,11 +11,11 @@ export async function callOpenRouterScript(env, product, hashtagsUsed, promptCon
     };
   }
 
-  const baseUrl = String(env?.OPENROUTER_BASE_URL || DEFAULT_OPENROUTER_BASE_URL)
+  const baseUrl = String(options?.baseUrlOverride || env?.OPENROUTER_BASE_URL || DEFAULT_OPENROUTER_BASE_URL)
     .trim()
     .replace(/\/+$/, "");
   const model = String(
-    promptConfig?.model_name || env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL
+    options?.modelOverride || promptConfig?.model_name || env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL
   ).trim();
   const builtPrompt = buildScriptPromptFn(product, hashtagsUsed, promptConfig, promptsList);
 

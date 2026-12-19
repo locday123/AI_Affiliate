@@ -57,15 +57,19 @@ async function enhanceImagePromptWithGemini(env, rawPrompt, product, referenceIm
 
   const imageDataUrl = await fetchImageAsDataUrl(referenceImageUrl);
 
-  // Ưu tiên Requesty (US, hỗ trợ Gemini 3.1 Flash-Lite Vision, không dính lỗi HKG)
-  if (env?.REQUESTY_API_KEY) {
+  // Ưu tiên Requesty khi provider là requesty (không gửi nhầm key Requesty sang OpenRouter URL)
+  const isRequestySelected = !aiConfig?.provider || aiConfig.provider === "requesty";
+  if (isRequestySelected && env?.REQUESTY_API_KEY) {
+    const safeRequestyUrl = String(aiConfig?.base_url || "").includes("requesty.ai")
+      ? aiConfig.base_url
+      : "";
     const rqRes = await enhancePromptWithRequesty(env, {
       rawPrompt,
       product,
       imageDataUrl,
       aspectRatio,
       model: aiConfig?.image_enhance_model || "",
-      baseUrl: aiConfig?.base_url || "",
+      baseUrl: safeRequestyUrl,
     });
     if (rqRes.ok) {
       const text = String(rqRes.rawText || "").replace(/^["'`]+|["'`]+$/g, "").trim();

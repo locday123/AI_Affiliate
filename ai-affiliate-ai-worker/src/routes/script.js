@@ -1,4 +1,5 @@
 import { jsonOk, jsonError } from "../lib/response.js";
+import { DEFAULT_REQUESTY_BASE_URL, DEFAULT_OPENROUTER_BASE_URL } from "../config.js";
 import { loadAiConfig } from "../lib/aiConfig.js";
 import { callRequestyScript } from "../providers/requesty.js";
 import { callCloudflareAiGatewayScript } from "../providers/cfGateway.js";
@@ -198,22 +199,64 @@ export async function handleGenerateScript(env, body) {
   const accountMode = String(body?.account_mode || body?.cf_account_mode || "").trim();
   const builtPrompt = buildScriptPrompt(product, hashtagsUsed, promptConfig, promptsList);
 
-  // Đọc cấu hình model chung từ D1 (bảng ai_config)
+  // Đọc cấu hình model & provider chung từ D1 (bảng ai_config)
   const aiConfig = await loadAiConfig(env);
+  const preferredProvider = String(aiConfig.provider || "requesty").trim().toLowerCase();
   const effectiveModel = String(body?.model_name || promptConfig?.model_name || aiConfig.default_model || "").trim();
 
-  // Thứ tự ưu tiên provider: Requesty (US, không bị lỗi location HKG) -> OpenRouter -> Cloudflare AI Gateway
+  const requestyBaseUrl = String(aiConfig.base_url || "").includes("requesty.ai")
+    ? aiConfig.base_url
+    : DEFAULT_REQUESTY_BASE_URL;
+  const openrouterBaseUrl = String(aiConfig.base_url || "").includes("openrouter.ai")
+    ? aiConfig.base_url
+    : DEFAULT_OPENROUTER_BASE_URL;
+
+  // Tôn trọng provider đã chọn trong D1 (KHÔNG gửi nhầm key Requesty sang URL OpenRouter hoặc ngược lại)
   let aiRes;
-  if (env?.REQUESTY_API_KEY) {
+  if (preferredProvider === "openrouter") {
+    if (!env?.OPENROUTER_API_KEY) {
+      return jsonError(
+        "Bạn đang chọn Provider là OpenRouter trong Cấu hình AI nhưng chưa thêm secret OPENROUTER_API_KEY trên ai-affiliate-ai-worker.",
+        400
+      );
+    }
+    aiRes = await callOpenRouterScript(
+      env,
+      product,
+      hashtagsUsed,
+      promptConfig,
+      promptsList,
+      buildScriptPrompt,
+      parseScriptJson,
+      { modelOverride: effectiveModel, baseUrlOverride: openrouterBaseUrl }
+    );
+  } else if (preferredProvider === "cf-gateway") {
+    if (!((env?.CF_AI_GATEWAY_API_KEY && env?.CF_AI_GATEWAY_ACCOUNT_ID) || env?.CF_TOKEN_ENCRYPTION_KEY)) {
+      return jsonError(
+        "Bạn đang chọn Provider là Cloudflare AI Gateway trong Cấu hình AI nhưng chưa cấu hình key/tài khoản Cloudflare.",
+        400
+      );
+    }
+    aiRes = await callCloudflareAiGatewayScript(
+      env, product, hashtagsUsed, promptConfig, promptsList, accountMode, buildScriptPrompt, parseScriptJson
+    );
+  } else if (env?.REQUESTY_API_KEY) {
     aiRes = await callRequestyScript(
       env,
       builtPrompt,
       (rawText, label) => parseScriptJson(rawText, product, hashtagsUsed, label),
-      { model: effectiveModel, baseUrl: aiConfig.base_url }
+      { model: effectiveModel, baseUrl: requestyBaseUrl }
     );
   } else if (env?.OPENROUTER_API_KEY) {
     aiRes = await callOpenRouterScript(
-      env, product, hashtagsUsed, promptConfig, promptsList, buildScriptPrompt, parseScriptJson
+      env,
+      product,
+      hashtagsUsed,
+      promptConfig,
+      promptsList,
+      buildScriptPrompt,
+      parseScriptJson,
+      { modelOverride: effectiveModel, baseUrlOverride: DEFAULT_OPENROUTER_BASE_URL }
     );
   } else if ((env?.CF_AI_GATEWAY_API_KEY && env?.CF_AI_GATEWAY_ACCOUNT_ID) || env?.CF_TOKEN_ENCRYPTION_KEY) {
     aiRes = await callCloudflareAiGatewayScript(
