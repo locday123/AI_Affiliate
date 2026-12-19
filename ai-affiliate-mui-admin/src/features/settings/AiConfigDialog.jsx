@@ -1,0 +1,296 @@
+import React, { useEffect, useState } from "react";
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  IconButton,
+  MenuItem,
+  Stack,
+  TextField,
+  Typography,
+  useMediaQuery,
+  useTheme,
+} from "@mui/material";
+import CloseIcon from "@mui/icons-material/Close";
+import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
+import TuneOutlinedIcon from "@mui/icons-material/TuneOutlined";
+import { d1Api } from "../../services/d1Api.js";
+
+const BASE_URL_PRESETS = [
+  { label: "Requesty US", url: "https://router.us.requesty.ai/v1" },
+  { label: "Requesty Global", url: "https://router.requesty.ai/v1" },
+  { label: "Requesty EU", url: "https://router.eu.requesty.ai/v1" },
+  { label: "Requesty AP", url: "https://router.ap.requesty.ai/v1" },
+  { label: "OpenRouter", url: "https://openrouter.ai/api/v1" },
+];
+
+const LLM_MODEL_PRESETS = [
+  { label: "gemma-4-31b-it (Free)", value: "google/gemma-4-31b-it" },
+  { label: "gemini-3.1-flash-lite", value: "google/gemini-3.1-flash-lite" },
+  { label: "gemini-4-hydrogen", value: "google/gemini-4-hydrogen" },
+];
+
+const IMAGE_MODELS = [
+  { value: "@cf/black-forest-labs/flux-1-schnell", label: "FLUX.1 Schnell (172.8 Neurons · Nhanh, rẻ)" },
+  { value: "@cf/black-forest-labs/flux-2-klein-4b", label: "FLUX.2 Klein 4B (~500 Neurons · Ảnh tham chiếu)" },
+  { value: "@cf/black-forest-labs/flux-2-klein-9b", label: "FLUX.2 Klein 9B (~1364 Neurons · Cân bằng)" },
+  { value: "@cf/black-forest-labs/flux-2-dev", label: "FLUX.2 Dev (~2500 Neurons · Chất lượng cao)" },
+];
+
+const DEFAULT_FORM = {
+  provider: "requesty",
+  base_url: "https://router.us.requesty.ai/v1",
+  default_model: "google/gemma-4-31b-it",
+  image_enhance_model: "google/gemma-4-31b-it",
+  image_model: "@cf/black-forest-labs/flux-1-schnell",
+  updated_at: null,
+};
+
+export default function AiConfigDialog({ open, onClose, onNotify }) {
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+
+  const [form, setForm] = useState(DEFAULT_FORM);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    setLoading(true);
+    setError("");
+    d1Api
+      .getAiConfig()
+      .then((res) => {
+        if (!active) return;
+        const d = res?.data || {};
+        setForm({
+          provider: d.provider || DEFAULT_FORM.provider,
+          base_url: d.base_url || DEFAULT_FORM.base_url,
+          default_model: d.default_model || DEFAULT_FORM.default_model,
+          image_enhance_model: d.image_enhance_model || DEFAULT_FORM.image_enhance_model,
+          image_model: d.image_model || DEFAULT_FORM.image_model,
+          updated_at: d.updated_at || null,
+        });
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err?.message || "Không tải được cấu hình AI từ D1.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
+  const handleSave = async () => {
+    setSaving(true);
+    setError("");
+    try {
+      const res = await d1Api.updateAiConfig({
+        provider: form.provider,
+        base_url: form.base_url,
+        default_model: form.default_model,
+        image_enhance_model: form.image_enhance_model,
+        image_model: form.image_model,
+      });
+      if (res?.data) {
+        setForm((prev) => ({ ...prev, ...res.data }));
+      }
+      onNotify?.("Đã lưu cấu hình Model AI vào D1! Áp dụng cho mọi route sau ~30s.");
+      onClose?.();
+    } catch (err) {
+      setError(err?.message || "Lưu cấu hình AI thất bại.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onClose={saving ? undefined : onClose}
+      fullWidth
+      maxWidth="sm"
+      fullScreen={isMobile}
+      PaperProps={{
+        sx: {
+          borderRadius: isMobile ? 0 : 3,
+          bgcolor: "background.paper",
+        },
+      }}
+    >
+      <DialogTitle sx={{ pb: 1.5 }}>
+        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
+          <Stack direction="row" alignItems="center" spacing={1}>
+            <TuneOutlinedIcon fontSize="small" color="primary" />
+            <Box>
+              <Typography variant="subtitle1" fontWeight={700} lineHeight={1.2}>
+                Cấu hình Model AI (D1)
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Dùng chung cho tất cả route — không cần sửa env vars
+              </Typography>
+            </Box>
+          </Stack>
+          <IconButton size="small" onClick={onClose} disabled={saving}>
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </Stack>
+      </DialogTitle>
+
+      <Divider />
+
+      <DialogContent sx={{ pt: 2.5 }}>
+        {loading ? (
+          <Stack alignItems="center" justifyContent="center" py={5} spacing={1.5}>
+            <CircularProgress size={28} />
+            <Typography variant="caption" color="text.secondary">
+              Đang đọc cấu hình từ D1...
+            </Typography>
+          </Stack>
+        ) : (
+          <Stack spacing={2.25}>
+            {error && (
+              <Alert severity="error" variant="outlined">
+                {error}
+              </Alert>
+            )}
+
+            <TextField
+              select
+              label="Nhà cung cấp chính (Provider)"
+              value={form.provider}
+              onChange={(e) => setForm((f) => ({ ...f, provider: e.target.value }))}
+              fullWidth
+              size="small"
+            >
+              <MenuItem value="requesty">Requesty (Khuyên dùng · Endpoint US)</MenuItem>
+              <MenuItem value="openrouter">OpenRouter (Dự phòng)</MenuItem>
+              <MenuItem value="cf-gateway">Cloudflare AI Gateway (Dự phòng)</MenuItem>
+            </TextField>
+
+            <Box>
+              <TextField
+                label="Base URL (Endpoint)"
+                value={form.base_url}
+                onChange={(e) => setForm((f) => ({ ...f, base_url: e.target.value }))}
+                fullWidth
+                size="small"
+                placeholder="https://router.us.requesty.ai/v1"
+                helperText="Dùng endpoint US để tránh lỗi chặn vị trí HKG của Google"
+              />
+              <Stack direction="row" flexWrap="wrap" gap={0.75} mt={1}>
+                {BASE_URL_PRESETS.map((p) => (
+                  <Chip
+                    key={p.url}
+                    label={p.label}
+                    size="small"
+                    variant={form.base_url === p.url ? "filled" : "outlined"}
+                    color={form.base_url === p.url ? "primary" : "default"}
+                    onClick={() => setForm((f) => ({ ...f, base_url: p.url }))}
+                  />
+                ))}
+              </Stack>
+            </Box>
+
+            <Box>
+              <TextField
+                label="Model viết kịch bản (default_model)"
+                value={form.default_model}
+                onChange={(e) => setForm((f) => ({ ...f, default_model: e.target.value }))}
+                fullWidth
+                size="small"
+                placeholder="google/gemma-4-31b-it"
+                helperText="Gõ bất kỳ model ID nào hoặc chọn nhanh bên dưới"
+              />
+              <Stack direction="row" flexWrap="wrap" gap={0.75} mt={1}>
+                {LLM_MODEL_PRESETS.map((m) => (
+                  <Chip
+                    key={`def-${m.value}`}
+                    label={m.label}
+                    size="small"
+                    variant={form.default_model === m.value ? "filled" : "outlined"}
+                    color={form.default_model === m.value ? "primary" : "default"}
+                    onClick={() => setForm((f) => ({ ...f, default_model: m.value }))}
+                  />
+                ))}
+              </Stack>
+            </Box>
+
+            <Box>
+              <TextField
+                label="Model tối ưu prompt ảnh (image_enhance_model)"
+                value={form.image_enhance_model}
+                onChange={(e) => setForm((f) => ({ ...f, image_enhance_model: e.target.value }))}
+                fullWidth
+                size="small"
+                placeholder="google/gemma-4-31b-it"
+                helperText="Chuyển ghi chú tiếng Việt sang prompt tiếng Anh trước khi gọi FLUX"
+              />
+              <Stack direction="row" flexWrap="wrap" gap={0.75} mt={1}>
+                {LLM_MODEL_PRESETS.map((m) => (
+                  <Chip
+                    key={`img-${m.value}`}
+                    label={m.label}
+                    size="small"
+                    variant={form.image_enhance_model === m.value ? "filled" : "outlined"}
+                    color={form.image_enhance_model === m.value ? "primary" : "default"}
+                    onClick={() => setForm((f) => ({ ...f, image_enhance_model: m.value }))}
+                  />
+                ))}
+              </Stack>
+            </Box>
+
+            <TextField
+              select
+              label="Model tạo ảnh Cloudflare (image_model)"
+              value={form.image_model}
+              onChange={(e) => setForm((f) => ({ ...f, image_model: e.target.value }))}
+              fullWidth
+              size="small"
+            >
+              {IMAGE_MODELS.map((m) => (
+                <MenuItem key={m.value} value={m.value}>
+                  {m.label}
+                </MenuItem>
+              ))}
+            </TextField>
+
+            {form.updated_at && (
+              <Typography variant="caption" color="text.secondary">
+                Cập nhật gần nhất: {form.updated_at} (UTC)
+              </Typography>
+            )}
+          </Stack>
+        )}
+      </DialogContent>
+
+      <Divider />
+
+      <DialogActions sx={{ px: 2.5, py: 1.75 }}>
+        <Button onClick={onClose} disabled={saving} color="inherit">
+          Đóng
+        </Button>
+        <Button
+          variant="contained"
+          startIcon={saving ? <CircularProgress size={16} color="inherit" /> : <SaveOutlinedIcon fontSize="small" />}
+          onClick={handleSave}
+          disabled={loading || saving}
+        >
+          {saving ? "Đang lưu..." : "Lưu vào D1"}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}

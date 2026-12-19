@@ -36,6 +36,7 @@ import LightModeOutlinedIcon from "@mui/icons-material/LightModeOutlined";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import MenuIcon from "@mui/icons-material/Menu";
+import TuneOutlinedIcon from "@mui/icons-material/TuneOutlined";
 
 import {
   createAppTheme,
@@ -51,6 +52,7 @@ import HashtagsTab from "./features/hashtags/HashtagsTab.jsx";
 import PromptsTab from "./features/prompts/PromptsTab.jsx";
 import VideosTab from "./features/videos/VideosTab.jsx";
 import LogsTab from "./features/logs/LogsTab.jsx";
+import AiConfigDialog from "./features/settings/AiConfigDialog.jsx";
 
 const DRAWER_EXPANDED_WIDTH = 224;
 const DRAWER_COLLAPSED_WIDTH = 68;
@@ -89,6 +91,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [aiConfigOpen, setAiConfigOpen] = useState(false);
   const [colorMode, setColorMode] = useState(() => getSavedColorMode());
   const [lampDimming, setLampDimming] = useState(false);
   const fadeTimerRef = useRef(null);
@@ -270,6 +273,32 @@ export default function App() {
             </Stack>
 
             <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
+              <Tooltip title="Cấu hình Model AI (D1)">
+                <IconButton
+                  onClick={() => setAiConfigOpen(true)}
+                  size="small"
+                  sx={{
+                    display: { xs: "inline-flex", sm: "none" },
+                    border: 1,
+                    borderColor: "divider",
+                    borderRadius: 2,
+                    p: 0.75,
+                  }}
+                >
+                  <TuneOutlinedIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+
+              <Button
+                startIcon={<TuneOutlinedIcon fontSize="small" />}
+                size="small"
+                variant="outlined"
+                onClick={() => setAiConfigOpen(true)}
+                sx={{ display: { xs: "none", sm: "inline-flex" } }}
+              >
+                Cấu hình AI
+              </Button>
+
               <Tooltip title={isDark ? "Chuyển sang chế độ sáng" : "Chuyển sang chế độ tối"}>
                 <IconButton
                   onClick={handleToggleColorMode}
@@ -761,6 +790,12 @@ export default function App() {
             <BottomNavigationAction value="videos" label="Video" icon={<VideoLibraryIcon fontSize="small" />} />
           </BottomNavigation>
         </Paper>
+
+        <AiConfigDialog
+          open={aiConfigOpen}
+          onClose={() => setAiConfigOpen(false)}
+          onNotify={notify}
+        />
 
         <Snackbar
           open={toast.open}
