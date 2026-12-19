@@ -211,12 +211,15 @@ export async function handleGenerateScript(env, body) {
     ? aiConfig.base_url
     : DEFAULT_OPENROUTER_BASE_URL;
 
-  // Tôn trọng provider đã chọn trong D1 (KHÔNG gửi nhầm key Requesty sang URL OpenRouter hoặc ngược lại)
+  const requestyKey = String(aiConfig.requesty_api_key || env?.REQUESTY_API_KEY || "").trim();
+  const openrouterKey = String(aiConfig.openrouter_api_key || env?.OPENROUTER_API_KEY || "").trim();
+
+  // Tôn trọng provider đã chọn trong D1 (ưu tiên API key lưu mã hóa trong D1, fallback sang env secret)
   let aiRes;
   if (preferredProvider === "openrouter") {
-    if (!env?.OPENROUTER_API_KEY) {
+    if (!openrouterKey) {
       return jsonError(
-        "Bạn đang chọn Provider là OpenRouter trong Cấu hình AI nhưng chưa thêm secret OPENROUTER_API_KEY trên ai-affiliate-ai-worker.",
+        "Bạn đang chọn OpenRouter nhưng chưa lưu OpenRouter API Key (vào Cấu hình AI để nhập và lưu vào D1).",
         400
       );
     }
@@ -228,7 +231,7 @@ export async function handleGenerateScript(env, body) {
       promptsList,
       buildScriptPrompt,
       parseScriptJson,
-      { modelOverride: effectiveModel, baseUrlOverride: openrouterBaseUrl }
+      { apiKeyOverride: openrouterKey, modelOverride: effectiveModel, baseUrlOverride: openrouterBaseUrl }
     );
   } else if (preferredProvider === "cf-gateway") {
     if (!((env?.CF_AI_GATEWAY_API_KEY && env?.CF_AI_GATEWAY_ACCOUNT_ID) || env?.CF_TOKEN_ENCRYPTION_KEY)) {
@@ -240,14 +243,14 @@ export async function handleGenerateScript(env, body) {
     aiRes = await callCloudflareAiGatewayScript(
       env, product, hashtagsUsed, promptConfig, promptsList, accountMode, buildScriptPrompt, parseScriptJson
     );
-  } else if (env?.REQUESTY_API_KEY) {
+  } else if (requestyKey) {
     aiRes = await callRequestyScript(
       env,
       builtPrompt,
       (rawText, label) => parseScriptJson(rawText, product, hashtagsUsed, label),
-      { model: effectiveModel, baseUrl: requestyBaseUrl }
+      { apiKey: requestyKey, model: effectiveModel, baseUrl: requestyBaseUrl }
     );
-  } else if (env?.OPENROUTER_API_KEY) {
+  } else if (openrouterKey) {
     aiRes = await callOpenRouterScript(
       env,
       product,
@@ -256,7 +259,7 @@ export async function handleGenerateScript(env, body) {
       promptsList,
       buildScriptPrompt,
       parseScriptJson,
-      { modelOverride: effectiveModel, baseUrlOverride: DEFAULT_OPENROUTER_BASE_URL }
+      { apiKeyOverride: openrouterKey, modelOverride: effectiveModel, baseUrlOverride: DEFAULT_OPENROUTER_BASE_URL }
     );
   } else if ((env?.CF_AI_GATEWAY_API_KEY && env?.CF_AI_GATEWAY_ACCOUNT_ID) || env?.CF_TOKEN_ENCRYPTION_KEY) {
     aiRes = await callCloudflareAiGatewayScript(

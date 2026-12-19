@@ -15,7 +15,7 @@ import {
 } from "./routes/products.js";
 import { handleGetVideoImages, handleSyncVideoImages } from "./routes/videoImages.js";
 import { handleGetAiUsageToday, handleLogAiUsage } from "./routes/aiUsage.js";
-import { handleGetAiConfig, handleUpdateAiConfig } from "./routes/aiConfig.js";
+import { handleGetAiConfig, handleInternalGetAiConfig, handleUpdateAiConfig } from "./routes/aiConfig.js";
 import { getMigrationsStatus, runAutoMigrations } from "./lib/autoMigrate.js";
 import {
   handleCreateCfAccount,
@@ -59,7 +59,7 @@ export default {
         return jsonOk({
           service: "ai-affiliate-server",
           database: "ai_affiliate",
-          version: "v19",
+          version: "v20",
         });
       }
 
@@ -74,6 +74,9 @@ export default {
       }
 
       // Cấu hình model AI dùng chung lưu trong D1: GET / PUT / PATCH /api/ai-config
+      if (path === "/api/ai-config/internal" && request.method === "GET") {
+        return handleInternalGetAiConfig(request, env);
+      }
       if (path === "/api/ai-config") {
         if (request.method === "GET") {
           return handleGetAiConfig(env);

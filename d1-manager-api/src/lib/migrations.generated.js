@@ -72,5 +72,14 @@ export const SQL_MIGRATIONS = [
       "CREATE TABLE IF NOT EXISTS ai_config (\n  id INTEGER PRIMARY KEY,\n  provider TEXT NOT NULL DEFAULT 'requesty',\n  base_url TEXT NOT NULL DEFAULT 'https://router.us.requesty.ai/v1',\n  default_model TEXT NOT NULL DEFAULT 'google/gemini-4-hydrogen',\n  image_enhance_model TEXT NOT NULL DEFAULT 'google/gemini-3.1-flash-lite',\n  image_model TEXT NOT NULL DEFAULT '@cf/black-forest-labs/flux-1-schnell',\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
       "INSERT OR IGNORE INTO ai_config (\n  id,\n  provider,\n  base_url,\n  default_model,\n  image_enhance_model,\n  image_model\n) VALUES (\n  1,\n  'requesty',\n  'https://router.us.requesty.ai/v1',\n  'google/gemini-4-hydrogen',\n  'google/gemini-3.1-flash-lite',\n  '@cf/black-forest-labs/flux-1-schnell'\n)"
     ]
+  },
+  {
+    "name": "0011_ai_config_api_keys.sql",
+    "statements": [
+      "ALTER TABLE ai_config ADD COLUMN requesty_key_encrypted TEXT",
+      "ALTER TABLE ai_config ADD COLUMN requesty_key_hint TEXT",
+      "ALTER TABLE ai_config ADD COLUMN openrouter_key_encrypted TEXT",
+      "ALTER TABLE ai_config ADD COLUMN openrouter_key_hint TEXT"
+    ]
   }
 ];

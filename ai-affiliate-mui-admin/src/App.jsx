@@ -53,6 +53,7 @@ import PromptsTab from "./features/prompts/PromptsTab.jsx";
 import VideosTab from "./features/videos/VideosTab.jsx";
 import LogsTab from "./features/logs/LogsTab.jsx";
 import AiConfigDialog from "./features/settings/AiConfigDialog.jsx";
+import VersionsButton from "./features/settings/VersionsButton.jsx";
 
 const DRAWER_EXPANDED_WIDTH = 224;
 const DRAWER_COLLAPSED_WIDTH = 68;
@@ -273,6 +274,8 @@ export default function App() {
             </Stack>
 
             <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
+              <VersionsButton />
+
               <Tooltip title="Cấu hình Model AI (D1)">
                 <IconButton
                   onClick={() => setAiConfigOpen(true)}

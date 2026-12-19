@@ -11,6 +11,7 @@ import {
   DialogTitle,
   Divider,
   IconButton,
+  InputAdornment,
   MenuItem,
   Stack,
   TextField,
@@ -21,6 +22,9 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 import TuneOutlinedIcon from "@mui/icons-material/TuneOutlined";
+import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
+import VisibilityOffOutlinedIcon from "@mui/icons-material/VisibilityOffOutlined";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { d1Api } from "../../services/d1Api.js";
 
 const BASE_URL_PRESETS = [
@@ -50,6 +54,10 @@ const DEFAULT_FORM = {
   default_model: "google/gemma-4-31b-it",
   image_enhance_model: "google/gemma-4-31b-it",
   image_model: "@cf/black-forest-labs/flux-1-schnell",
+  has_requesty_key: false,
+  requesty_key_hint: null,
+  has_openrouter_key: false,
+  openrouter_key_hint: null,
   updated_at: null,
 };
 
@@ -58,6 +66,10 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
   const [form, setForm] = useState(DEFAULT_FORM);
+  const [requestyKeyInput, setRequestyKeyInput] = useState("");
+  const [openrouterKeyInput, setOpenrouterKeyInput] = useState("");
+  const [showRequestyKey, setShowRequestyKey] = useState(false);
+  const [showOpenrouterKey, setShowOpenrouterKey] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -67,6 +79,8 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
     let active = true;
     setLoading(true);
     setError("");
+    setRequestyKeyInput("");
+    setOpenrouterKeyInput("");
     d1Api
       .getAiConfig()
       .then((res) => {
@@ -78,6 +92,10 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
           default_model: d.default_model || DEFAULT_FORM.default_model,
           image_enhance_model: d.image_enhance_model || DEFAULT_FORM.image_enhance_model,
           image_model: d.image_model || DEFAULT_FORM.image_model,
+          has_requesty_key: Boolean(d.has_requesty_key),
+          requesty_key_hint: d.requesty_key_hint || null,
+          has_openrouter_key: Boolean(d.has_openrouter_key),
+          openrouter_key_hint: d.openrouter_key_hint || null,
           updated_at: d.updated_at || null,
         });
       })
@@ -97,20 +115,48 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
     setSaving(true);
     setError("");
     try {
-      const res = await d1Api.updateAiConfig({
+      const payload = {
         provider: form.provider,
         base_url: form.base_url,
         default_model: form.default_model,
         image_enhance_model: form.image_enhance_model,
         image_model: form.image_model,
-      });
+      };
+      if (requestyKeyInput.trim()) {
+        payload.requesty_api_key = requestyKeyInput.trim();
+      }
+      if (openrouterKeyInput.trim()) {
+        payload.openrouter_api_key = openrouterKeyInput.trim();
+      }
+
+      const res = await d1Api.updateAiConfig(payload);
       if (res?.data) {
         setForm((prev) => ({ ...prev, ...res.data }));
       }
-      onNotify?.("Đã lưu cấu hình Model AI vào D1! Áp dụng cho mọi route sau ~30s.");
+      setRequestyKeyInput("");
+      setOpenrouterKeyInput("");
+      onNotify?.("Đã lưu cấu hình AI & API Key (mã hóa AES-GCM) vào D1!");
       onClose?.();
     } catch (err) {
       setError(err?.message || "Lưu cấu hình AI thất bại.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleClearKey = async (which) => {
+    setSaving(true);
+    setError("");
+    try {
+      const payload =
+        which === "requesty" ? { clear_requesty_key: true } : { clear_openrouter_key: true };
+      const res = await d1Api.updateAiConfig(payload);
+      if (res?.data) {
+        setForm((prev) => ({ ...prev, ...res.data }));
+      }
+      onNotify?.(`Đã xóa ${which === "requesty" ? "Requesty" : "OpenRouter"} API Key khỏi D1.`);
+    } catch (err) {
+      setError(err?.message || "Xóa API key thất bại.");
     } finally {
       setSaving(false);
     }
@@ -139,7 +185,7 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
                 Cấu hình Model AI (D1)
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                Dùng chung cho tất cả route — không cần sửa env vars
+                Dùng chung cho tất cả route — API key được mã hóa AES-GCM
               </Typography>
             </Box>
           </Stack>
@@ -171,12 +217,24 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
               select
               label="Nhà cung cấp chính (Provider)"
               value={form.provider}
-              onChange={(e) => setForm((f) => ({ ...f, provider: e.target.value }))}
+              onChange={(e) => {
+                const next = e.target.value;
+                setForm((f) => ({
+                  ...f,
+                  provider: next,
+                  base_url:
+                    next === "openrouter"
+                      ? "https://openrouter.ai/api/v1"
+                      : next === "requesty"
+                      ? "https://router.us.requesty.ai/v1"
+                      : f.base_url,
+                }));
+              }}
               fullWidth
               size="small"
             >
-              <MenuItem value="requesty">Requesty (Khuyên dùng · Endpoint US)</MenuItem>
-              <MenuItem value="openrouter">OpenRouter (Dự phòng)</MenuItem>
+              <MenuItem value="requesty">Requesty (Endpoint US)</MenuItem>
+              <MenuItem value="openrouter">OpenRouter</MenuItem>
               <MenuItem value="cf-gateway">Cloudflare AI Gateway (Dự phòng)</MenuItem>
             </TextField>
 
@@ -188,7 +246,7 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
                 fullWidth
                 size="small"
                 placeholder="https://router.us.requesty.ai/v1"
-                helperText="Dùng endpoint US để tránh lỗi chặn vị trí HKG của Google"
+                helperText="Tự động khớp theo provider hoặc chọn nhanh bên dưới"
               />
               <Stack direction="row" flexWrap="wrap" gap={0.75} mt={1}>
                 {BASE_URL_PRESETS.map((p) => (
@@ -198,11 +256,141 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
                     size="small"
                     variant={form.base_url === p.url ? "filled" : "outlined"}
                     color={form.base_url === p.url ? "primary" : "default"}
-                    onClick={() => setForm((f) => ({ ...f, base_url: p.url }))}
+                    onClick={() =>
+                      setForm((f) => ({
+                        ...f,
+                        base_url: p.url,
+                        provider: p.url.includes("openrouter.ai")
+                          ? "openrouter"
+                          : p.url.includes("requesty.ai")
+                          ? "requesty"
+                          : f.provider,
+                      }))
+                    }
                   />
                 ))}
               </Stack>
             </Box>
+
+            <Divider />
+
+            <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ letterSpacing: 0.4 }}>
+              API KEYS (LƯU MÃ HÓA AES-GCM TRONG D1)
+            </Typography>
+
+            <Box>
+              <Stack direction="row" alignItems="center" justifyContent="space-between" mb={0.75}>
+                <Typography variant="caption" color="text.secondary">
+                  Requesty API Key
+                </Typography>
+                <Stack direction="row" spacing={0.5} alignItems="center">
+                  <Chip
+                    size="small"
+                    label={
+                      form.has_requesty_key
+                        ? `Đã lưu: ${form.requesty_key_hint || "****"}`
+                        : "Chưa lưu"
+                    }
+                    color={form.has_requesty_key ? "success" : "default"}
+                    variant="outlined"
+                    sx={{ height: 22, fontSize: "0.7rem" }}
+                  />
+                  {form.has_requesty_key && (
+                    <IconButton size="small" onClick={() => handleClearKey("requesty")} disabled={saving}>
+                      <DeleteOutlineIcon sx={{ fontSize: 16 }} />
+                    </IconButton>
+                  )}
+                </Stack>
+              </Stack>
+              <TextField
+                fullWidth
+                size="small"
+                type={showRequestyKey ? "text" : "password"}
+                value={requestyKeyInput}
+                onChange={(e) => setRequestyKeyInput(e.target.value)}
+                placeholder={
+                  form.has_requesty_key
+                    ? "Để trống nếu giữ nguyên key cũ..."
+                    : "Dán rqsty-sk-... để lưu vào D1"
+                }
+                autoComplete="new-password"
+                InputProps={{
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <IconButton
+                        size="small"
+                        onClick={() => setShowRequestyKey((v) => !v)}
+                        edge="end"
+                      >
+                        {showRequestyKey ? (
+                          <VisibilityOffOutlinedIcon fontSize="small" />
+                        ) : (
+                          <VisibilityOutlinedIcon fontSize="small" />
+                        )}
+                      </IconButton>
+                    </InputAdornment>
+                  ),
+                }}
+              />
+            </Box>
+
+            <Box>
+              <Stack direction="row" alignItems="center" justifyContent="space-between" mb={0.75}>
+                <Typography variant="caption" color="text.secondary">
+                  OpenRouter API Key
+                </Typography>
+                <Stack direction="row" spacing={0.5} alignItems="center">
+                  <Chip
+                    size="small"
+                    label={
+                      form.has_openrouter_key
+                        ? `Đã lưu: ${form.openrouter_key_hint || "****"}`
+                        : "Chưa lưu"
+                    }
+                    color={form.has_openrouter_key ? "success" : "default"}
+                    variant="outlined"
+                    sx={{ height: 22, fontSize: "0.7rem" }}
+                  />
+                  {form.has_openrouter_key && (
+                    <IconButton size="small" onClick={() => handleClearKey("openrouter")} disabled={saving}>
+                      <DeleteOutlineIcon sx={{ fontSize: 16 }} />
+                    </IconButton>
+                  )}
+                </Stack>
+              </Stack>
+              <TextField
+                fullWidth
+                size="small"
+                type={showOpenrouterKey ? "text" : "password"}
+                value={openrouterKeyInput}
+                onChange={(e) => setOpenrouterKeyInput(e.target.value)}
+                placeholder={
+                  form.has_openrouter_key
+                    ? "Để trống nếu giữ nguyên key cũ..."
+                    : "Dán sk-or-v1-... để lưu vào D1"
+                }
+                autoComplete="new-password"
+                InputProps={{
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <IconButton
+                        size="small"
+                        onClick={() => setShowOpenrouterKey((v) => !v)}
+                        edge="end"
+                      >
+                        {showOpenrouterKey ? (
+                          <VisibilityOffOutlinedIcon fontSize="small" />
+                        ) : (
+                          <VisibilityOutlinedIcon fontSize="small" />
+                        )}
+                      </IconButton>
+                    </InputAdornment>
+                  ),
+                }}
+              />
+            </Box>
+
+            <Divider />
 
             <Box>
               <TextField

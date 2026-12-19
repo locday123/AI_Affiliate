@@ -4,8 +4,8 @@ import {
   DEFAULT_IMAGE_ENHANCE_MODEL,
 } from "../config.js";
 
-function buildRequestyHeaders(env, timeoutMs = 35000) {
-  const apiKey = String(env?.REQUESTY_API_KEY || "").trim();
+function buildRequestyHeaders(env, apiKeyOverride = "") {
+  const apiKey = String(apiKeyOverride || env?.REQUESTY_API_KEY || "").trim();
   const headers = {
     Authorization: `Bearer ${apiKey}`,
     "Content-Type": "application/json",
@@ -18,6 +18,7 @@ function buildRequestyHeaders(env, timeoutMs = 35000) {
 }
 
 export async function callRequestyChat(env, {
+  apiKey = "",
   baseUrl = null,
   model,
   messages,
@@ -27,8 +28,8 @@ export async function callRequestyChat(env, {
   jsonMode = false,
   timeoutMs = 40000,
 }) {
-  const apiKey = String(env?.REQUESTY_API_KEY || "").trim();
-  if (!apiKey) {
+  const resolvedApiKey = String(apiKey || env?.REQUESTY_API_KEY || "").trim();
+  if (!resolvedApiKey) {
     return {
       ok: false,
       status: 400,
@@ -62,7 +63,7 @@ export async function callRequestyChat(env, {
   try {
     res = await fetch(`${resolvedBaseUrl}/chat/completions`, {
       method: "POST",
-      headers: buildRequestyHeaders(env, timeoutMs),
+      headers: buildRequestyHeaders(env, resolvedApiKey),
       body: JSON.stringify(bodyPayload),
       signal: controller.signal,
     });
@@ -104,9 +105,10 @@ export async function callRequestyChat(env, {
   };
 }
 
-export async function callRequestyScript(env, builtPrompt, parseFn, { model = "", baseUrl = "" } = {}) {
+export async function callRequestyScript(env, builtPrompt, parseFn, { apiKey = "", model = "", baseUrl = "" } = {}) {
   const chosenModel = String(model || DEFAULT_REQUESTY_MODEL).trim();
   const res = await callRequestyChat(env, {
+    apiKey,
     baseUrl,
     model: chosenModel,
     messages: [
@@ -137,7 +139,7 @@ export async function callRequestyScript(env, builtPrompt, parseFn, { model = ""
   return { ok: true, data: parsed };
 }
 
-export async function enhancePromptWithRequesty(env, { rawPrompt, product, imageDataUrl, aspectRatio, model = "", baseUrl = "" }) {
+export async function enhancePromptWithRequesty(env, { rawPrompt, product, imageDataUrl, aspectRatio, apiKey = "", model = "", baseUrl = "" }) {
   const chosenModel = String(model || DEFAULT_IMAGE_ENHANCE_MODEL).trim();
   const userParts = [
     {
@@ -162,6 +164,7 @@ ${String(rawPrompt || "").slice(0, 3000)}`,
   }
 
   return callRequestyChat(env, {
+    apiKey,
     baseUrl,
     model: chosenModel,
     messages: [

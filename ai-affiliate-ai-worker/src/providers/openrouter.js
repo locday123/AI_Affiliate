@@ -1,7 +1,7 @@
 import { DEFAULT_OPENROUTER_BASE_URL, DEFAULT_OPENROUTER_MODEL } from "../config.js";
 
 export async function callOpenRouterScript(env, product, hashtagsUsed, promptConfig = null, promptsList = [], buildScriptPromptFn, parseScriptJsonFn, options = {}) {
-  const apiKey = env?.OPENROUTER_API_KEY;
+  const apiKey = String(options?.apiKeyOverride || env?.OPENROUTER_API_KEY || "").trim();
   if (!apiKey) {
     return {
       ok: false,

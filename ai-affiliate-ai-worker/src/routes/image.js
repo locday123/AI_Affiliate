@@ -59,7 +59,8 @@ async function enhanceImagePromptWithGemini(env, rawPrompt, product, referenceIm
 
   // Ưu tiên Requesty khi provider là requesty (không gửi nhầm key Requesty sang OpenRouter URL)
   const isRequestySelected = !aiConfig?.provider || aiConfig.provider === "requesty";
-  if (isRequestySelected && env?.REQUESTY_API_KEY) {
+  const requestyKey = String(aiConfig?.requesty_api_key || env?.REQUESTY_API_KEY || "").trim();
+  if (isRequestySelected && requestyKey) {
     const safeRequestyUrl = String(aiConfig?.base_url || "").includes("requesty.ai")
       ? aiConfig.base_url
       : "";
@@ -68,6 +69,7 @@ async function enhanceImagePromptWithGemini(env, rawPrompt, product, referenceIm
       product,
       imageDataUrl,
       aspectRatio,
+      apiKey: requestyKey,
       model: aiConfig?.image_enhance_model || "",
       baseUrl: safeRequestyUrl,
     });
