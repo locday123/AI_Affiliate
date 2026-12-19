@@ -50,6 +50,44 @@ export default function ElevenLabsAccountsPanel({ active, onNotify }) {
   const [editing, setEditing] = useState(false);
   const [elUsage, setElUsage] = useState(null);
   const [loadingUsage, setLoadingUsage] = useState(false);
+  const [testingId, setTestingId] = useState(null);
+  const [testResults, setTestResults] = useState({});
+
+  const handleTestAccount = async (acc) => {
+    if (Number(acc.is_active) !== 1) {
+      setError(`Hãy bật công tắc tài khoản "${acc.label}" trước khi test.`);
+      return;
+    }
+    setTestingId(acc.id);
+    setError("");
+    try {
+      await aiApi.generateVoice({ account_id: acc.id, text: "Ok" });
+      setTestResults((prev) => ({
+        ...prev,
+        [acc.id]: { status: "ok", message: "Hoạt động tốt" },
+      }));
+      onNotify?.(`Tài khoản "${acc.label}" hoạt động bình thường!`);
+    } catch (err) {
+      const msg = String(err?.message || "Lỗi không xác định");
+      const lower = msg.toLowerCase();
+      const isBlocked =
+        lower.includes("unusual activity") ||
+        lower.includes("detected_unusual_activity") ||
+        lower.includes("free tier access has been disabled");
+      const isPaidVoice = lower.includes("paid_plan_required") || lower.includes("library voices");
+      const shortMsg = isBlocked
+        ? "Bị khóa Free Tier (Unusual activity)"
+        : isPaidVoice
+        ? "Voice Library cần gói trả phí (402)"
+        : msg.slice(0, 120);
+      setTestResults((prev) => ({
+        ...prev,
+        [acc.id]: { status: isBlocked ? "blocked" : "error", message: shortMsg },
+      }));
+    } finally {
+      setTestingId(null);
+    }
+  };
 
   const loadUsage = useCallback(async () => {
     setLoadingUsage(true);
@@ -320,9 +358,40 @@ export default function ElevenLabsAccountsPanel({ active, onNotify }) {
                       </Stack>
                     );
                   })()}
+                  {testResults[acc.id] && (
+                    <Box mt={0.5}>
+                      <Chip
+                        size="small"
+                        label={testResults[acc.id].message}
+                        color={testResults[acc.id].status === "ok" ? "success" : "error"}
+                        variant={testResults[acc.id].status === "blocked" ? "filled" : "outlined"}
+                        sx={{ height: 18, fontSize: "0.64rem" }}
+                      />
+                    </Box>
+                  )}
                 </Box>
 
                 <Stack direction="row" alignItems="center" spacing={0.25}>
+                  <Tooltip title={Number(acc.is_active) === 1 ? "Test tạo thử 2 ký tự ('Ok')" : "Bật tài khoản để test"}>
+                    <span>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        disabled={testingId !== null || Number(acc.is_active) !== 1}
+                        onClick={() => handleTestAccount(acc)}
+                        sx={{
+                          minWidth: 0,
+                          px: 1,
+                          py: 0.25,
+                          fontSize: "0.68rem",
+                          height: 24,
+                          mr: 0.25,
+                        }}
+                      >
+                        {testingId === acc.id ? <CircularProgress size={12} /> : "Test"}
+                      </Button>
+                    </span>
+                  </Tooltip>
                   <Switch
                     size="small"
                     checked={Number(acc.is_active) === 1}
