@@ -100,6 +100,13 @@ export const d1Api = {
     }),
   // Xem lịch sử snapshot crawl của sản phẩm
   getProductSnapshots: (productId) => request(`/api/products/${productId}/snapshots`),
+  // Cấu hình model AI dùng chung lưu trong D1 (bảng ai_config)
+  getAiConfig: () => request("/api/ai-config"),
+  updateAiConfig: (payload) =>
+    request("/api/ai-config", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
   // Cấu hình tự động lên lịch 24h lưu trong D1
   getAuto24hConfig: () => request("/api/auto-24h/config"),
   updateAuto24hConfig: (payload) =>

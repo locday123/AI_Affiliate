@@ -1,6 +1,7 @@
 import { DEFAULT_CF_IMAGE_MODEL } from "../config.js";
 import { jsonOk, jsonError, jsonErrorWithMeta, arrayBufferToBase64 } from "../lib/response.js";
 import { aspectRatioToDimensions, fetchImageAsBlob, fetchImageAsDataUrl } from "../lib/media.js";
+import { loadAiConfig } from "../lib/aiConfig.js";
 import { loadManagedCfAccounts, resolveCfGatewayCredentials } from "../lib/cfAccounts.js";
 import { enhancePromptWithRequesty } from "../providers/requesty.js";
 import { isFlux2Model, runCfWorkersAiRest, estimateCfNeurons, isCfQuotaError } from "../providers/workersAi.js";
@@ -47,7 +48,7 @@ function buildFinalImagePrompt(product, script, promptConfig, extraPrompt) {
 }
 
 
-async function enhanceImagePromptWithGemini(env, rawPrompt, product, referenceImageUrl, aspectRatio, accountMode = "") {
+async function enhanceImagePromptWithGemini(env, rawPrompt, product, referenceImageUrl, aspectRatio, accountMode = "", aiConfig = null) {
   const safeFallback = (note = null) => ({
     prompt: String(rawPrompt || "").trim().slice(0, 1950),
     enhanced: false,
@@ -63,6 +64,8 @@ async function enhanceImagePromptWithGemini(env, rawPrompt, product, referenceIm
       product,
       imageDataUrl,
       aspectRatio,
+      model: aiConfig?.image_enhance_model || "",
+      baseUrl: aiConfig?.base_url || "",
     });
     if (rqRes.ok) {
       const text = String(rqRes.rawText || "").replace(/^["'`]+|["'`]+$/g, "").trim();
@@ -113,7 +116,7 @@ async function enhanceImagePromptWithGemini(env, rawPrompt, product, referenceIm
       method: "POST",
       headers,
       body: JSON.stringify({
-        model: "google/gemini-3.1-flash-lite",
+        model: aiConfig?.image_enhance_model || "google/gemini-3.1-flash-lite",
         messages: [
           {
             role: "system",
@@ -172,16 +175,17 @@ export async function handleGenerateImage(env, body) {
   const rawImagePrompt = buildFinalImagePrompt(product, script, promptConfig, extraPrompt);
   const rawModeForEnhance = String(body?.account_mode || "auto").trim().toLowerCase();
   const shouldEnhancePrompt = body?.enhance_prompt !== false;
+  const aiConfig = await loadAiConfig(env);
   const enhancedInfo = shouldEnhancePrompt
-    ? await enhanceImagePromptWithGemini(env, rawImagePrompt, product, referenceImageUrl, aspectRatio, rawModeForEnhance)
+    ? await enhanceImagePromptWithGemini(env, rawImagePrompt, product, referenceImageUrl, aspectRatio, rawModeForEnhance, aiConfig)
     : { prompt: rawImagePrompt.slice(0, 1950), enhanced: false, note: null };
   const finalPrompt = enhancedInfo.prompt;
 
   // Chỉ nhận slug Cloudflare Workers AI (@cf/...), mặc định flux-1-schnell (172.8 Neurons/ảnh ở steps=4)
-  const rawPromptModel = String(body?.model || promptConfig?.model_name || "").trim();
+  const rawPromptModel = String(body?.model || promptConfig?.model_name || aiConfig?.image_model || "").trim();
   const modelId = rawPromptModel.startsWith("@cf/")
     ? rawPromptModel
-    : String(env?.CF_IMAGE_MODEL || DEFAULT_CF_IMAGE_MODEL).trim();
+    : String(aiConfig?.image_model || env?.CF_IMAGE_MODEL || DEFAULT_CF_IMAGE_MODEL).trim();
 
   const { accounts: managedAccounts, error: loadAccErr } = await loadManagedCfAccounts(env);
   const rawMode = String(body?.account_mode || "auto").trim().toLowerCase();

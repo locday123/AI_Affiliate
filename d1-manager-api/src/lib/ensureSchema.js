@@ -187,5 +187,30 @@ export async function ensureSchema(env) {
     // Bỏ qua nếu bảng chưa tồn tại hoặc cột đã được thêm đồng thời
   }
 
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS ai_config (
+      id INTEGER PRIMARY KEY,
+      provider TEXT NOT NULL DEFAULT 'requesty',
+      base_url TEXT NOT NULL DEFAULT 'https://router.us.requesty.ai/v1',
+      default_model TEXT NOT NULL DEFAULT 'google/gemini-4-hydrogen',
+      image_enhance_model TEXT NOT NULL DEFAULT 'google/gemini-3.1-flash-lite',
+      image_model TEXT NOT NULL DEFAULT '@cf/black-forest-labs/flux-1-schnell',
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`
+  ).run();
+
+  await env.DB.prepare(
+    `INSERT OR IGNORE INTO ai_config (
+      id, provider, base_url, default_model, image_enhance_model, image_model
+    ) VALUES (
+      1,
+      'requesty',
+      'https://router.us.requesty.ai/v1',
+      'google/gemini-4-hydrogen',
+      'google/gemini-3.1-flash-lite',
+      '@cf/black-forest-labs/flux-1-schnell'
+    )`
+  ).run();
+
   schemaEnsured = true;
 }

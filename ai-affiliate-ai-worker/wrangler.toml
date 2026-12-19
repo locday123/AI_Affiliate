@@ -6,20 +6,13 @@ compatibility_date = "2026-03-01"
 binding = "AI"
 
 [vars]
-# Provider CHÍNH: Requesty (US region — không bị Google chặn vùng HKG)
-REQUESTY_BASE_URL = "https://router.us.requesty.ai/v1"
-REQUESTY_MODEL = "google/gemini-4-hydrogen"
-REQUESTY_IMAGE_ENHANCE_MODEL = "google/gemini-3.1-flash-lite"
-
-# Dự phòng (nếu cần):
+# Model AI (default_model, image_enhance_model, image_model, base_url) được lưu trong D1 (bảng ai_config)
+# Không cần sửa biến môi trường ở đây khi đổi model!
 CF_AI_GATEWAY_ID = "ai-google-gateway"
-CF_AI_GATEWAY_MODEL = "google/gemini-4-hydrogen"
-OPENROUTER_MODEL = "google/gemini-4-hydrogen"
 
-# Voice & Image
+# Voice mặc định
 ELEVENLABS_VOICE_ID = "EXAVITQu4vr4xnSDxMaL"
 ELEVENLABS_MODEL_ID = "eleven_multilingual_v2"
-CF_IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell"
 
 # Secrets (nhập qua CLI hoặc Cloudflare Dashboard, không ghi vào file source):
 # npx wrangler secret put REQUESTY_API_KEY

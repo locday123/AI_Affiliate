@@ -1,4 +1,5 @@
 import { jsonOk, jsonError } from "../lib/response.js";
+import { loadAiConfig } from "../lib/aiConfig.js";
 import { callRequestyScript } from "../providers/requesty.js";
 import { callCloudflareAiGatewayScript } from "../providers/cfGateway.js";
 import { callOpenRouterScript } from "../providers/openrouter.js";
@@ -197,6 +198,10 @@ export async function handleGenerateScript(env, body) {
   const accountMode = String(body?.account_mode || body?.cf_account_mode || "").trim();
   const builtPrompt = buildScriptPrompt(product, hashtagsUsed, promptConfig, promptsList);
 
+  // Đọc cấu hình model chung từ D1 (bảng ai_config)
+  const aiConfig = await loadAiConfig(env);
+  const effectiveModel = String(body?.model_name || promptConfig?.model_name || aiConfig.default_model || "").trim();
+
   // Thứ tự ưu tiên provider: Requesty (US, không bị lỗi location HKG) -> OpenRouter -> Cloudflare AI Gateway
   let aiRes;
   if (env?.REQUESTY_API_KEY) {
@@ -204,7 +209,7 @@ export async function handleGenerateScript(env, body) {
       env,
       builtPrompt,
       (rawText, label) => parseScriptJson(rawText, product, hashtagsUsed, label),
-      promptConfig?.model_name || ""
+      { model: effectiveModel, baseUrl: aiConfig.base_url }
     );
   } else if (env?.OPENROUTER_API_KEY) {
     aiRes = await callOpenRouterScript(

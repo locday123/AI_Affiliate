@@ -15,6 +15,7 @@ import {
 } from "./routes/products.js";
 import { handleGetVideoImages, handleSyncVideoImages } from "./routes/videoImages.js";
 import { handleGetAiUsageToday, handleLogAiUsage } from "./routes/aiUsage.js";
+import { handleGetAiConfig, handleUpdateAiConfig } from "./routes/aiConfig.js";
 import {
   handleCreateCfAccount,
   handleDeleteCfAccount,
@@ -54,8 +55,19 @@ export default {
         return jsonOk({
           service: "ai-affiliate-server",
           database: "ai_affiliate",
-          version: "v17",
+          version: "v18",
         });
+      }
+
+      // Cấu hình model AI dùng chung lưu trong D1: GET / PUT / PATCH /api/ai-config
+      if (path === "/api/ai-config") {
+        if (request.method === "GET") {
+          return handleGetAiConfig(env);
+        }
+        if (request.method === "PUT" || request.method === "PATCH") {
+          const body = await request.json();
+          return handleUpdateAiConfig(env, body);
+        }
       }
 
       // Cấu hình tự động lên lịch 24h lưu trong D1: GET / PUT / PATCH /api/auto-24h/config

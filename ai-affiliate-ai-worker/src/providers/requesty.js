@@ -18,6 +18,7 @@ function buildRequestyHeaders(env, timeoutMs = 35000) {
 }
 
 export async function callRequestyChat(env, {
+  baseUrl = null,
   model,
   messages,
   maxTokens = 2048,
@@ -36,10 +37,10 @@ export async function callRequestyChat(env, {
     };
   }
 
-  const baseUrl = String(env?.REQUESTY_BASE_URL || DEFAULT_REQUESTY_BASE_URL)
+  const resolvedBaseUrl = String(baseUrl || env?.REQUESTY_BASE_URL || DEFAULT_REQUESTY_BASE_URL)
     .trim()
     .replace(/\/+$/, "");
-  const chosenModel = String(model || env?.REQUESTY_MODEL || DEFAULT_REQUESTY_MODEL).trim();
+  const chosenModel = String(model || DEFAULT_REQUESTY_MODEL).trim();
 
   const bodyPayload = {
     model: chosenModel,
@@ -59,7 +60,7 @@ export async function callRequestyChat(env, {
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   let res;
   try {
-    res = await fetch(`${baseUrl}/chat/completions`, {
+    res = await fetch(`${resolvedBaseUrl}/chat/completions`, {
       method: "POST",
       headers: buildRequestyHeaders(env, timeoutMs),
       body: JSON.stringify(bodyPayload),
@@ -103,16 +104,17 @@ export async function callRequestyChat(env, {
   };
 }
 
-export async function callRequestyScript(env, builtPrompt, parseFn, modelOverride = "") {
-  const model = String(modelOverride || env?.REQUESTY_MODEL || DEFAULT_REQUESTY_MODEL).trim();
+export async function callRequestyScript(env, builtPrompt, parseFn, { model = "", baseUrl = "" } = {}) {
+  const chosenModel = String(model || DEFAULT_REQUESTY_MODEL).trim();
   const res = await callRequestyChat(env, {
-    model,
+    baseUrl,
+    model: chosenModel,
     messages: [
       { role: "system", content: builtPrompt.systemPrompt },
       { role: "user", content: builtPrompt.userPrompt },
     ],
     maxTokens: builtPrompt.wantsLongScript ? 4096 : 2048,
-    reasoningEffort: /^google\/gemini-4/i.test(model) ? "low" : null,
+    reasoningEffort: /^google\/gemini-4/i.test(chosenModel) ? "low" : null,
     jsonMode: true,
     timeoutMs: 40000,
   });
@@ -135,8 +137,8 @@ export async function callRequestyScript(env, builtPrompt, parseFn, modelOverrid
   return { ok: true, data: parsed };
 }
 
-export async function enhancePromptWithRequesty(env, { rawPrompt, product, imageDataUrl, aspectRatio }) {
-  const model = String(env?.REQUESTY_IMAGE_ENHANCE_MODEL || DEFAULT_IMAGE_ENHANCE_MODEL).trim();
+export async function enhancePromptWithRequesty(env, { rawPrompt, product, imageDataUrl, aspectRatio, model = "", baseUrl = "" }) {
+  const chosenModel = String(model || DEFAULT_IMAGE_ENHANCE_MODEL).trim();
   const userParts = [
     {
       type: "text",
@@ -160,7 +162,8 @@ ${String(rawPrompt || "").slice(0, 3000)}`,
   }
 
   return callRequestyChat(env, {
-    model,
+    baseUrl,
+    model: chosenModel,
     messages: [
       {
         role: "system",
