@@ -5,7 +5,7 @@ const DEFAULT_AI_CONFIG = {
   id: 1,
   provider: "openrouter",
   base_url: "https://openrouter.ai/api/v1",
-  default_model: "google/gemini-4-hydrogen",
+  default_model: "google/gemini-3.1-flash-lite",
   image_enhance_model: "google/gemini-3.1-flash-lite",
   image_model: "@cf/black-forest-labs/flux-1-schnell",
 };
@@ -25,7 +25,7 @@ export async function ensureAiConfigTable(env) {
       id INTEGER PRIMARY KEY,
       provider TEXT NOT NULL DEFAULT 'openrouter',
       base_url TEXT NOT NULL DEFAULT 'https://openrouter.ai/api/v1',
-      default_model TEXT NOT NULL DEFAULT 'google/gemini-4-hydrogen',
+      default_model TEXT NOT NULL DEFAULT 'google/gemini-3.1-flash-lite',
       image_enhance_model TEXT NOT NULL DEFAULT 'google/gemini-3.1-flash-lite',
       image_model TEXT NOT NULL DEFAULT '@cf/black-forest-labs/flux-1-schnell',
       requesty_key_encrypted TEXT,
