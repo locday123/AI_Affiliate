@@ -33,7 +33,6 @@ export async function callOpenRouterScript(env, product, hashtagsUsed, promptCon
     headers,
     body: JSON.stringify({
       model,
-      "plugins": [{ "id": "web" }],
       messages: [
         {
           role: "system",
