@@ -9,15 +9,11 @@ binding = "AI"
 # Model AI & API Keys (OpenRouter / FreeModel) được lưu mã hóa AES-GCM trong D1 (bảng ai_config)
 ELEVENLABS_VOICE_ID = "EXAVITQu4vr4xnSDxMaL"
 ELEVENLABS_MODEL_ID = "eleven_multilingual_v2"
-# Gemini API trực tiếp + Google Search Grounding (dùng cho POST /api/ai/release-date)
-GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 # Secret bắt buộc trên Cloudflare Dashboard:
 # npx wrangler secret put CF_TOKEN_ENCRYPTION_KEY
 # (Tùy chọn nếu dùng tạo giọng đọc):
 # npx wrangler secret put ELEVENLABS_API_KEY
-# (Dùng Google Search Grounding trực tiếp trên Gemini Paid Tier):
-# npx wrangler secret put GEMINI_API_KEY
 
 [[services]]
 binding = "D1_API"

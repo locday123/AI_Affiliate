@@ -2,7 +2,6 @@ import {
   WORKER_VERSION,
   DEFAULT_OPENROUTER_MODEL,
   DEFAULT_ELEVENLABS_VOICE_ID,
-  DEFAULT_GEMINI_GROUNDING_MODEL,
 } from "./config.js";
 import { applyCorsHeaders, jsonOk, jsonError } from "./lib/response.js";
 import { loadAiConfig } from "./lib/aiConfig.js";
@@ -48,8 +47,6 @@ export default {
         image_provider: "cloudflare-workers-ai",
         has_ai_binding: Boolean(env?.AI),
         has_cf_d1_encryption_key: Boolean(env?.CF_TOKEN_ENCRYPTION_KEY),
-        has_gemini_key: Boolean(env?.GEMINI_API_KEY),
-        gemini_model: String(env?.GEMINI_MODEL || DEFAULT_GEMINI_GROUNDING_MODEL),
         has_elevenlabs_key: Boolean(env?.ELEVENLABS_API_KEY),
         default_voice_id: env?.ELEVENLABS_VOICE_ID || DEFAULT_ELEVENLABS_VOICE_ID,
       });
