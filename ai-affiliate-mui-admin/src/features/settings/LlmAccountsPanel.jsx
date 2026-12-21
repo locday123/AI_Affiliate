@@ -21,7 +21,6 @@ import VisibilityOffOutlinedIcon from "@mui/icons-material/VisibilityOffOutlined
 import { d1Api } from "../../services/d1Api.js";
 
 const DEFAULT_URLS = {
-  requesty: "https://router.us.requesty.ai/v1",
   openrouter: "https://openrouter.ai/api/v1",
   freemodel: "https://freemodel.in/v1",
 };
@@ -29,8 +28,8 @@ const DEFAULT_URLS = {
 const EMPTY_FORM = {
   id: null,
   label: "",
-  provider: "requesty",
-  base_url: "https://router.us.requesty.ai/v1",
+  provider: "openrouter",
+  base_url: "https://openrouter.ai/api/v1",
   default_model: "",
   api_key: "",
   priority: 10,
@@ -133,7 +132,7 @@ export default function LlmAccountsPanel({ active, onNotify }) {
   return (
     <Stack spacing={2}>
       <Typography variant="caption" color="text.secondary">
-        Thêm nhiều key Requesty hoặc OpenRouter (mã hóa AES-GCM). Khi tạo kịch bản, Worker ưu tiên số
+        Thêm nhiều key OpenRouter hoặc FreeModel (mã hóa AES-GCM). Khi tạo kịch bản, Worker ưu tiên số
         Priority nhỏ nhất và <strong>tự động chuyển sang tài khoản tiếp theo</strong> nếu hết token / 402 / 403 / 429.
       </Typography>
 
@@ -159,7 +158,7 @@ export default function LlmAccountsPanel({ active, onNotify }) {
           }}
         >
           <Typography variant="caption" color="text.secondary">
-            Chưa có tài khoản LLM nào. Bấm thêm bên dưới để cấu hình Requesty hoặc OpenRouter.
+            Chưa có tài khoản LLM nào. Bấm thêm bên dưới để cấu hình OpenRouter hoặc FreeModel.
           </Typography>
         </Box>
       ) : (
@@ -213,8 +212,8 @@ export default function LlmAccountsPanel({ active, onNotify }) {
                       setForm({
                         id: acc.id,
                         label: acc.label,
-                        provider: acc.provider || "requesty",
-                        base_url: acc.base_url || DEFAULT_URLS[acc.provider || "requesty"],
+                        provider: acc.provider || "openrouter",
+                        base_url: acc.base_url || DEFAULT_URLS[acc.provider || "openrouter"],
                         default_model: acc.default_model || "",
                         api_key: "",
                         priority: acc.priority ?? 10,
@@ -254,7 +253,7 @@ export default function LlmAccountsPanel({ active, onNotify }) {
               fullWidth
               value={form.label}
               onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))}
-              placeholder="VD: Requesty Free #1"
+              placeholder="VD: OpenRouter #1"
             />
             <TextField
               label="Priority"
@@ -285,7 +284,6 @@ export default function LlmAccountsPanel({ active, onNotify }) {
               }));
             }}
           >
-            <MenuItem value="requesty">Requesty (Endpoint US)</MenuItem>
             <MenuItem value="openrouter">OpenRouter</MenuItem>
             <MenuItem value="freemodel">FreeModel (freemodel.in · 1M Free/tháng)</MenuItem>
           </TextField>

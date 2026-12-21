@@ -3,14 +3,14 @@ import { jsonError, jsonOk } from "../lib/response.js";
 
 const DEFAULT_AI_CONFIG = {
   id: 1,
-  provider: "requesty",
-  base_url: "https://router.us.requesty.ai/v1",
+  provider: "openrouter",
+  base_url: "https://openrouter.ai/api/v1",
   default_model: "google/gemini-4-hydrogen",
   image_enhance_model: "google/gemini-3.1-flash-lite",
   image_model: "@cf/black-forest-labs/flux-1-schnell",
 };
 
-const ALLOWED_PROVIDERS = new Set(["requesty", "openrouter"]);
+const ALLOWED_PROVIDERS = new Set(["openrouter"]);
 
 const EXTRA_KEY_COLUMNS = [
   { name: "requesty_key_encrypted", def: "TEXT" },
@@ -23,8 +23,8 @@ export async function ensureAiConfigTable(env) {
   await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS ai_config (
       id INTEGER PRIMARY KEY,
-      provider TEXT NOT NULL DEFAULT 'requesty',
-      base_url TEXT NOT NULL DEFAULT 'https://router.us.requesty.ai/v1',
+      provider TEXT NOT NULL DEFAULT 'openrouter',
+      base_url TEXT NOT NULL DEFAULT 'https://openrouter.ai/api/v1',
       default_model TEXT NOT NULL DEFAULT 'google/gemini-4-hydrogen',
       image_enhance_model TEXT NOT NULL DEFAULT 'google/gemini-3.1-flash-lite',
       image_model TEXT NOT NULL DEFAULT '@cf/black-forest-labs/flux-1-schnell',
@@ -74,8 +74,6 @@ function sanitizePublicRow(row) {
     default_model: src.default_model || DEFAULT_AI_CONFIG.default_model,
     image_enhance_model: src.image_enhance_model || DEFAULT_AI_CONFIG.image_enhance_model,
     image_model: src.image_model || DEFAULT_AI_CONFIG.image_model,
-    has_requesty_key: Boolean(src.requesty_key_encrypted),
-    requesty_key_hint: src.requesty_key_hint || null,
     has_openrouter_key: Boolean(src.openrouter_key_encrypted),
     openrouter_key_hint: src.openrouter_key_hint || null,
     updated_at: src.updated_at || null,
@@ -114,16 +112,8 @@ export async function handleInternalGetAiConfig(request, env) {
   ).first();
 
   const pub = sanitizePublicRow(row);
-  let requesty_api_key = "";
   let openrouter_api_key = "";
 
-  if (row?.requesty_key_encrypted) {
-    try {
-      requesty_api_key = await decryptSecret(row.requesty_key_encrypted, expectedKey);
-    } catch {
-      requesty_api_key = "";
-    }
-  }
   if (row?.openrouter_key_encrypted) {
     try {
       openrouter_api_key = await decryptSecret(row.openrouter_key_encrypted, expectedKey);
@@ -134,7 +124,6 @@ export async function handleInternalGetAiConfig(request, env) {
 
   return jsonOk({
     ...pub,
-    requesty_api_key,
     openrouter_api_key,
   });
 }
@@ -175,16 +164,8 @@ export async function handleUpdateAiConfig(env, body = {}) {
       ? String(body.image_model).trim() || DEFAULT_AI_CONFIG.image_model
       : current.image_model;
 
-  let requesty_key_encrypted = current.requesty_key_encrypted || null;
-  let requesty_key_hint = current.requesty_key_hint || null;
-  if (body.clear_requesty_key === true) {
-    requesty_key_encrypted = null;
-    requesty_key_hint = null;
-  } else if (typeof body.requesty_api_key === "string" && body.requesty_api_key.trim()) {
-    const clean = body.requesty_api_key.trim();
-    requesty_key_encrypted = await encryptSecret(clean, env?.CF_TOKEN_ENCRYPTION_KEY);
-    requesty_key_hint = maskToken(clean);
-  }
+  const requesty_key_encrypted = null;
+  const requesty_key_hint = null;
 
   let openrouter_key_encrypted = current.openrouter_key_encrypted || null;
   let openrouter_key_hint = current.openrouter_key_hint || null;

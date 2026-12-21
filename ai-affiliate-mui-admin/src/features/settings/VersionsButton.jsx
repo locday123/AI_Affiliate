@@ -75,7 +75,6 @@ export default function VersionsButton() {
         provider: d.ai_config?.provider || d.ai_provider || "unknown",
         source: d.ai_config_source || "default",
         model: d.ai_config?.default_model || null,
-        hasRequestyKey: Boolean(d.has_requesty_key),
         hasOpenrouterKey: Boolean(d.has_openrouter_key),
       });
     } else {
@@ -237,12 +236,6 @@ export default function VersionsButton() {
 
             {aiHealth.status === "ok" && (
               <Stack direction="row" spacing={1} flexWrap="wrap" pt={0.5}>
-                <Chip
-                  size="small"
-                  variant="outlined"
-                  color={aiHealth.hasRequestyKey ? "success" : "default"}
-                  label={`Requesty Key: ${aiHealth.hasRequestyKey ? "Có" : "Chưa có"}`}
-                />
                 <Chip
                   size="small"
                   variant="outlined"

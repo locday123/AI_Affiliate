@@ -1,7 +1,5 @@
-export const WORKER_VERSION = "v42";
+export const WORKER_VERSION = "v43";
 
-export const DEFAULT_REQUESTY_BASE_URL = "https://router.us.requesty.ai/v1";
-export const DEFAULT_REQUESTY_MODEL = "google/gemini-4-hydrogen";
 export const DEFAULT_IMAGE_ENHANCE_MODEL = "google/gemini-3.1-flash-lite";
 
 export const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";

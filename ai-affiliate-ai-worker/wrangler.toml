@@ -6,7 +6,7 @@ compatibility_date = "2026-03-01"
 binding = "AI"
 
 [vars]
-# Model AI & API Keys (Requesty / OpenRouter) được lưu mã hóa AES-GCM trong D1 (bảng ai_config)
+# Model AI & API Keys (OpenRouter / FreeModel) được lưu mã hóa AES-GCM trong D1 (bảng ai_config)
 ELEVENLABS_VOICE_ID = "EXAVITQu4vr4xnSDxMaL"
 ELEVENLABS_MODEL_ID = "eleven_multilingual_v2"
 

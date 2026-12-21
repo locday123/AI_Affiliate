@@ -1,8 +1,7 @@
 import { jsonOk, jsonError } from "../lib/response.js";
-import { DEFAULT_REQUESTY_BASE_URL, DEFAULT_OPENROUTER_BASE_URL , DEFAULT_FREEMODEL_BASE_URL } from "../config.js";
+import { DEFAULT_OPENROUTER_BASE_URL, DEFAULT_FREEMODEL_BASE_URL } from "../config.js";
 import { loadAiConfig } from "../lib/aiConfig.js";
 import { loadManagedLlmAccounts } from "../lib/llmAccounts.js";
-import { callRequestyScript } from "../providers/requesty.js";
 import { callOpenRouterScript } from "../providers/openrouter.js";
 
 function buildFallbackScript(product, hashtagsUsed, extra = {}) {
@@ -209,43 +208,34 @@ export async function handleGenerateScript(env, body) {
   ]);
 
   const requestedModel = String(body?.model_name || promptConfig?.model_name || aiConfig.default_model || "").trim();
-  const preferredProvider = String(aiConfig.provider || "requesty").trim().toLowerCase();
+  const preferredProvider = String(aiConfig.provider || "openrouter").trim().toLowerCase();
 
-  // Xây danh sách candidate theo thứ tự ưu tiên:
+  // Xây danh sách candidate theo thứ tự ưu tiên (chỉ OpenRouter / FreeModel, đã gỡ Requesty):
   // 1) Toàn bộ tài khoản đang bật trong bảng llm_accounts (sắp theo priority ASC)
-  const candidates = llmPool.map((acc) => ({
-    label: acc.label,
-    provider: String(acc.provider || "requesty").toLowerCase(),
-    baseUrl:
-      acc.base_url ||
-      (acc.provider === "openrouter"
-        ? DEFAULT_OPENROUTER_BASE_URL
-        : acc.provider === "freemodel"
-        ? DEFAULT_FREEMODEL_BASE_URL
-        : DEFAULT_REQUESTY_BASE_URL),
-    apiKey: acc.api_key,
-    model: String(acc.default_model || requestedModel || "").trim(),
-  }));
+  const candidates = llmPool
+    .filter((acc) => String(acc.provider || "openrouter").toLowerCase() !== "requesty")
+    .map((acc) => ({
+      label: acc.label,
+      provider: String(acc.provider || "openrouter").toLowerCase(),
+      baseUrl:
+        acc.base_url ||
+        (acc.provider === "freemodel"
+          ? DEFAULT_FREEMODEL_BASE_URL
+          : DEFAULT_OPENROUTER_BASE_URL),
+      apiKey: acc.api_key,
+      model: String(acc.default_model || requestedModel || "").trim(),
+    }));
 
-  // 2) Fallback về key đơn trong ai_config hoặc env secret nếu llm_accounts chưa có TK nào
+  // 2) Fallback về key đơn OpenRouter trong ai_config hoặc env secret nếu llm_accounts chưa có TK nào
   if (candidates.length === 0) {
-    const rqKey = String(aiConfig.requesty_api_key || env?.REQUESTY_API_KEY || "").trim();
     const orKey = String(aiConfig.openrouter_api_key || env?.OPENROUTER_API_KEY || "").trim();
-    const rqBase = String(aiConfig.base_url || "").includes("requesty.ai") ? aiConfig.base_url : DEFAULT_REQUESTY_BASE_URL;
     const orBase = String(aiConfig.base_url || "").includes("openrouter.ai") ? aiConfig.base_url : DEFAULT_OPENROUTER_BASE_URL;
-
-    if (preferredProvider === "openrouter") {
-      if (orKey) candidates.push({ label: "OpenRouter (ai_config)", provider: "openrouter", baseUrl: orBase, apiKey: orKey, model: requestedModel });
-      if (rqKey) candidates.push({ label: "Requesty (dự phòng)", provider: "requesty", baseUrl: rqBase, apiKey: rqKey, model: requestedModel });
-    } else {
-      if (rqKey) candidates.push({ label: "Requesty (ai_config)", provider: "requesty", baseUrl: rqBase, apiKey: rqKey, model: requestedModel });
-      if (orKey) candidates.push({ label: "OpenRouter (dự phòng)", provider: "openrouter", baseUrl: orBase, apiKey: orKey, model: requestedModel });
-    }
+    if (orKey) candidates.push({ label: "OpenRouter (ai_config)", provider: "openrouter", baseUrl: orBase, apiKey: orKey, model: requestedModel });
   }
 
   if (candidates.length === 0) {
     return jsonError(
-      "Chưa có tài khoản LLM nào trong D1. Mở Cấu hình AI → tab LLM (Đa TK) để thêm Requesty / OpenRouter API Key.",
+      "Chưa có tài khoản LLM nào trong D1. Mở Cấu hình AI → tab LLM (Đa TK) để thêm OpenRouter API Key.",
       400
     );
   }
@@ -253,26 +243,16 @@ export async function handleGenerateScript(env, body) {
   const errors = [];
   for (let i = 0; i < candidates.length; i++) {
     const acc = candidates[i];
-    let aiRes;
-    if (acc.provider === "openrouter") {
-      aiRes = await callOpenRouterScript(
-        env,
-        product,
-        hashtagsUsed,
-        promptConfig,
-        promptsList,
-        buildScriptPrompt,
-        parseScriptJson,
-        { apiKeyOverride: acc.apiKey, modelOverride: acc.model, baseUrlOverride: acc.baseUrl }
-      );
-    } else {
-      aiRes = await callRequestyScript(
-        env,
-        builtPrompt,
-        (rawText, label) => parseScriptJson(rawText, product, hashtagsUsed, label),
-        { apiKey: acc.apiKey, model: acc.model, baseUrl: acc.baseUrl }
-      );
-    }
+    const aiRes = await callOpenRouterScript(
+      env,
+      product,
+      hashtagsUsed,
+      promptConfig,
+      promptsList,
+      buildScriptPrompt,
+      parseScriptJson,
+      { apiKeyOverride: acc.apiKey, modelOverride: acc.model, baseUrlOverride: acc.baseUrl }
+    );
 
     if (aiRes?.ok) {
       return jsonOk({ ...aiRes.data, account_label: acc.label });

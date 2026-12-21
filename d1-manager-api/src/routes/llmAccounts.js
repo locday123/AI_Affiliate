@@ -1,12 +1,11 @@
 import { decryptSecret, encryptSecret, maskToken } from "../lib/crypto.js";
 import { jsonError, jsonOk } from "../lib/response.js";
 
-const ALLOWED_PROVIDERS = new Set(["requesty", "openrouter", "freemodel"]);
+const ALLOWED_PROVIDERS = new Set(["openrouter", "freemodel"]);
 
 function defaultBaseUrl(provider) {
-  if (provider === "openrouter") return "https://openrouter.ai/api/v1";
   if (provider === "freemodel") return "https://freemodel.in/v1";
-  return "https://router.us.requesty.ai/v1";
+  return "https://openrouter.ai/api/v1";
 }
 
 async function ensureLlmAccountsTable(env) {
@@ -14,8 +13,8 @@ async function ensureLlmAccountsTable(env) {
     `CREATE TABLE IF NOT EXISTS llm_accounts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       label TEXT NOT NULL,
-      provider TEXT NOT NULL DEFAULT 'requesty',
-      base_url TEXT NOT NULL DEFAULT 'https://router.us.requesty.ai/v1',
+      provider TEXT NOT NULL DEFAULT 'openrouter',
+      base_url TEXT NOT NULL DEFAULT 'https://openrouter.ai/api/v1',
       default_model TEXT,
       key_encrypted TEXT NOT NULL,
       key_hint TEXT NOT NULL,
@@ -35,7 +34,7 @@ function sanitizeRow(row) {
   return {
     id: row.id,
     label: row.label,
-    provider: row.provider || "requesty",
+    provider: row.provider || "openrouter",
     base_url: row.base_url || defaultBaseUrl(row.provider),
     default_model: row.default_model || "",
     key_hint: row.key_hint,
@@ -79,7 +78,7 @@ export async function handleInternalListLlmAccounts(request, env) {
       items.push({
         id: row.id,
         label: row.label,
-        provider: row.provider || "requesty",
+        provider: row.provider || "openrouter",
         base_url: row.base_url || defaultBaseUrl(row.provider),
         default_model: row.default_model || "",
         api_key: apiKey,
@@ -97,8 +96,8 @@ export async function handleCreateLlmAccount(env, body = {}) {
   await ensureLlmAccountsTable(env);
 
   const label = String(body.label || "").trim();
-  const providerRaw = String(body.provider || "requesty").trim().toLowerCase();
-  const provider = ALLOWED_PROVIDERS.has(providerRaw) ? providerRaw : "requesty";
+  const providerRaw = String(body.provider || "openrouter").trim().toLowerCase();
+  const provider = ALLOWED_PROVIDERS.has(providerRaw) ? providerRaw : "openrouter";
   const base_url =
     String(body.base_url || defaultBaseUrl(provider)).trim().replace(/\/+$/, "") ||
     defaultBaseUrl(provider);

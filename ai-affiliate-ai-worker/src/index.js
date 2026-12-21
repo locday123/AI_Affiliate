@@ -11,12 +11,7 @@ import { handleGenerateVoice } from "./routes/voice.js";
 import { handleGetCfUsage, handleGetElevenLabsUsage } from "./routes/usage.js";
 
 function detectActiveProvider(env, aiConfig) {
-  const pref = String(aiConfig?.provider || "").toLowerCase();
-  const hasRq = Boolean(aiConfig?.requesty_api_key || aiConfig?.has_requesty_key || env?.REQUESTY_API_KEY);
   const hasOr = Boolean(aiConfig?.openrouter_api_key || aiConfig?.has_openrouter_key || env?.OPENROUTER_API_KEY);
-  if (pref === "openrouter" && hasOr) return "openrouter";
-  if (pref === "requesty" && hasRq) return "requesty";
-  if (hasRq) return "requesty";
   if (hasOr) return "openrouter";
   return "unconfigured";
 }
@@ -46,7 +41,6 @@ export default {
           image_model: aiConfig.image_model,
           updated_at: aiConfig.updated_at,
         },
-        has_requesty_key: Boolean(aiConfig.requesty_api_key || aiConfig.has_requesty_key || env?.REQUESTY_API_KEY),
         has_openrouter_key: Boolean(aiConfig.openrouter_api_key || aiConfig.has_openrouter_key || env?.OPENROUTER_API_KEY),
         openrouter_model: aiConfig.default_model || DEFAULT_OPENROUTER_MODEL,
         image_provider: "cloudflare-workers-ai",

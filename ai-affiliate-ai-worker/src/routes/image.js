@@ -4,7 +4,6 @@ import { aspectRatioToDimensions, fetchImageAsBlob, fetchImageAsDataUrl } from "
 import { loadAiConfig } from "../lib/aiConfig.js";
 import { loadManagedLlmAccounts } from "../lib/llmAccounts.js";
 import { loadManagedCfAccounts } from "../lib/cfAccounts.js";
-import { enhancePromptWithRequesty } from "../providers/requesty.js";
 import { isFlux2Model, runCfWorkersAiRest, estimateCfNeurons, isCfQuotaError } from "../providers/workersAi.js";
 
 function renderImagePromptTemplate(template, product = {}, script = {}) {
@@ -49,62 +48,12 @@ function buildFinalImagePrompt(product, script, promptConfig, extraPrompt) {
 }
 
 
-async function enhanceImagePromptWithGemini(env, rawPrompt, product, referenceImageUrl, aspectRatio, _accountMode = "", aiConfig = null) {
-  const safeFallback = (note = null) => ({
+async function enhanceImagePromptWithGemini(_env, rawPrompt) {
+  return {
     prompt: String(rawPrompt || "").trim().slice(0, 1950),
     enhanced: false,
-    note,
-  });
-
-  const { accounts: llmPool } = await loadManagedLlmAccounts(env);
-  const rqCandidates = llmPool
-    .filter((a) => String(a.provider || "").toLowerCase() === "requesty")
-    .map((a) => ({
-      label: a.label,
-      apiKey: a.api_key,
-      baseUrl: a.base_url || "",
-      model: String(aiConfig?.image_enhance_model || a.default_model || "").trim(),
-    }));
-
-  if (rqCandidates.length === 0) {
-    const isRequestySelected = !aiConfig?.provider || aiConfig.provider === "requesty";
-    const singleKey = String(aiConfig?.requesty_api_key || env?.REQUESTY_API_KEY || "").trim();
-    if (isRequestySelected && singleKey) {
-      const safeUrl = String(aiConfig?.base_url || "").includes("requesty.ai") ? aiConfig.base_url : "";
-      rqCandidates.push({
-        label: "Requesty",
-        apiKey: singleKey,
-        baseUrl: safeUrl,
-        model: String(aiConfig?.image_enhance_model || "").trim(),
-      });
-    }
-  }
-
-  if (rqCandidates.length === 0) {
-    return safeFallback(null);
-  }
-
-  const imageDataUrl = await fetchImageAsDataUrl(referenceImageUrl);
-  let lastErr = null;
-  for (const acc of rqCandidates) {
-    const rqRes = await enhancePromptWithRequesty(env, {
-      rawPrompt,
-      product,
-      imageDataUrl,
-      aspectRatio,
-      apiKey: acc.apiKey,
-      model: acc.model,
-      baseUrl: acc.baseUrl,
-    });
-    if (rqRes.ok) {
-      const text = String(rqRes.rawText || "").replace(/^["'`]+|["'`]+$/g, "").trim();
-      if (text) {
-        return { prompt: text.slice(0, 1950), enhanced: true, note: null };
-      }
-    }
-    lastErr = `[${acc.label}] ${rqRes.detail || "Không trả prompt."}`;
-  }
-  return safeFallback(lastErr);
+    note: null,
+  };
 }
 
 export async function handleGenerateImage(env, body) {

@@ -73,7 +73,7 @@ export default {
         return jsonOk({
           service: "ai-affiliate-server",
           database: "ai_affiliate",
-          version: "v27",
+          version: "v28",
         });
       }
 
@@ -145,7 +145,7 @@ export default {
         }
       }
 
-      // Quản lý nhiều tài khoản LLM (Requesty / OpenRouter, API key mã hóa AES-GCM trong D1)
+      // Quản lý nhiều tài khoản LLM (OpenRouter / FreeModel, API key mã hóa AES-GCM trong D1)
       if (path === "/api/llm-accounts/internal" && request.method === "GET") {
         return handleInternalListLlmAccounts(request, env);
       }
