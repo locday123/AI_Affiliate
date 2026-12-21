@@ -33,6 +33,7 @@ export async function callOpenRouterScript(env, product, hashtagsUsed, promptCon
     headers,
     body: JSON.stringify({
       model,
+      "plugins": [{ "id": "web" }],
       messages: [
         {
           role: "system",
@@ -51,7 +52,7 @@ export async function callOpenRouterScript(env, product, hashtagsUsed, promptCon
 
   if (!res.ok) {
     const errText = await res.text();
-    return {
+    return {  
       ok: false,
       status: res.status,
       reason: "openrouter_http_error",
