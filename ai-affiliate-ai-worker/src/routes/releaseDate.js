@@ -6,6 +6,8 @@ import { jsonOk, jsonError } from "../lib/response.js";
 import { loadAiConfig } from "../lib/aiConfig.js";
 import { loadManagedLlmAccounts } from "../lib/llmAccounts.js";
 
+const TAVILY_SEARCH_URL = "https://api.tavily.com/search";
+
 function extractJsonObject(rawText) {
   const txt = String(rawText || "").trim();
   if (!txt) return null;
@@ -28,16 +30,22 @@ function extractJsonObject(rawText) {
   return null;
 }
 
-function buildPromptText(productInput) {
+function buildPromptText(productInput, snippetsText) {
   return [
-    `Tra cứu chính xác ngày ra mắt/mở bán chính thức của sản phẩm công nghệ: "${productInput}".`,
+    `Dựa vào kết quả tìm kiếm web mới nhất từ Tavily dưới đây, hãy xác định chính xác ngày ra mắt/mở bán chính thức của sản phẩm công nghệ: "${productInput}".`,
     `Ưu tiên ngày mở bán chính hãng tại Việt Nam (nếu có) và ngày công bố quốc tế.`,
+    `Nếu kết quả chưa đủ thông tin chắc chắn, ghi "Chưa rõ" và đặt confidence = "low".`,
+    ``,
+    `--- KẾT QUẢ TÌM KIẾM TAVILY ---`,
+    snippetsText || "(Không có kết quả tìm kiếm)",
+    `--- HẾT ---`,
+    ``,
     `Chỉ trả về duy nhất 1 JSON object hợp lệ (không thêm văn bản ngoài JSON) với đúng 5 trường:`,
     `{`,
     `  "product": "Tên dòng sản phẩm chuẩn (bỏ dung lượng/màu/trạng thái cũ)",`,
     `  "release_date": "DD/MM/YYYY hoặc MM/YYYY hoặc Chưa rõ",`,
     `  "announced_date": "Ngày công bố nếu khác ngày mở bán, hoặc chuỗi rỗng",`,
-    `  "note": "Ghi chú ngắn gọn 1 câu bằng tiếng Việt (thị trường VN / quốc tế / ước tính)",`,
+    `  "note": "Ghi chú ngắn gọn 1 câu bằng tiếng Việt (thị trường VN / quốc tế / nguồn)",`,
     `  "confidence": "high | medium | low"`,
     `}`,
   ].join("\n");
@@ -55,7 +63,7 @@ function normalizeResult(parsed, productInput, extra = {}) {
     confidence,
     grounded: Boolean(extra.grounded),
     sources: Array.isArray(extra.sources) ? extra.sources : [],
-    provider: extra.provider || "",
+    provider: "tavily+openrouter",
     model: extra.model || "",
   };
 }
@@ -72,7 +80,6 @@ async function resolveOpenRouterAccount(env) {
       apiKey: orAcc.api_key,
       baseUrl: String(orAcc.base_url || DEFAULT_OPENROUTER_BASE_URL).trim().replace(/\/+$/, ""),
       model: String(orAcc.default_model || aiConfig?.default_model || DEFAULT_OPENROUTER_MODEL).trim(),
-      label: orAcc.label || "OpenRouter (LLM)",
     };
   }
 
@@ -85,14 +92,103 @@ async function resolveOpenRouterAccount(env) {
       apiKey: fallbackKey,
       baseUrl,
       model: String(aiConfig?.default_model || env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL).trim(),
-      label: "OpenRouter (ai_config)",
     };
   }
 
   return null;
 }
 
-async function callOpenRouterReleaseDate(env, acc, promptText, withWebPlugin) {
+async function searchTavily(productInput, tavilyApiKey) {
+  const query = `${productInput} ngày ra mắt mở bán chính hãng Việt Nam release date`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch(TAVILY_SEARCH_URL, {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        Authorization: `Bearer ${tavilyApiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        query,
+        search_depth: "basic",
+        max_results: 5,
+        include_answer: false,
+        topic: "general",
+      }),
+    });
+
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = payload?.detail?.error || payload?.error || `HTTP ${res.status}`;
+      return { ok: false, status: res.status, error: `Lỗi Tavily Search (${res.status}): ${msg}` };
+    }
+
+    const rawResults = Array.isArray(payload?.results) ? payload.results : [];
+    const sources = [];
+    const seen = new Set();
+    const snippetLines = [];
+
+    for (let i = 0; i < rawResults.length; i++) {
+      const item = rawResults[i] || {};
+      const url = String(item.url || "").trim();
+      const title = String(item.title || url || `Nguồn ${i + 1}`).trim();
+      const content = String(item.content || "").replace(/\s+/g, " ").trim().slice(0, 600);
+
+      if (url && /^https?:\/\//i.test(url) && !seen.has(url) && sources.length < 4) {
+        seen.add(url);
+        sources.push({ title, url });
+      }
+      if (content || title) {
+        snippetLines.push(`[${i + 1}] ${title}\nURL: ${url}\nNội dung: ${content}`);
+      }
+    }
+
+    return {
+      ok: true,
+      sources,
+      snippetsText: snippetLines.join("\n\n"),
+      grounded: rawResults.length > 0,
+    };
+  } catch (err) {
+    const msg = err?.name === "AbortError"
+      ? "Tavily Search quá 15s chưa phản hồi (timeout)."
+      : `Lỗi kết nối Tavily Search: ${String(err?.message || err).slice(0, 180)}`;
+    return { ok: false, status: 502, error: msg };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Endpoint riêng cho CPS — dùng Tavily Search (basic = 1 credit) để lấy dữ liệu web mới nhất,
+ * sau đó gọi OpenRouter THUẦN (KHÔNG plugins id:web, KHÔNG :online) để bóc tách JSON 5 trường.
+ * KHÔNG đụng tới /api/ai/generate-script của AI Affiliate Studio.
+ */
+export async function handleLookupReleaseDate(env, body = {}) {
+  const productInput = String(body?.product || body?.title || body?.query || "").trim();
+  if (!productInput) {
+    return jsonError("Thiếu tên sản phẩm (product).", 400);
+  }
+
+  const tavilyApiKey = String(env?.TAVILY_API_KEY || "").trim();
+  if (!tavilyApiKey) {
+    return jsonError("Chưa cấu hình secret TAVILY_API_KEY trên Worker (npx wrangler secret put TAVILY_API_KEY).", 400);
+  }
+
+  const acc = await resolveOpenRouterAccount(env);
+  if (!acc) {
+    return jsonError("Chưa có OPENROUTER_API_KEY trong ai_config / llm_accounts.", 400);
+  }
+
+  // Bước 1: Tìm kiếm web mới nhất bằng Tavily (1 credit basic, không tốn phí OpenRouter web)
+  const tavily = await searchTavily(productInput, tavilyApiKey);
+  if (!tavily.ok) {
+    return jsonError(tavily.error, tavily.status >= 400 ? tavily.status : 502);
+  }
+
+  // Bước 2: Dùng OpenRouter thuần (không bật plugins web) để trích xuất JSON
   const headers = {
     Authorization: `Bearer ${acc.apiKey}`,
     "Content-Type": "application/json",
@@ -102,22 +198,18 @@ async function callOpenRouterReleaseDate(env, acc, promptText, withWebPlugin) {
     headers["HTTP-Referer"] = String(env.OPENROUTER_SITE_URL).trim();
   }
 
-  const body = {
+  const requestBody = {
     model: acc.model,
     messages: [
       {
         role: "system",
-        content: "Bạn là trợ lý tra cứu ngày ra mắt sản phẩm công nghệ. Chỉ trả về đúng 1 JSON object hợp lệ.",
+        content: "Bạn là trợ lý tra cứu ngày ra mắt sản phẩm công nghệ. Chỉ trả về đúng 1 JSON object hợp lệ dựa trên dữ liệu tìm kiếm được cung cấp.",
       },
-      { role: "user", content: promptText },
+      { role: "user", content: buildPromptText(productInput, tavily.snippetsText) },
     ],
     max_tokens: 700,
     response_format: { type: "json_object" },
   };
-
-  if (withWebPlugin) {
-    body.plugins = [{ id: "web", engine: "parallel", mode: "basic", max_results: 5 }];
-  }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
@@ -126,83 +218,29 @@ async function callOpenRouterReleaseDate(env, acc, promptText, withWebPlugin) {
       method: "POST",
       signal: controller.signal,
       headers,
-      body: JSON.stringify(body),
+      body: JSON.stringify(requestBody),
     });
     const payload = await res.json().catch(() => ({}));
     if (!res.ok) {
       const msg = payload?.error?.message || `HTTP ${res.status}`;
-      return { ok: false, status: res.status, detail: `OpenRouter${withWebPlugin ? "+web" : ""} (${res.status}): ${msg}` };
+      return jsonError(`Lỗi OpenRouter (${res.status}): ${msg}`, res.status >= 400 ? res.status : 502);
     }
 
     const msgObj = payload?.choices?.[0]?.message || {};
     const rawText = String(msgObj?.content || "").trim();
     const parsed = extractJsonObject(rawText);
 
-    const sources = [];
-    const seen = new Set();
-    const annotations = Array.isArray(msgObj?.annotations) ? msgObj.annotations : [];
-    for (const ann of annotations) {
-      const url = String(ann?.url_citation?.url || ann?.url || "").trim();
-      const title = String(ann?.url_citation?.title || ann?.title || "").trim();
-      if (!url || !/^https?:\/\//i.test(url) || seen.has(url)) continue;
-      seen.add(url);
-      sources.push({ title: title || url, url });
-      if (sources.length >= 4) break;
-    }
-
-    return {
-      ok: true,
-      data: {
-        parsed: parsed || { note: rawText.slice(0, 180) },
-        sources,
-        grounded: withWebPlugin || sources.length > 0,
-        provider: withWebPlugin ? "openrouter-web" : "openrouter",
-        model: acc.model,
-      },
-    };
+    return jsonOk(normalizeResult(parsed || { note: rawText.slice(0, 180) }, productInput, {
+      sources: tavily.sources,
+      grounded: tavily.grounded,
+      model: acc.model,
+    }));
   } catch (err) {
-    return {
-      ok: false,
-      detail: err?.name === "AbortError" ? "OpenRouter timeout" : `OpenRouter error: ${String(err?.message || err).slice(0, 140)}`,
-    };
+    const msg = err?.name === "AbortError"
+      ? "OpenRouter quá 20s chưa phản hồi (timeout)."
+      : `Lỗi kết nối OpenRouter: ${String(err?.message || err).slice(0, 180)}`;
+    return jsonError(msg, 502);
   } finally {
     clearTimeout(timer);
   }
-}
-
-/**
- * Endpoint riêng cho CPS (KHÔNG đụng tới /api/ai/generate-script của AI Affiliate Studio):
- * 1) Gọi OpenRouter (key sẵn trong llm_accounts / ai_config) kèm riêng plugin web.
- * 2) Nếu OpenRouter plugin web lỗi (vd: 402 thiếu credit search) -> thử lại OpenRouter thường không plugin.
- */
-export async function handleLookupReleaseDate(env, body = {}) {
-  const productInput = String(body?.product || body?.title || body?.query || "").trim();
-  if (!productInput) {
-    return jsonError("Thiếu tên sản phẩm (product).", 400);
-  }
-
-  const promptText = buildPromptText(productInput);
-  const errors = [];
-
-  const orAcc = await resolveOpenRouterAccount(env);
-  if (!orAcc) {
-    return jsonError("Chưa có OPENROUTER_API_KEY trong ai_config / llm_accounts.", 400);
-  }
-
-  const useWeb = body?.web !== false;
-  if (useWeb) {
-    const orWebRes = await callOpenRouterReleaseDate(env, orAcc, promptText, true);
-    if (orWebRes.ok) {
-      return jsonOk(normalizeResult(orWebRes.data.parsed, productInput, orWebRes.data));
-    }
-    errors.push(orWebRes.detail);
-  }
-
-  const orPlainRes = await callOpenRouterReleaseDate(env, orAcc, promptText, false);
-  if (orPlainRes.ok) {
-    return jsonOk(normalizeResult(orPlainRes.data.parsed, productInput, orPlainRes.data));
-  }
-  errors.push(orPlainRes.detail);
-
-  return jsonError(errors.join(" | ") || "Không tra cứu được ngày ra mắt.", 502);
 }
