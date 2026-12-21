@@ -2,6 +2,7 @@ import {
   WORKER_VERSION,
   DEFAULT_OPENROUTER_MODEL,
   DEFAULT_ELEVENLABS_VOICE_ID,
+  DEFAULT_GEMINI_GROUNDING_MODEL,
 } from "./config.js";
 import { applyCorsHeaders, jsonOk, jsonError } from "./lib/response.js";
 import { loadAiConfig } from "./lib/aiConfig.js";
@@ -9,6 +10,7 @@ import { handleGenerateScript } from "./routes/script.js";
 import { handleGenerateImage } from "./routes/image.js";
 import { handleGenerateVoice } from "./routes/voice.js";
 import { handleGetCfUsage, handleGetElevenLabsUsage } from "./routes/usage.js";
+import { handleLookupReleaseDate } from "./routes/releaseDate.js";
 
 function detectActiveProvider(env, aiConfig) {
   const hasOr = Boolean(aiConfig?.openrouter_api_key || aiConfig?.has_openrouter_key || env?.OPENROUTER_API_KEY);
@@ -46,6 +48,8 @@ export default {
         image_provider: "cloudflare-workers-ai",
         has_ai_binding: Boolean(env?.AI),
         has_cf_d1_encryption_key: Boolean(env?.CF_TOKEN_ENCRYPTION_KEY),
+        has_gemini_key: Boolean(env?.GEMINI_API_KEY),
+        gemini_model: String(env?.GEMINI_MODEL || DEFAULT_GEMINI_GROUNDING_MODEL),
         has_elevenlabs_key: Boolean(env?.ELEVENLABS_API_KEY),
         default_voice_id: env?.ELEVENLABS_VOICE_ID || DEFAULT_ELEVENLABS_VOICE_ID,
       });
@@ -79,6 +83,9 @@ export default {
       }
       if (path === "/api/ai/generate-image") {
         return await handleGenerateImage(env, body);
+      }
+      if (path === "/api/ai/release-date") {
+        return await handleLookupReleaseDate(env, body);
       }
       return jsonError(`Không tìm thấy endpoint AI: ${path}`, 404);
     } catch (err) {

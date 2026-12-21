@@ -1,9 +1,10 @@
-export const WORKER_VERSION = "v44";
+export const WORKER_VERSION = "v45";
 
 export const DEFAULT_IMAGE_ENHANCE_MODEL = "google/gemini-3.1-flash-lite";
 
 export const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 export const DEFAULT_OPENROUTER_MODEL = "google/gemini-3.1-flash-lite";
+export const DEFAULT_GEMINI_GROUNDING_MODEL = "gemini-3.5-flash-lite";
 export const DEFAULT_FREEMODEL_BASE_URL = "https://freemodel.in/v1";
 
 export const DEFAULT_CF_IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
