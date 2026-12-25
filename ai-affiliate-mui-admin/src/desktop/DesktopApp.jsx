@@ -3,6 +3,7 @@ import { Alert, CssBaseline, Snackbar, ThemeProvider } from "@mui/material";
 
 import { createAppTheme, getSavedColorMode, saveColorMode } from "../theme.js";
 import { d1Api } from "../services/d1Api.js";
+import { aiApi } from "../services/aiApi.js";
 import DashboardTab from "../features/dashboard/DashboardTab.jsx";
 import ProductsTab from "../features/products/ProductsTab.jsx";
 import HashtagsTab from "../features/hashtags/HashtagsTab.jsx";
@@ -252,6 +253,7 @@ export default function DesktopApp() {
   const [colorMode, setColorMode] = useState(() => getSavedColorMode());
   const [aiConfigOpen, setAiConfigOpen] = useState(false);
   const [viewerItem, setViewerItem] = useState(null);
+  const [creatingScript, setCreatingScript] = useState(false);
   const [products, setProducts] = useState([]);
   const [hashtags, setHashtags] = useState([]);
   const [prompts, setPrompts] = useState([]);
@@ -1159,6 +1161,69 @@ export default function DesktopApp() {
     }
   }, [notify, loadAllData]);
 
+  const handleCreateNewAiScript = useCallback(
+    async (productId) => {
+      if (creatingScript) return;
+      const prod = products.find((p) => String(p.id) === String(productId));
+      if (!prod) {
+        notify("Không tìm thấy sản phẩm trong thư mục này", "error");
+        return;
+      }
+      setCreatingScript(true);
+      try {
+        let tagText = "";
+        try {
+          const tRes = await d1Api.getProductHashtags(prod.id);
+          const tagList = Array.isArray(tRes?.data) ? tRes.data : [];
+          tagText = tagList
+            .map((t) => (typeof t === "string" ? t : t?.tag || t?.name || ""))
+            .filter(Boolean)
+            .join(" ");
+        } catch (_) {}
+
+        const activePrompt =
+          prompts.find((pr) => Number(pr?.is_active) === 1 || pr?.is_active === true) ||
+          prompts[0] ||
+          null;
+
+        const aiRes = await aiApi.generateScript({
+          product: prod,
+          hashtags_used: tagText,
+          prompt: activePrompt,
+          prompts: activePrompt ? [activePrompt] : [],
+        });
+        const d = aiRes?.data || {};
+        const payload = {
+          product_id: Number(prod.id),
+          prompt_id: activePrompt?.id ? Number(activePrompt.id) : null,
+          title_caption: d.title_caption || `Kịch bản AI — ${prod.title || prod.name || `SP #${prod.id}`}`,
+          hashtags_used: d.hashtags_used || tagText || "",
+          status: "draft",
+          hook_text: d.hook_text || "",
+          script_body: d.script_body || "",
+          cta_text: d.cta_text || "",
+          script_notes: d.script_notes || "",
+          thumbnail_url: "",
+        };
+
+        await d1Api.create("videos", payload);
+        await loadAllData();
+        navigateTo(`prod-${prod.id}-scripts`);
+        notify(
+          d.note
+            ? `Đã tạo kịch bản mới (${d.note}) và lưu vào thư mục Kịch bản AI!`
+            : `Đã tạo kịch bản mới (${d.provider || "AI"}) và lưu vào thư mục Kịch bản AI!`,
+          "success"
+        );
+      } catch (err) {
+        notify(err.message || "Lỗi tạo kịch bản AI mới", "error");
+      } finally {
+        setCreatingScript(false);
+      }
+    },
+    [creatingScript, products, prompts, notify, loadAllData, navigateTo]
+  );
+
   // === EXACT REAL UI v57 COMPONENT RENDERER ===
   const renderTabContent = (key) => {
     if (key === "dashboard") return <DashboardTab stats={dashboardStats} />;
@@ -1772,8 +1837,14 @@ export default function DesktopApp() {
                     <span className="hide-sm" style={{ fontSize: 11.5, color: "var(--muted)", marginRight: 4 }}>
                       AI · <b style={{ color: "var(--text)" }}>{activeProduct.name}</b>
                     </span>
-                    <button type="button" className="winexp-ai-pill" onClick={() => openWindow("videos")}>
-                      ✨ Tạo kịch bản AI
+                    <button
+                      type="button"
+                      className="winexp-ai-pill"
+                      disabled={creatingScript}
+                      onClick={() => handleCreateNewAiScript(activeProduct.id)}
+                      title="Tạo 1 kịch bản AI MỚI và lưu thẳng vào thư mục Kịch bản AI của sản phẩm này"
+                    >
+                      {creatingScript ? "⏳ Đang tạo kịch bản..." : "✨ Tạo kịch bản AI"}
                     </button>
                     <button type="button" className="winexp-ai-pill" onClick={() => openWindow("videos")}>
                       🖼️ Tạo ảnh AI
