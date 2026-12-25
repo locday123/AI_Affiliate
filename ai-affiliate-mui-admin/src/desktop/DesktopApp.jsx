@@ -439,51 +439,140 @@ export default function DesktopApp() {
     };
 
     products.forEach((p) => {
+      const pName = p.name || p.title || `Sản phẩm #${p.id}`;
       const pVideos = videos.filter((v) => String(v.product_id) === String(p.id));
+      const pScripts = pVideos.filter((v) => Boolean(v.script && String(v.script).trim()));
+      const pAudios = pVideos.filter((v) => Boolean(v.audio_url && String(v.audio_url).trim()));
+      const pImages = [];
+      if (p.image_url) pImages.push({ id: `pimg-main-${p.id}`, name: "Ảnh bìa chính", url: p.image_url, rawDate: p.updated_at || p.created_at });
+      pVideos.forEach((v) => {
+        if (v.thumbnail_url || v.image_url) {
+          pImages.push({ id: `vimg-${v.id}`, name: `Ảnh · ${v.title || `Video #${v.id}`}`, url: v.thumbnail_url || v.image_url, rawDate: v.updated_at || v.created_at });
+        }
+      });
       const pLogs = logs.filter((l) => String(l.product_id) === String(p.id));
+      const pDate = formatDateShort(p.updated_at || p.created_at);
+
+      const scriptsId = `prod-${p.id}-scripts`;
+      const videosId = `prod-${p.id}-videos`;
+      const imagesId = `prod-${p.id}-images`;
+      const audiosId = `prod-${p.id}-audios`;
+      const logsId = `prod-${p.id}-logs`;
+
       map[`prod-${p.id}`] = {
-        name: p.name || p.title || `Sản phẩm #${p.id}`,
+        name: pName,
         parent: "func-products",
         productId: p.id,
-        winKey: "videos",
+        winKey: "products",
         items: [
+          { id: scriptsId, name: "Kịch bản AI", type: "folder", typeLabel: "Thư mục AI", date: pDate, group: "Today", size: `${pScripts.length} kịch bản`, icon: "folder", desc: `Toàn bộ kịch bản AI thuộc "${pName}".` },
+          { id: imagesId, name: "Hình ảnh AI", type: "folder", typeLabel: "Thư mục AI", date: pDate, group: "Today", size: `${pImages.length} ảnh`, icon: "folder", desc: `Ảnh sản phẩm & ảnh tạo bởi AI thuộc "${pName}".` },
+          { id: audiosId, name: "Audio TTS", type: "folder", typeLabel: "Thư mục AI", date: pDate, group: "Today", size: `${pAudios.length} audio`, icon: "folder", desc: `File giọng đọc ElevenLabs TTS thuộc "${pName}".` },
+          { id: videosId, name: "Video & Lịch đăng", type: "folder", typeLabel: "Thư mục Video", date: pDate, group: "Today", size: `${pVideos.length} video`, icon: "folder", desc: `Toàn bộ video & lịch đăng thuộc "${pName}".` },
+          { id: logsId, name: "Nhật ký đăng", type: "folder", typeLabel: "Thư mục Log", date: pDate, group: "Today", size: `${pLogs.length} dòng`, icon: "folder", desc: `Lịch sử publish_logs của "${pName}".` },
           {
             id: `prod-open-edit-${p.id}`,
             name: "Thông tin sản phẩm (UI v57)",
             type: "win",
             winKey: "products",
             typeLabel: "Cửa sổ UI v57",
-            date: formatDateShort(p.updated_at || p.created_at),
+            date: pDate,
             group: "Today",
             size: `SP #${p.id}`,
             icon: "app",
-            desc: `Mở ProductsTab để chỉnh sửa thông tin, ảnh Cloudinary & Hashtags cho "${p.name || p.title}".`,
+            desc: `Mở ProductsTab để chỉnh sửa thông tin, ảnh Cloudinary & Hashtags cho "${pName}".`,
           },
-          ...pVideos.map((v) => ({
-            id: `vid-${v.id}`,
-            name: v.title || `Video #${v.id}`,
-            type: "win",
-            winKey: "videos",
-            typeLabel: v.status || "Video",
-            date: formatDateShort(v.updated_at || v.scheduled_at || v.created_at),
-            group: groupBucketForRaw(v.updated_at || v.scheduled_at || v.created_at, todayKey),
-            size: v.audio_url ? "Có Audio" : "Kịch bản",
-            icon: "video",
-            desc: v.script ? String(v.script).slice(0, 180) : `Kịch bản & Video #${v.id}.`,
-          })),
-          ...pLogs.slice(0, 10).map((l) => ({
-            id: `log-${l.id}`,
-            name: l.message || l.action || `Log #${l.id}`,
-            type: "win",
-            winKey: "logs",
-            typeLabel: l.status || "Log",
-            date: formatDateShort(l.created_at),
-            group: groupBucketForRaw(l.created_at, todayKey),
-            size: "publish_logs",
-            icon: "prompt",
-            desc: JSON.stringify(l.message || l.status || l),
-          })),
         ],
+      };
+
+      map[scriptsId] = {
+        name: "Kịch bản AI",
+        parent: `prod-${p.id}`,
+        winKey: "videos",
+        items: pScripts.map((v) => ({
+          id: `scr-${v.id}`,
+          name: `${v.title || `Video #${v.id}`}.txt`,
+          type: "win",
+          winKey: "videos",
+          typeLabel: "Kịch bản AI",
+          date: formatDateShort(v.updated_at || v.created_at),
+          group: groupBucketForRaw(v.updated_at || v.created_at, todayKey),
+          size: `${String(v.script).length} ký tự`,
+          icon: "prompt",
+          desc: String(v.script).slice(0, 220),
+        })),
+      };
+
+      map[imagesId] = {
+        name: "Hình ảnh AI",
+        parent: `prod-${p.id}`,
+        winKey: "products",
+        items: pImages.map((img) => ({
+          id: img.id,
+          name: img.name,
+          type: "win",
+          winKey: "products",
+          typeLabel: "Hình ảnh",
+          date: formatDateShort(img.rawDate),
+          group: groupBucketForRaw(img.rawDate, todayKey),
+          size: "Cloudinary",
+          icon: "image",
+          desc: img.url,
+        })),
+      };
+
+      map[audiosId] = {
+        name: "Audio TTS",
+        parent: `prod-${p.id}`,
+        winKey: "videos",
+        items: pAudios.map((v) => ({
+          id: `aud-${v.id}`,
+          name: `${v.title || `Video #${v.id}`}.mp3`,
+          type: "win",
+          winKey: "videos",
+          typeLabel: "Audio TTS",
+          date: formatDateShort(v.updated_at || v.created_at),
+          group: groupBucketForRaw(v.updated_at || v.created_at, todayKey),
+          size: "ElevenLabs",
+          icon: "video",
+          desc: v.audio_url,
+        })),
+      };
+
+      map[videosId] = {
+        name: "Video & Lịch đăng",
+        parent: `prod-${p.id}`,
+        winKey: "videos",
+        items: pVideos.map((v) => ({
+          id: `vid-${v.id}`,
+          name: v.title || `Video #${v.id}`,
+          type: "win",
+          winKey: "videos",
+          typeLabel: v.status || "Video",
+          date: formatDateShort(v.updated_at || v.scheduled_at || v.created_at),
+          group: groupBucketForRaw(v.updated_at || v.scheduled_at || v.created_at, todayKey),
+          size: v.audio_url ? "Có Audio" : "Chưa Audio",
+          icon: "video",
+          desc: v.script ? String(v.script).slice(0, 180) : `Kịch bản & Video #${v.id}.`,
+        })),
+      };
+
+      map[logsId] = {
+        name: "Nhật ký đăng",
+        parent: `prod-${p.id}`,
+        winKey: "logs",
+        items: pLogs.slice(0, 30).map((l) => ({
+          id: `log-${l.id}`,
+          name: l.message || l.action || `Log #${l.id}`,
+          type: "win",
+          winKey: "logs",
+          typeLabel: l.status || "Log",
+          date: formatDateShort(l.created_at),
+          group: groupBucketForRaw(l.created_at, todayKey),
+          size: "publish_logs",
+          icon: "prompt",
+          desc: JSON.stringify(l.message || l.status || l),
+        })),
       };
     });
 
