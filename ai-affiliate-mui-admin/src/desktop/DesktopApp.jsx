@@ -197,6 +197,7 @@ export default function DesktopApp() {
   // === 100% REAL UI v57 STATE & DATA LOADERS ===
   const [colorMode, setColorMode] = useState(() => getSavedColorMode());
   const [aiConfigOpen, setAiConfigOpen] = useState(false);
+  const [viewerItem, setViewerItem] = useState(null);
   const [products, setProducts] = useState([]);
   const [hashtags, setHashtags] = useState([]);
   const [prompts, setPrompts] = useState([]);
@@ -492,13 +493,14 @@ export default function DesktopApp() {
         items: pScripts.map((v) => ({
           id: `scr-${v.id}`,
           name: `${v.title || `Video #${v.id}`}.txt`,
-          type: "win",
+          type: "script",
           winKey: "videos",
           typeLabel: "Kịch bản AI",
           date: formatDateShort(v.updated_at || v.created_at),
           group: groupBucketForRaw(v.updated_at || v.created_at, todayKey),
           size: `${String(v.script).length} ký tự`,
           icon: "prompt",
+          fullContent: String(v.script),
           desc: String(v.script).slice(0, 220),
         })),
       };
@@ -510,13 +512,14 @@ export default function DesktopApp() {
         items: pImages.map((img) => ({
           id: img.id,
           name: img.name,
-          type: "win",
+          type: "image",
           winKey: "products",
           typeLabel: "Hình ảnh",
           date: formatDateShort(img.rawDate),
           group: groupBucketForRaw(img.rawDate, todayKey),
           size: "Cloudinary",
           icon: "image",
+          mediaUrl: img.url,
           desc: img.url,
         })),
       };
@@ -528,13 +531,14 @@ export default function DesktopApp() {
         items: pAudios.map((v) => ({
           id: `aud-${v.id}`,
           name: `${v.title || `Video #${v.id}`}.mp3`,
-          type: "win",
+          type: "audio",
           winKey: "videos",
           typeLabel: "Audio TTS",
           date: formatDateShort(v.updated_at || v.created_at),
           group: groupBucketForRaw(v.updated_at || v.created_at, todayKey),
           size: "ElevenLabs",
           icon: "video",
+          mediaUrl: v.audio_url,
           desc: v.audio_url,
         })),
       };
@@ -546,13 +550,16 @@ export default function DesktopApp() {
         items: pVideos.map((v) => ({
           id: `vid-${v.id}`,
           name: v.title || `Video #${v.id}`,
-          type: "win",
+          type: v.video_url ? "video" : v.audio_url ? "audio" : v.script ? "script" : "win",
           winKey: "videos",
           typeLabel: v.status || "Video",
           date: formatDateShort(v.updated_at || v.scheduled_at || v.created_at),
           group: groupBucketForRaw(v.updated_at || v.scheduled_at || v.created_at, todayKey),
-          size: v.audio_url ? "Có Audio" : "Chưa Audio",
+          size: v.video_url ? "Video MP4" : v.audio_url ? "Có Audio" : "Kịch bản",
           icon: "video",
+          mediaUrl: v.thumbnail_url || v.image_url || undefined,
+          playUrl: v.video_url || v.audio_url || undefined,
+          fullContent: v.script ? String(v.script) : undefined,
           desc: v.script ? String(v.script).slice(0, 180) : `Kịch bản & Video #${v.id}.`,
         })),
       };
@@ -583,14 +590,17 @@ export default function DesktopApp() {
       items: videos.map((v) => ({
         id: `all-vid-${v.id}`,
         name: v.title || `Video #${v.id}`,
-        type: "win",
+        type: v.video_url ? "video" : v.audio_url ? "audio" : v.script ? "script" : "win",
         winKey: "videos",
         typeLabel: v.status || "video",
         date: formatDateShort(v.updated_at || v.scheduled_at || v.created_at),
         group: groupBucketForRaw(v.updated_at || v.scheduled_at || v.created_at, todayKey),
-        size: v.audio_url ? "Có TTS" : "Chưa TTS",
+        size: v.video_url ? "Video MP4" : v.audio_url ? "Có TTS" : "Chưa TTS",
         icon: "video",
-        desc: v.script ? String(v.script).slice(0, 180) : `Nhấp đôi để mở VideosTab.jsx (#${v.id}).`,
+        mediaUrl: v.thumbnail_url || v.image_url || undefined,
+        playUrl: v.video_url || v.audio_url || undefined,
+        fullContent: v.script ? String(v.script) : undefined,
+        desc: v.script ? String(v.script).slice(0, 180) : `Nhấp đôi để xem hoặc mở VideosTab.jsx (#${v.id}).`,
       })),
     };
 
@@ -973,6 +983,14 @@ export default function DesktopApp() {
         navigateTo(item.id);
       } else if (item.type === "settings") {
         setAiConfigOpen(true);
+      } else if (item.type === "image" && item.mediaUrl) {
+        setViewerItem({ type: "image", name: item.name, url: item.mediaUrl, winKey: item.winKey || "products" });
+      } else if (item.type === "video" && (item.playUrl || item.mediaUrl)) {
+        setViewerItem({ type: "video", name: item.name, url: item.playUrl || item.mediaUrl, poster: item.mediaUrl, winKey: item.winKey || "videos" });
+      } else if (item.type === "audio" && (item.playUrl || item.mediaUrl)) {
+        setViewerItem({ type: "audio", name: item.name, url: item.playUrl || item.mediaUrl, winKey: item.winKey || "videos" });
+      } else if (item.type === "script" && item.fullContent) {
+        setViewerItem({ type: "script", name: item.name, content: item.fullContent, winKey: item.winKey || "videos" });
       } else if (item.winKey) {
         openWindow(item.winKey);
       }
@@ -1160,7 +1178,11 @@ export default function DesktopApp() {
               }}
             >
               <div className="winexp-large-icon-box">
-                <LargeIcon kind={it.icon} />
+                {it.mediaUrl ? (
+                  <img src={it.mediaUrl} alt={it.name} className="winexp-thumb-img" loading="lazy" />
+                ) : (
+                  <LargeIcon kind={it.icon} />
+                )}
               </div>
               <div className="winexp-large-label">{it.name}</div>
             </div>
@@ -1184,7 +1206,11 @@ export default function DesktopApp() {
               }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                <SmallIcon kind={it.icon} />
+                {it.mediaUrl ? (
+                  <img src={it.mediaUrl} alt={it.name} className="winexp-thumb-sm" loading="lazy" />
+                ) : (
+                  <SmallIcon kind={it.icon} />
+                )}
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{it.name}</span>
               </div>
               <div style={{ color: "var(--muted)" }}>{it.date}</div>
@@ -1556,7 +1582,11 @@ export default function DesktopApp() {
                   {selectedItem ? (
                     <>
                       <div className="winexp-preview-card">
-                        <LargeIcon kind={selectedItem.icon} />
+                        {selectedItem.mediaUrl ? (
+                          <img src={selectedItem.mediaUrl} alt={selectedItem.name} className="winexp-preview-img" />
+                        ) : (
+                          <LargeIcon kind={selectedItem.icon} />
+                        )}
                       </div>
                       <div style={{ fontSize: 14, fontWeight: 700, wordBreak: "break-word" }}>{selectedItem.name}</div>
                       <div style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.5 }}>{selectedItem.desc}</div>
@@ -1567,7 +1597,17 @@ export default function DesktopApp() {
                         <div><b>Quy mô:</b> {selectedItem.size}</div>
                       </div>
                       <button type="button" className="winexp-primary-btn" onClick={() => handleOpenItem(selectedItem)}>
-                        {selectedItem.type === "folder" ? "Mở thư mục →" : "Mở trong UI v57 →"}
+                        {selectedItem.type === "folder"
+                      ? "Mở thư mục →"
+                      : selectedItem.type === "image"
+                      ? "Xem ảnh lớn →"
+                      : selectedItem.type === "video"
+                      ? "Phát Video →"
+                      : selectedItem.type === "audio"
+                      ? "Nghe Audio →"
+                      : selectedItem.type === "script"
+                      ? "Đọc kịch bản →"
+                      : "Mở trong UI v57 →"}
                       </button>
                     </>
                   ) : (
@@ -1916,6 +1956,64 @@ export default function DesktopApp() {
                     </div>
                   </button>
                 ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Built-in File Viewer Modal (Image / Audio TTS / Script) */}
+        {viewerItem && (
+          <div className="winexp-viewer-bg" onClick={() => setViewerItem(null)}>
+            <div className="winexp-viewer-card" onClick={(e) => e.stopPropagation()}>
+              <div className="winexp-viewer-hdr">
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {viewerItem.type === "image" ? "🖼️" : viewerItem.type === "video" ? "🎬" : viewerItem.type === "audio" ? "🎙️" : "📄"} {viewerItem.name}
+                </span>
+                <button type="button" className="winexp-win-btn close" onClick={() => setViewerItem(null)}>✕</button>
+              </div>
+              <div className="winexp-viewer-body">
+                {viewerItem.type === "image" && (
+                  <img src={viewerItem.url} alt={viewerItem.name} className="winexp-viewer-img" />
+                )}
+                {viewerItem.type === "video" && (
+                  <video controls autoPlay poster={viewerItem.poster || undefined} src={viewerItem.url} style={{ maxWidth: "100%", maxHeight: "66vh", borderRadius: 8 }} />
+                )}
+                {viewerItem.type === "audio" && (
+                  <audio controls autoPlay src={viewerItem.url} style={{ width: "100%" }} />
+                )}
+                {viewerItem.type === "script" && (
+                  <div className="winexp-viewer-script">{viewerItem.content}</div>
+                )}
+              </div>
+              <div className="winexp-viewer-ftr">
+                {viewerItem.type === "script" && (
+                  <button
+                    type="button"
+                    className="winexp-ai-pill"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(viewerItem.content || "");
+                      notify("Đã copy kịch bản!");
+                    }}
+                  >
+                    📋 Copy kịch bản
+                  </button>
+                )}
+                {viewerItem.url && (
+                  <a href={viewerItem.url} target="_blank" rel="noreferrer" className="winexp-ai-pill" style={{ textDecoration: "none" }}>
+                    ↗ Mở tab mới
+                  </a>
+                )}
+                <button
+                  type="button"
+                  className="winexp-ai-pill accent"
+                  onClick={() => {
+                    const wk = viewerItem.winKey || "videos";
+                    setViewerItem(null);
+                    openWindow(wk);
+                  }}
+                >
+                  Sửa trong UI v57
+                </button>
               </div>
             </div>
           </div>
