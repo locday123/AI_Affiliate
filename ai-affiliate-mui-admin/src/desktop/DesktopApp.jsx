@@ -88,6 +88,13 @@ function parseSortableTime(raw) {
   return Number.isNaN(t) ? 0 : t;
 }
 
+function getDefaultScheduleInput() {
+  const d = new Date(Date.now() + 60 * 60 * 1000);
+  d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 function readSavedOrder() {
   try {
     const raw = localStorage.getItem(LS_TB_ORDER);
@@ -313,6 +320,7 @@ export default function DesktopApp() {
   const [creatingScript, setCreatingScript] = useState(false);
   const [prodPromptsMap, setProdPromptsMap] = useState(readSavedProdPrompts);
   const [promptPickerProd, setPromptPickerProd] = useState(null); // { id, name }
+  const [scheduleModal, setScheduleModal] = useState(null); // { prodId, prodName, selectedVideoId, scheduledAt }
   const [products, setProducts] = useState([]);
   const [hashtags, setHashtags] = useState([]);
   const [prompts, setPrompts] = useState([]);
@@ -595,7 +603,9 @@ export default function DesktopApp() {
     products.forEach((p) => {
       const pName = p.name || p.title || `Sản phẩm #${p.id}`;
       const pVideos = videos.filter((v) => String(v.product_id) === String(p.id));
+      // Separate library scripts vs actually scheduled/active videos
       const pScripts = pVideos.filter((v) => Boolean(buildFullScriptText(v)));
+      const pScheduledVideos = pVideos.filter((v) => String(v?.status || "").toLowerCase() !== "draft");
       const pAudios = pVideos.filter((v) => Boolean(v.audio_url && String(v.audio_url).trim()));
 
       // 1. Image Raw: product.thumbnail_url / image_url + d1Api.getProductImages(p.id)
@@ -661,7 +671,7 @@ export default function DesktopApp() {
           { id: promptsId, name: "Prompts", type: "folder", typeLabel: "Prompt sản phẩm", date: pDate, group: "Today", size: `${pPrompts.length} prompt`, icon: "folder", desc: `Prompt riêng dùng khi tạo kịch bản AI cho "${pName}".` },
           { id: scriptsId, name: "Kịch bản AI", type: "folder", typeLabel: "Thư mục AI", date: pDate, group: "Today", size: `${pScripts.length} kịch bản`, icon: "folder", desc: `Toàn bộ kịch bản AI thuộc "${pName}".` },
           { id: audiosId, name: "Audio TTS", type: "folder", typeLabel: "Thư mục AI", date: pDate, group: "Today", size: `${pAudios.length} audio`, icon: "folder", desc: `File giọng đọc ElevenLabs TTS thuộc "${pName}".` },
-          { id: videosId, name: "Video & Lịch đăng", type: "folder", typeLabel: "Thư mục Video", date: pDate, group: "Today", size: `${pVideos.length} video`, icon: "folder", desc: `Toàn bộ video & lịch đăng thuộc "${pName}".` },
+          { id: videosId, name: "Video & Lịch đăng", type: "folder", typeLabel: "Thư mục Video", date: pDate, group: "Today", size: `${pScheduledVideos.length} đã lên lịch`, icon: "folder", desc: `Chỉ gồm các video đã lên lịch / chờ duyệt / đã đăng của "${pName}" (chưa tính bản nháp).` },
           { id: logsId, name: "Nhật ký đăng", type: "folder", typeLabel: "Thư mục Log", date: pDate, group: "Today", size: `${pLogs.length} dòng`, icon: "folder", desc: `Lịch sử publish_logs của "${pName}".` },
           {
             id: `prod-open-edit-${p.id}`,
@@ -706,12 +716,17 @@ export default function DesktopApp() {
         winKey: "videos",
         items: pScripts.map((v) => {
           const fullText = buildFullScriptText(v);
+          const st = String(v?.status || "draft").toLowerCase();
           return {
             id: `scr-${v.id}`,
+            videoId: v.id,
+            productId: p.id,
+            productName: pName,
+            status: st,
             name: `${getVideoLabel(v)}.txt`,
             type: "script",
             winKey: "videos",
-            typeLabel: "Kịch bản AI",
+            typeLabel: st === "draft" ? "Bản nháp" : `Đã lên lịch (${st})`,
             date: formatDateShort(v.updated_at || v.created_at),
             group: groupBucketForRaw(v.updated_at || v.created_at, todayKey),
             size: `${fullText.length} ký tự`,
@@ -784,7 +799,7 @@ export default function DesktopApp() {
         name: "Video & Lịch đăng",
         parent: `prod-${p.id}`,
         winKey: "videos",
-        items: pVideos.map((v) => {
+        items: pScheduledVideos.map((v) => {
           const fullText = buildFullScriptText(v);
           return {
             id: `vid-${v.id}`,
@@ -1233,7 +1248,7 @@ export default function DesktopApp() {
       } else if (item.type === "audio" && (item.playUrl || item.mediaUrl)) {
         setViewerItem({ type: "audio", name: item.name, url: item.playUrl || item.mediaUrl, winKey: item.winKey || "videos" });
       } else if (item.type === "script" && item.fullContent) {
-        setViewerItem({ type: "script", name: item.name, content: item.fullContent, audioUrl: item.audioUrl || undefined, winKey: item.winKey || "videos" });
+        setViewerItem({ type: "script", name: item.name, content: item.fullContent, audioUrl: item.audioUrl || undefined, videoId: item.videoId, productId: item.productId, productName: item.productName, status: item.status, winKey: item.winKey || "videos" });
       } else if (item.winKey) {
         openWindow(item.winKey);
       }
@@ -1402,6 +1417,29 @@ export default function DesktopApp() {
       }
     },
     [creatingScript, products, prompts, videos, prodPromptsMap, notify, loadAllData, navigateTo]
+  );
+
+  const handleScheduleScript = useCallback(
+    async (videoId, scheduledAt, prodId) => {
+      if (!videoId) {
+        notify("Vui lòng chọn 1 kịch bản để lên lịch", "warning");
+        return;
+      }
+      try {
+        await d1Api.update("videos", Number(videoId), {
+          status: "scheduled",
+          scheduled_at: scheduledAt || null,
+        });
+        setScheduleModal(null);
+        setViewerItem(null);
+        await loadAllData();
+        if (prodId != null) navigateTo(`prod-${prodId}-videos`);
+        notify("Đã đưa kịch bản vào Video & Lịch đăng!", "success");
+      } catch (err) {
+        notify(err.message || "Lỗi lên lịch video", "error");
+      }
+    },
+    [notify, loadAllData, navigateTo]
   );
 
   // === EXACT REAL UI v57 COMPONENT RENDERER ===
@@ -2040,6 +2078,26 @@ export default function DesktopApp() {
                     >
                       📝 Prompt SP ({(prodPromptsMap[String(activeProduct.id)] || []).length || "tự động"})
                     </button>
+                    <button
+                      type="button"
+                      className="winexp-ai-pill accent"
+                      onClick={() => {
+                        const drafts = videos.filter(
+                          (v) =>
+                            String(v.product_id) === String(activeProduct.id) &&
+                            String(v?.status || "").toLowerCase() === "draft"
+                        );
+                        setScheduleModal({
+                          prodId: activeProduct.id,
+                          prodName: activeProduct.name,
+                          selectedVideoId: drafts[0]?.id || "",
+                          scheduledAt: getDefaultScheduleInput(),
+                        });
+                      }}
+                      title="Chọn 1 kịch bản nháp để lên lịch chạy trong Video & Lịch đăng"
+                    >
+                      📅 Lên video từ kịch bản
+                    </button>
                   </div>
                 ) : <div />}
 
@@ -2365,6 +2423,96 @@ export default function DesktopApp() {
           </div>
         )}
 
+        {/* Schedule Video From Script Modal */}
+        {scheduleModal && (() => {
+          const draftScripts = videos.filter(
+            (v) =>
+              String(v.product_id) === String(scheduleModal.prodId) &&
+              String(v?.status || "").toLowerCase() === "draft"
+          );
+          return (
+            <div className="winexp-viewer-bg" onClick={() => setScheduleModal(null)}>
+              <div className="winexp-viewer-card" style={{ width: 520 }} onClick={(e) => e.stopPropagation()}>
+                <div className="winexp-viewer-hdr">
+                  <span>📅 Lên video từ kịch bản — {scheduleModal.prodName}</span>
+                  <button type="button" className="winexp-win-btn close" onClick={() => setScheduleModal(null)}>✕</button>
+                </div>
+                <div className="winexp-viewer-body" style={{ alignItems: "stretch" }}>
+                  {draftScripts.length === 0 ? (
+                    <div style={{ color: "var(--muted)", fontSize: 12.5, textAlign: "center", padding: 18 }}>
+                      Sản phẩm này chưa có kịch bản nháp nào. Bấm <b>✨ Tạo kịch bản AI</b> để tạo trước.
+                    </div>
+                  ) : (
+                    <>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                        <label style={{ fontSize: 12, fontWeight: 600 }}>Chọn kịch bản nháp:</label>
+                        <select
+                          value={scheduleModal.selectedVideoId}
+                          onChange={(e) =>
+                            setScheduleModal((prev) => ({ ...prev, selectedVideoId: e.target.value }))
+                          }
+                          style={{
+                            padding: "8px 10px",
+                            borderRadius: 6,
+                            border: "1px solid var(--border)",
+                            background: "var(--bg-nav)",
+                            color: "var(--text)",
+                            fontSize: 12.5,
+                          }}
+                        >
+                          {draftScripts.map((v) => (
+                            <option key={v.id} value={v.id}>
+                              #{v.id} — {getVideoLabel(v)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                        <label style={{ fontSize: 12, fontWeight: 600 }}>Ngày & giờ chạy video:</label>
+                        <input
+                          type="datetime-local"
+                          value={scheduleModal.scheduledAt}
+                          onChange={(e) =>
+                            setScheduleModal((prev) => ({ ...prev, scheduledAt: e.target.value }))
+                          }
+                          style={{
+                            padding: "8px 10px",
+                            borderRadius: 6,
+                            border: "1px solid var(--border)",
+                            background: "var(--bg-nav)",
+                            color: "var(--text)",
+                            fontSize: 12.5,
+                          }}
+                        />
+                      </div>
+                    </>
+                  )}
+                </div>
+                <div className="winexp-viewer-ftr">
+                  <button type="button" className="winexp-ai-pill" onClick={() => setScheduleModal(null)}>
+                    Hủy
+                  </button>
+                  {draftScripts.length > 0 && (
+                    <button
+                      type="button"
+                      className="winexp-ai-pill accent"
+                      onClick={() =>
+                        handleScheduleScript(
+                          scheduleModal.selectedVideoId,
+                          scheduleModal.scheduledAt,
+                          scheduleModal.prodId
+                        )
+                      }
+                    >
+                      Xác nhận lên lịch
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* Per-Product Prompt Picker Modal */}
         {promptPickerProd && (() => {
           const pidKey = String(promptPickerProd.id);
@@ -2501,6 +2649,22 @@ export default function DesktopApp() {
                     }}
                   >
                     📋 Copy kịch bản
+                  </button>
+                )}
+                {viewerItem.type === "script" && viewerItem.videoId && viewerItem.status === "draft" && (
+                  <button
+                    type="button"
+                    className="winexp-ai-pill accent"
+                    onClick={() => {
+                      setScheduleModal({
+                        prodId: viewerItem.productId,
+                        prodName: viewerItem.productName || "Sản phẩm",
+                        selectedVideoId: viewerItem.videoId,
+                        scheduledAt: getDefaultScheduleInput(),
+                      });
+                    }}
+                  >
+                    📅 Lên lịch chạy video
                   </button>
                 )}
                 {viewerItem.url && (
