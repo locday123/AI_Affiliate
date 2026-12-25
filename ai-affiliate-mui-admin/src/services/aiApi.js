@@ -31,6 +31,11 @@ export const aiApi = {
       method: "POST",
       body: JSON.stringify({ account_id: accountId }),
     }),
+  enrichProduct: (payload) =>
+    aiRequest("/api/ai/enrich-product", {
+      method: "POST",
+      body: JSON.stringify(payload || {}),
+    }),
   generateScript: (payload) =>
     aiRequest("/api/ai/generate-script", {
       method: "POST",

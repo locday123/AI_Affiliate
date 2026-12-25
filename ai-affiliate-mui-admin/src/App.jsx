@@ -629,8 +629,18 @@ export default function App() {
                       await d1Api.syncProductImages(createdProduct.id, images);
                     }
                   }
-                  notify("Đã thêm sản phẩm mới!");
                   await loadAllData();
+                  if (createdProduct?.id) {
+                    void autoEnrichProductAfterCreate({
+                      productId: createdProduct.id,
+                      productPayload,
+                      existingImages: Array.isArray(images) ? images : [],
+                      onNotify: notify,
+                      onRefresh: loadAllData,
+                    });
+                  } else {
+                    notify("Đã thêm sản phẩm mới!");
+                  }
                 }}
                 onUpdate={async ({ id, productPayload, images }) => {
                   await d1Api.update("products", id, productPayload);

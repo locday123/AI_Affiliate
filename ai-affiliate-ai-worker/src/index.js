@@ -10,6 +10,7 @@ import { handleGenerateImage } from "./routes/image.js";
 import { handleGenerateVoice } from "./routes/voice.js";
 import { handleGetCfUsage, handleGetElevenLabsUsage, handleGetTavilyUsage, handleTestTavilyAccount } from "./routes/usage.js";
 import { handleLookupReleaseDate } from "./routes/releaseDate.js";
+import { handleEnrichProduct } from "./routes/enrichProduct.js";
 
 function detectActiveProvider(env, aiConfig) {
   const hasOr = Boolean(aiConfig?.openrouter_api_key || aiConfig?.has_openrouter_key || env?.OPENROUTER_API_KEY);
@@ -90,6 +91,9 @@ export default {
       }
       if (path === "/api/ai/tavily-usage") {
         return await handleTestTavilyAccount(env, body);
+      }
+      if (path === "/api/ai/enrich-product") {
+        return await handleEnrichProduct(env, body);
       }
       return jsonError(`Không tìm thấy endpoint AI: ${path}`, 404);
     } catch (err) {

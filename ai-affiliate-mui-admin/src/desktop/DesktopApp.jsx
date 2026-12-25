@@ -3,6 +3,7 @@ import { Alert, CssBaseline, Snackbar, ThemeProvider } from "@mui/material";
 
 import { createAppTheme, getSavedColorMode, saveColorMode } from "../theme.js";
 import { d1Api } from "../services/d1Api.js";
+import { autoEnrichProductAfterCreate } from "../services/productEnrich.js";
 import { aiApi } from "../services/aiApi.js";
 import DashboardTab from "../features/dashboard/DashboardTab.jsx";
 import ProductsTab from "../features/products/ProductsTab.jsx";
@@ -561,8 +562,18 @@ export default function DesktopApp() {
               if (Array.isArray(hashtagIds) && hashtagIds.length > 0) await d1Api.syncProductHashtags(res.data.id, hashtagIds);
               if (Array.isArray(images) && images.length > 0) await d1Api.syncProductImages(res.data.id, images);
             }
-            notify("Đã thêm sản phẩm mới!");
             await loadAllData();
+            if (res?.data?.id) {
+              void autoEnrichProductAfterCreate({
+                productId: res.data.id,
+                productPayload,
+                existingImages: Array.isArray(images) ? images : [],
+                onNotify: notify,
+                onRefresh: loadAllData,
+              });
+            } else {
+              notify("Đã thêm sản phẩm mới!");
+            }
           }}
           onUpdate={async ({ id, productPayload, images }) => {
             await d1Api.update("products", id, productPayload);
