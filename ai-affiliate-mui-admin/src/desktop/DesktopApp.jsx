@@ -30,6 +30,30 @@ const LS_TB_ORDER = "aff_desk_exp_tb_order";
 const LS_OS_STYLE = "aff_desk_os_style";
 const LS_UI_SCALE = "aff_desk_ui_scale";
 const LS_PERF_FLAT = "aff_desk_perf_flat";
+const LS_PROD_PROMPTS = "aff_desk_prod_prompts_v1";
+
+function readSavedProdPrompts() {
+  try {
+    const raw = localStorage.getItem(LS_PROD_PROMPTS);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function buildFullPromptText(pr) {
+  if (!pr) return "";
+  const parts = [];
+  if (pr.name) parts.push(`TÊN PROMPT:\n${pr.name}`);
+  if (pr.prompt_key || pr.model_name) {
+    parts.push(`KEY / MODEL:\n${pr.prompt_key || "—"} · ${pr.model_name || "—"}`);
+  }
+  if (pr.system_prompt) parts.push(`SYSTEM PROMPT:\n${String(pr.system_prompt).trim()}`);
+  if (pr.user_template) parts.push(`USER TEMPLATE:\n${String(pr.user_template).trim()}`);
+  if (!parts.length && pr.content) return String(pr.content).trim();
+  return parts.join("\n\n");
+}
 
 function readSavedOrder() {
   try {
@@ -254,6 +278,8 @@ export default function DesktopApp() {
   const [aiConfigOpen, setAiConfigOpen] = useState(false);
   const [viewerItem, setViewerItem] = useState(null);
   const [creatingScript, setCreatingScript] = useState(false);
+  const [prodPromptsMap, setProdPromptsMap] = useState(readSavedProdPrompts);
+  const [promptPickerProd, setPromptPickerProd] = useState(null); // { id, name }
   const [products, setProducts] = useState([]);
   const [hashtags, setHashtags] = useState([]);
   const [prompts, setPrompts] = useState([]);
@@ -367,6 +393,11 @@ export default function DesktopApp() {
       localStorage.setItem(LS_TB_ORDER, JSON.stringify(tbOrder));
     } catch {}
   }, [tbOrder]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_PROD_PROMPTS, JSON.stringify(prodPromptsMap));
+    } catch {}
+  }, [prodPromptsMap]);
 
   // Live Clock (HH:mm + Date, Asia/Ho_Chi_Minh)
   useEffect(() => {
@@ -567,9 +598,18 @@ export default function DesktopApp() {
         pushAi(v.thumbnail_url || v.image_url, `vimg-${v.id}`, `Ảnh AI · ${vLabel}`, v.updated_at || v.created_at);
       });
 
+      // Prompts assigned to this product (explicitly saved, or inferred from product's videos)
+      const savedIds = Array.isArray(prodPromptsMap[String(p.id)]) ? prodPromptsMap[String(p.id)].map(Number) : [];
+      const inferredIds = pVideos.map((v) => Number(v.prompt_id)).filter((n) => Number.isFinite(n) && n > 0);
+      const effectivePromptIds = savedIds.length > 0 ? savedIds : Array.from(new Set(inferredIds));
+      const pPrompts = effectivePromptIds
+        .map((pid) => prompts.find((pr) => Number(pr.id) === Number(pid)))
+        .filter(Boolean);
+
       const pLogs = logs.filter((l) => String(l.product_id) === String(p.id));
       const pDate = formatDateShort(p.updated_at || p.created_at);
 
+      const promptsId = `prod-${p.id}-prompts`;
       const scriptsId = `prod-${p.id}-scripts`;
       const videosId = `prod-${p.id}-videos`;
       const rawImagesId = `prod-${p.id}-raw-images`;
@@ -585,6 +625,7 @@ export default function DesktopApp() {
         items: [
           { id: rawImagesId, name: "Image Raw", type: "folder", typeLabel: "Ảnh gốc sản phẩm", date: pDate, group: "Today", size: `${pRawImages.length} ảnh`, icon: "folder", desc: `Ảnh gốc upload của "${pName}" (lưu trong product_images).` },
           { id: imagesId, name: "Hình ảnh AI", type: "folder", typeLabel: "Thư mục AI", date: pDate, group: "Today", size: `${pAiImages.length} ảnh`, icon: "folder", desc: `Ảnh do AI tạo cho "${pName}" (từ video_images / cảnh quay).` },
+          { id: promptsId, name: "Prompts", type: "folder", typeLabel: "Prompt sản phẩm", date: pDate, group: "Today", size: `${pPrompts.length} prompt`, icon: "folder", desc: `Prompt riêng dùng khi tạo kịch bản AI cho "${pName}".` },
           { id: scriptsId, name: "Kịch bản AI", type: "folder", typeLabel: "Thư mục AI", date: pDate, group: "Today", size: `${pScripts.length} kịch bản`, icon: "folder", desc: `Toàn bộ kịch bản AI thuộc "${pName}".` },
           { id: audiosId, name: "Audio TTS", type: "folder", typeLabel: "Thư mục AI", date: pDate, group: "Today", size: `${pAudios.length} audio`, icon: "folder", desc: `File giọng đọc ElevenLabs TTS thuộc "${pName}".` },
           { id: videosId, name: "Video & Lịch đăng", type: "folder", typeLabel: "Thư mục Video", date: pDate, group: "Today", size: `${pVideos.length} video`, icon: "folder", desc: `Toàn bộ video & lịch đăng thuộc "${pName}".` },
@@ -602,6 +643,28 @@ export default function DesktopApp() {
             desc: `Mở ProductsTab để chỉnh sửa thông tin, ảnh Cloudinary & Hashtags cho "${pName}".`,
           },
         ],
+      };
+
+      map[promptsId] = {
+        name: "Prompts",
+        parent: `prod-${p.id}`,
+        winKey: "prompts",
+        items: pPrompts.map((pr) => {
+          const fullText = buildFullPromptText(pr);
+          return {
+            id: `ppr-${p.id}-${pr.id}`,
+            name: pr.name || pr.title || `Prompt #${pr.id}`,
+            type: "script",
+            winKey: "prompts",
+            typeLabel: savedIds.length > 0 ? "Prompt đã gắn" : "Từ video cũ",
+            date: formatDateShort(pr.updated_at || pr.created_at),
+            group: groupBucketForRaw(pr.updated_at || pr.created_at, todayKey),
+            size: `v${pr.version || 1}`,
+            icon: "prompt",
+            fullContent: fullText,
+            desc: fullText.slice(0, 220),
+          };
+        }),
       };
 
       map[scriptsId] = {
@@ -840,7 +903,7 @@ export default function DesktopApp() {
     };
 
     return map;
-  }, [products, videos, prompts, hashtags, logs, auto24hConfig, productImagesMap, videoImagesMap]);
+  }, [products, videos, prompts, hashtags, logs, auto24hConfig, productImagesMap, videoImagesMap, prodPromptsMap]);
 
   const activeTab = useMemo(
     () => tabs.find((t) => t.id === activeTabId) || tabs[0],
@@ -1181,16 +1244,36 @@ export default function DesktopApp() {
             .join(" ");
         } catch (_) {}
 
+        // Prefer prompts explicitly assigned to this product, then prompts used on its existing videos, else global active prompt
+        const savedIds = Array.isArray(prodPromptsMap[String(prod.id)])
+          ? prodPromptsMap[String(prod.id)].map(Number)
+          : [];
+        const inferredIds = Array.from(
+          new Set(
+            videos
+              .filter((v) => String(v.product_id) === String(prod.id))
+              .map((v) => Number(v.prompt_id))
+              .filter((n) => Number.isFinite(n) && n > 0)
+          )
+        );
+        const chosenIds = savedIds.length > 0 ? savedIds : inferredIds;
+        const productPrompts = chosenIds
+          .map((pid) => prompts.find((pr) => Number(pr.id) === Number(pid)))
+          .filter(Boolean);
+
         const activePrompt =
+          productPrompts[0] ||
           prompts.find((pr) => Number(pr?.is_active) === 1 || pr?.is_active === true) ||
           prompts[0] ||
           null;
+        const chosenPrompts = productPrompts.length > 0 ? productPrompts : activePrompt ? [activePrompt] : [];
+        const usedProdPrompt = productPrompts.length > 0;
 
         const aiRes = await aiApi.generateScript({
           product: prod,
           hashtags_used: tagText,
           prompt: activePrompt,
-          prompts: activePrompt ? [activePrompt] : [],
+          prompts: chosenPrompts,
         });
         const d = aiRes?.data || {};
         const payload = {
@@ -1209,10 +1292,15 @@ export default function DesktopApp() {
         await d1Api.create("videos", payload);
         await loadAllData();
         navigateTo(`prod-${prod.id}-scripts`);
+        const promptHint = usedProdPrompt
+          ? `theo ${productPrompts.length} Prompt của SP`
+          : activePrompt
+          ? `Prompt mặc định: ${activePrompt.name || `#${activePrompt.id}`}`
+          : "không có Prompt";
         notify(
           d.note
-            ? `Đã tạo kịch bản mới (${d.note}) và lưu vào thư mục Kịch bản AI!`
-            : `Đã tạo kịch bản mới (${d.provider || "AI"}) và lưu vào thư mục Kịch bản AI!`,
+            ? `Đã tạo kịch bản mới (${d.note} · ${promptHint})`
+            : `Đã tạo kịch bản mới (${d.provider || "AI"} · ${promptHint})!`,
           "success"
         );
       } catch (err) {
@@ -1221,7 +1309,7 @@ export default function DesktopApp() {
         setCreatingScript(false);
       }
     },
-    [creatingScript, products, prompts, notify, loadAllData, navigateTo]
+    [creatingScript, products, prompts, videos, prodPromptsMap, notify, loadAllData, navigateTo]
   );
 
   // === EXACT REAL UI v57 COMPONENT RENDERER ===
@@ -1852,6 +1940,14 @@ export default function DesktopApp() {
                     <button type="button" className="winexp-ai-pill" onClick={() => openWindow("videos")}>
                       🎙️ Tạo Audio TTS
                     </button>
+                    <button
+                      type="button"
+                      className="winexp-ai-pill"
+                      onClick={() => setPromptPickerProd({ id: activeProduct.id, name: activeProduct.name })}
+                      title="Gắn / chọn Prompt riêng dùng khi tạo kịch bản AI cho sản phẩm này"
+                    >
+                      📝 Prompt SP ({(prodPromptsMap[String(activeProduct.id)] || []).length || "tự động"})
+                    </button>
                   </div>
                 ) : <div />}
 
@@ -2176,6 +2272,98 @@ export default function DesktopApp() {
             </div>
           </div>
         )}
+
+        {/* Per-Product Prompt Picker Modal */}
+        {promptPickerProd && (() => {
+          const pidKey = String(promptPickerProd.id);
+          const selectedIds = Array.isArray(prodPromptsMap[pidKey]) ? prodPromptsMap[pidKey].map(Number) : [];
+          return (
+            <div className="winexp-viewer-bg" onClick={() => setPromptPickerProd(null)}>
+              <div className="winexp-viewer-card" style={{ width: 540 }} onClick={(e) => e.stopPropagation()}>
+                <div className="winexp-viewer-hdr">
+                  <span>📝 Chọn Prompt cho: {promptPickerProd.name}</span>
+                  <button type="button" className="winexp-win-btn close" onClick={() => setPromptPickerProd(null)}>✕</button>
+                </div>
+                <div className="winexp-viewer-body" style={{ alignItems: "stretch", maxHeight: "58vh" }}>
+                  {prompts.length === 0 ? (
+                    <div style={{ color: "var(--muted)", fontSize: 12.5, textAlign: "center", padding: 20 }}>
+                      Chưa có Prompt nào trong D1. Bấm "Quản lý Prompts" để tạo.
+                    </div>
+                  ) : (
+                    prompts.map((pr) => {
+                      const idNum = Number(pr.id);
+                      const checked = selectedIds.includes(idNum);
+                      return (
+                        <label
+                          key={pr.id}
+                          style={{
+                            display: "flex",
+                            alignItems: "flex-start",
+                            gap: 10,
+                            padding: "10px 12px",
+                            borderRadius: 8,
+                            border: `1px solid ${checked ? "var(--selected-border)" : "var(--border)"}`,
+                            background: checked ? "var(--selected)" : "var(--bg-nav)",
+                            cursor: "pointer",
+                            width: "100%",
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => {
+                              setProdPromptsMap((prev) => {
+                                const cur = Array.isArray(prev[pidKey]) ? prev[pidKey].map(Number) : [];
+                                const next = cur.includes(idNum) ? cur.filter((x) => x !== idNum) : [...cur, idNum];
+                                return { ...prev, [pidKey]: next };
+                              });
+                            }}
+                            style={{ marginTop: 2 }}
+                          />
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontSize: 13, fontWeight: 600 }}>
+                              {pr.name || `Prompt #${pr.id}`}{" "}
+                              <span style={{ fontSize: 11, color: "var(--muted)", fontWeight: 400 }}>
+                                (v{pr.version || 1} · {Number(pr.is_active ?? 1) === 1 ? "Active" : "Tắt"})
+                              </span>
+                            </div>
+                            <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 2 }}>
+                              {String(pr.system_prompt || pr.user_template || "").slice(0, 120)}
+                            </div>
+                          </div>
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
+                <div className="winexp-viewer-ftr">
+                  <button
+                    type="button"
+                    className="winexp-ai-pill"
+                    onClick={() => {
+                      setPromptPickerProd(null);
+                      openWindow("prompts");
+                    }}
+                  >
+                    Quản lý Prompts (UI v57)
+                  </button>
+                  <button
+                    type="button"
+                    className="winexp-ai-pill accent"
+                    onClick={() => {
+                      const targetId = promptPickerProd.id;
+                      setPromptPickerProd(null);
+                      navigateTo(`prod-${targetId}-prompts`);
+                      notify("Đã lưu danh sách Prompt cho sản phẩm!");
+                    }}
+                  >
+                    Xong
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Built-in File Viewer Modal (Image / Audio TTS / Script) */}
         {viewerItem && (
