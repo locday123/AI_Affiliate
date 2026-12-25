@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Affiliate Studio — Desktop OS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="css/desktop.css?v=20261225a">
+</head>
+<body class="dark-mode os-style-macos">
+<script>
+try {
+  if (localStorage.getItem('aff_desk_theme') === 'light') document.body.classList.remove('dark-mode');
+  const st = localStorage.getItem('aff_desk_style');
+  if (st) {
+    document.body.classList.remove('os-style-cps', 'os-style-macos', 'os-style-win11');
+    document.body.classList.add('os-style-' + st);
+  }
+  if (localStorage.getItem('aff_desk_perf') === '1') document.body.classList.add('perf-flat');
+} catch (_) {}
+</script>
+
+<div class="desktop-bg-hint" id="desktop_hint">
+  <strong>AI Affiliate Desktop OS</strong>
+  <span>v0.1 · Độc lập với UI v57 · Alt + Q để chuyển cửa sổ</span>
+</div>
+
+<div id="windows_layer"></div>
+<div id="taskbar_root"></div>
+<div id="toast_root" class="toast-root" aria-live="polite"></div>
+
+<script type="module" src="js/apps.js?v=20261225a"></script>
+</body>
+</html>
