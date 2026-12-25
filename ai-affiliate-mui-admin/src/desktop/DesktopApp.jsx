@@ -95,6 +95,39 @@ function isWaitingVideoRecord(vid) {
   return status === "scheduled" || status === "draft" || status === "generating";
 }
 
+function getVideoLabel(v) {
+  const raw = String(v?.title_caption || v?.title || "").trim();
+  if (raw) return raw.length > 64 ? raw.slice(0, 62) + "…" : raw;
+  return `Video #${v?.id}`;
+}
+
+function buildFullScriptText(v) {
+  if (!v) return "";
+  const parts = [];
+  if (v.title_caption && String(v.title_caption).trim()) {
+    parts.push(`TIÊU ĐỀ / CAPTION:\n${String(v.title_caption).trim()}`);
+  }
+  if (v.hook_text && String(v.hook_text).trim()) {
+    parts.push(`HOOK (3s đầu):\n${String(v.hook_text).trim()}`);
+  }
+  if (v.script_body && String(v.script_body).trim()) {
+    parts.push(`SCRIPT BODY:\n${String(v.script_body).trim()}`);
+  }
+  if (v.cta_text && String(v.cta_text).trim()) {
+    parts.push(`CTA:\n${String(v.cta_text).trim()}`);
+  }
+  if (v.script_notes && String(v.script_notes).trim()) {
+    parts.push(`GHI CHÚ CẢNH QUAY (không gửi TTS):\n${String(v.script_notes).trim()}`);
+  }
+  if (v.hashtags_used && String(v.hashtags_used).trim()) {
+    parts.push(`HASHTAGS:\n${String(v.hashtags_used).trim()}`);
+  }
+  if (parts.length === 0 && v.script && String(v.script).trim()) {
+    return String(v.script).trim();
+  }
+  return parts.join("\n\n");
+}
+
 /* Crisp Windows 11 Style SVGs */
 function SmallIcon({ kind }) {
   if (kind === "folder") {
@@ -111,6 +144,16 @@ function SmallIcon({ kind }) {
       <svg width="16" height="16" viewBox="0 0 20 20" fill="none" style={{ flexShrink: 0 }}>
         <rect x="2" y="4" width="16" height="12" rx="2" fill="#ede9fe" stroke="#7c3aed" strokeWidth="1.2" />
         <path d="M8.5 7.5L13 10l-4.5 2.5V7.5z" fill="#7c3aed" />
+      </svg>
+    );
+  }
+  if (kind === "audio") {
+    return (
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" style={{ flexShrink: 0 }}>
+        <rect x="2" y="3" width="16" height="14" rx="2.5" fill="#dcfce7" stroke="#16a34a" strokeWidth="1.2" />
+        <path d="M8.5 13.5V7.5l5-1v6" stroke="#15803d" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="7.2" cy="13.5" r="1.4" fill="#16a34a" />
+        <circle cx="12.2" cy="12.5" r="1.4" fill="#16a34a" />
       </svg>
     );
   }
@@ -166,6 +209,17 @@ function LargeIcon({ kind }) {
       </svg>
     );
   }
+  if (kind === "audio") {
+    return (
+      <svg width="58" height="50" viewBox="0 0 56 48" fill="none">
+        <rect x="4" y="5" width="48" height="38" rx="6" fill="#dcfce7" stroke="#16a34a" strokeWidth="2" />
+        <path d="M22 31V16l16-3v15" stroke="#15803d" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="19" cy="31" r="3.6" fill="#16a34a" />
+        <circle cx="35" cy="28" r="3.6" fill="#16a34a" />
+        <text x="28" y="40" textAnchor="middle" fill="#15803d" fontSize="8" fontWeight="700" fontFamily="sans-serif">MP3</text>
+      </svg>
+    );
+  }
   if (kind === "image") {
     return (
       <svg width="58" height="50" viewBox="0 0 56 48" fill="none">
@@ -203,6 +257,8 @@ export default function DesktopApp() {
   const [prompts, setPrompts] = useState([]);
   const [videos, setVideos] = useState([]);
   const [logs, setLogs] = useState([]);
+  const [productImagesMap, setProductImagesMap] = useState({});
+  const [videoImagesMap, setVideoImagesMap] = useState({});
   const [auto24hConfig, setAuto24hConfig] = useState({
     enabled: true,
     daily_video_limit: 6,
@@ -356,12 +412,43 @@ export default function DesktopApp() {
         d1Api.list("publish_logs"),
         d1Api.getAuto24hConfig().catch(() => null),
       ]);
-      setProducts(pRes.data || []);
+      const pList = pRes.data || [];
+      const vList = vRes.data || [];
+      setProducts(pList);
       setHashtags(hRes.data || []);
       setPrompts(prRes?.data || []);
-      setVideos(vRes.data || []);
+      setVideos(vList);
       setLogs(lRes.data || []);
       if (cfgRes?.data) setAuto24hConfig(cfgRes.data);
+
+      // Fetch real raw product images & video storyboard/AI images in background
+      Promise.allSettled([
+        Promise.allSettled(
+          pList.map((p) =>
+            d1Api.getProductImages(p.id).then((r) => ({ id: p.id, list: Array.isArray(r?.data) ? r.data : [] }))
+          )
+        ),
+        Promise.allSettled(
+          vList.map((v) =>
+            d1Api.getVideoImages(v.id).then((r) => ({ id: v.id, list: Array.isArray(r?.data) ? r.data : [] }))
+          )
+        ),
+      ]).then(([pImgResults, vImgResults]) => {
+        if (pImgResults.status === "fulfilled") {
+          const nextP = {};
+          pImgResults.value.forEach((res) => {
+            if (res.status === "fulfilled") nextP[res.value.id] = res.value.list;
+          });
+          setProductImagesMap(nextP);
+        }
+        if (vImgResults.status === "fulfilled") {
+          const nextV = {};
+          vImgResults.value.forEach((res) => {
+            if (res.status === "fulfilled") nextV[res.value.id] = res.value.list;
+          });
+          setVideoImagesMap(nextV);
+        }
+      });
     } catch (err) {
       notify(err.message || "Lỗi tải dữ liệu từ D1", "error");
     }
@@ -442,20 +529,48 @@ export default function DesktopApp() {
     products.forEach((p) => {
       const pName = p.name || p.title || `Sản phẩm #${p.id}`;
       const pVideos = videos.filter((v) => String(v.product_id) === String(p.id));
-      const pScripts = pVideos.filter((v) => Boolean(v.script && String(v.script).trim()));
+      const pScripts = pVideos.filter((v) => Boolean(buildFullScriptText(v)));
       const pAudios = pVideos.filter((v) => Boolean(v.audio_url && String(v.audio_url).trim()));
-      const pImages = [];
-      if (p.image_url) pImages.push({ id: `pimg-main-${p.id}`, name: "Ảnh bìa chính", url: p.image_url, rawDate: p.updated_at || p.created_at });
-      pVideos.forEach((v) => {
-        if (v.thumbnail_url || v.image_url) {
-          pImages.push({ id: `vimg-${v.id}`, name: `Ảnh · ${v.title || `Video #${v.id}`}`, url: v.thumbnail_url || v.image_url, rawDate: v.updated_at || v.created_at });
-        }
+
+      // 1. Image Raw: product.thumbnail_url / image_url + d1Api.getProductImages(p.id)
+      const rawUrlSet = new Set();
+      const pRawImages = [];
+      const pushRaw = (url, id, name, rawDate) => {
+        const clean = String(url || "").trim();
+        if (!clean || rawUrlSet.has(clean)) return;
+        rawUrlSet.add(clean);
+        pRawImages.push({ id, name, url: clean, rawDate });
+      };
+      pushRaw(p.thumbnail_url || p.image_url, `praw-main-${p.id}`, "Ảnh gốc chính", p.updated_at || p.created_at);
+      (productImagesMap[p.id] || []).forEach((img, idx) => {
+        const url = typeof img === "string" ? img : img?.image_url || img?.url;
+        pushRaw(url, `praw-${p.id}-${idx}`, `Ảnh gốc #${idx + 1}`, img?.created_at || p.updated_at || p.created_at);
       });
+
+      // 2. Hình ảnh AI: video_images + video.thumbnail_url / image_url that are NOT raw product photos
+      const aiUrlSet = new Set();
+      const pAiImages = [];
+      const pushAi = (url, id, name, rawDate) => {
+        const clean = String(url || "").trim();
+        if (!clean || rawUrlSet.has(clean) || aiUrlSet.has(clean)) return;
+        aiUrlSet.add(clean);
+        pAiImages.push({ id, name, url: clean, rawDate });
+      };
+      pVideos.forEach((v) => {
+        const vLabel = v.title || `Video #${v.id}`;
+        (videoImagesMap[v.id] || []).forEach((img, idx) => {
+          const url = typeof img === "string" ? img : img?.image_url || img?.url;
+          pushAi(url, `vai-${v.id}-${idx}`, `Cảnh ${idx + 1} · ${vLabel}`, img?.created_at || v.updated_at || v.created_at);
+        });
+        pushAi(v.thumbnail_url || v.image_url, `vimg-${v.id}`, `Ảnh AI · ${vLabel}`, v.updated_at || v.created_at);
+      });
+
       const pLogs = logs.filter((l) => String(l.product_id) === String(p.id));
       const pDate = formatDateShort(p.updated_at || p.created_at);
 
       const scriptsId = `prod-${p.id}-scripts`;
       const videosId = `prod-${p.id}-videos`;
+      const rawImagesId = `prod-${p.id}-raw-images`;
       const imagesId = `prod-${p.id}-images`;
       const audiosId = `prod-${p.id}-audios`;
       const logsId = `prod-${p.id}-logs`;
@@ -466,8 +581,9 @@ export default function DesktopApp() {
         productId: p.id,
         winKey: "products",
         items: [
+          { id: rawImagesId, name: "Image Raw", type: "folder", typeLabel: "Ảnh gốc sản phẩm", date: pDate, group: "Today", size: `${pRawImages.length} ảnh`, icon: "folder", desc: `Ảnh gốc upload của "${pName}" (lưu trong product_images).` },
+          { id: imagesId, name: "Hình ảnh AI", type: "folder", typeLabel: "Thư mục AI", date: pDate, group: "Today", size: `${pAiImages.length} ảnh`, icon: "folder", desc: `Ảnh do AI tạo cho "${pName}" (từ video_images / cảnh quay).` },
           { id: scriptsId, name: "Kịch bản AI", type: "folder", typeLabel: "Thư mục AI", date: pDate, group: "Today", size: `${pScripts.length} kịch bản`, icon: "folder", desc: `Toàn bộ kịch bản AI thuộc "${pName}".` },
-          { id: imagesId, name: "Hình ảnh AI", type: "folder", typeLabel: "Thư mục AI", date: pDate, group: "Today", size: `${pImages.length} ảnh`, icon: "folder", desc: `Ảnh sản phẩm & ảnh tạo bởi AI thuộc "${pName}".` },
           { id: audiosId, name: "Audio TTS", type: "folder", typeLabel: "Thư mục AI", date: pDate, group: "Today", size: `${pAudios.length} audio`, icon: "folder", desc: `File giọng đọc ElevenLabs TTS thuộc "${pName}".` },
           { id: videosId, name: "Video & Lịch đăng", type: "folder", typeLabel: "Thư mục Video", date: pDate, group: "Today", size: `${pVideos.length} video`, icon: "folder", desc: `Toàn bộ video & lịch đăng thuộc "${pName}".` },
           { id: logsId, name: "Nhật ký đăng", type: "folder", typeLabel: "Thư mục Log", date: pDate, group: "Today", size: `${pLogs.length} dòng`, icon: "folder", desc: `Lịch sử publish_logs của "${pName}".` },
@@ -490,34 +606,57 @@ export default function DesktopApp() {
         name: "Kịch bản AI",
         parent: `prod-${p.id}`,
         winKey: "videos",
-        items: pScripts.map((v) => ({
-          id: `scr-${v.id}`,
-          name: `${v.title || `Video #${v.id}`}.txt`,
-          type: "script",
-          winKey: "videos",
-          typeLabel: "Kịch bản AI",
-          date: formatDateShort(v.updated_at || v.created_at),
-          group: groupBucketForRaw(v.updated_at || v.created_at, todayKey),
-          size: `${String(v.script).length} ký tự`,
-          icon: "prompt",
-          fullContent: String(v.script),
-          desc: String(v.script).slice(0, 220),
+        items: pScripts.map((v) => {
+          const fullText = buildFullScriptText(v);
+          return {
+            id: `scr-${v.id}`,
+            name: `${getVideoLabel(v)}.txt`,
+            type: "script",
+            winKey: "videos",
+            typeLabel: "Kịch bản AI",
+            date: formatDateShort(v.updated_at || v.created_at),
+            group: groupBucketForRaw(v.updated_at || v.created_at, todayKey),
+            size: `${fullText.length} ký tự`,
+            icon: "prompt",
+            fullContent: fullText,
+            audioUrl: v.audio_url || undefined,
+            desc: fullText.slice(0, 240),
+          };
+        }),
+      };
+
+      map[rawImagesId] = {
+        name: "Image Raw",
+        parent: `prod-${p.id}`,
+        winKey: "products",
+        items: pRawImages.map((img) => ({
+          id: img.id,
+          name: img.name,
+          type: "image",
+          winKey: "products",
+          typeLabel: "Ảnh gốc",
+          date: formatDateShort(img.rawDate),
+          group: groupBucketForRaw(img.rawDate, todayKey),
+          size: "Raw",
+          icon: "image",
+          mediaUrl: img.url,
+          desc: img.url,
         })),
       };
 
       map[imagesId] = {
         name: "Hình ảnh AI",
         parent: `prod-${p.id}`,
-        winKey: "products",
-        items: pImages.map((img) => ({
+        winKey: "videos",
+        items: pAiImages.map((img) => ({
           id: img.id,
           name: img.name,
           type: "image",
-          winKey: "products",
-          typeLabel: "Hình ảnh",
+          winKey: "videos",
+          typeLabel: "Ảnh AI",
           date: formatDateShort(img.rawDate),
           group: groupBucketForRaw(img.rawDate, todayKey),
-          size: "Cloudinary",
+          size: "AI Generated",
           icon: "image",
           mediaUrl: img.url,
           desc: img.url,
@@ -530,15 +669,15 @@ export default function DesktopApp() {
         winKey: "videos",
         items: pAudios.map((v) => ({
           id: `aud-${v.id}`,
-          name: `${v.title || `Video #${v.id}`}.mp3`,
+          name: `${getVideoLabel(v)}.mp3`,
           type: "audio",
           winKey: "videos",
           typeLabel: "Audio TTS",
           date: formatDateShort(v.updated_at || v.created_at),
           group: groupBucketForRaw(v.updated_at || v.created_at, todayKey),
           size: "ElevenLabs",
-          icon: "video",
-          mediaUrl: v.audio_url,
+          icon: "audio",
+          playUrl: v.audio_url,
           desc: v.audio_url,
         })),
       };
@@ -547,21 +686,24 @@ export default function DesktopApp() {
         name: "Video & Lịch đăng",
         parent: `prod-${p.id}`,
         winKey: "videos",
-        items: pVideos.map((v) => ({
-          id: `vid-${v.id}`,
-          name: v.title || `Video #${v.id}`,
-          type: v.video_url ? "video" : v.audio_url ? "audio" : v.script ? "script" : "win",
-          winKey: "videos",
-          typeLabel: v.status || "Video",
-          date: formatDateShort(v.updated_at || v.scheduled_at || v.created_at),
-          group: groupBucketForRaw(v.updated_at || v.scheduled_at || v.created_at, todayKey),
-          size: v.video_url ? "Video MP4" : v.audio_url ? "Có Audio" : "Kịch bản",
-          icon: "video",
-          mediaUrl: v.thumbnail_url || v.image_url || undefined,
-          playUrl: v.video_url || v.audio_url || undefined,
-          fullContent: v.script ? String(v.script) : undefined,
-          desc: v.script ? String(v.script).slice(0, 180) : `Kịch bản & Video #${v.id}.`,
-        })),
+        items: pVideos.map((v) => {
+          const fullText = buildFullScriptText(v);
+          return {
+            id: `vid-${v.id}`,
+            name: getVideoLabel(v),
+            type: v.video_url ? "video" : v.audio_url ? "audio" : fullText ? "script" : "win",
+            winKey: "videos",
+            typeLabel: v.status || "Video",
+            date: formatDateShort(v.updated_at || v.scheduled_at || v.created_at),
+            group: groupBucketForRaw(v.updated_at || v.scheduled_at || v.created_at, todayKey),
+            size: v.video_url ? "Video MP4" : v.audio_url ? "Có Audio" : "Kịch bản",
+            icon: v.video_url ? "video" : v.audio_url ? "audio" : "prompt",
+            mediaUrl: v.audio_url && !v.video_url ? undefined : (v.thumbnail_url || v.image_url || undefined),
+            playUrl: v.video_url || v.audio_url || undefined,
+            fullContent: fullText || undefined,
+            desc: fullText ? fullText.slice(0, 180) : `Kịch bản & Video #${v.id}.`,
+          };
+        }),
       };
 
       map[logsId] = {
@@ -587,21 +729,24 @@ export default function DesktopApp() {
       name: "Kịch bản & Video",
       parent: "root",
       winKey: "videos",
-      items: videos.map((v) => ({
-        id: `all-vid-${v.id}`,
-        name: v.title || `Video #${v.id}`,
-        type: v.video_url ? "video" : v.audio_url ? "audio" : v.script ? "script" : "win",
-        winKey: "videos",
-        typeLabel: v.status || "video",
-        date: formatDateShort(v.updated_at || v.scheduled_at || v.created_at),
-        group: groupBucketForRaw(v.updated_at || v.scheduled_at || v.created_at, todayKey),
-        size: v.video_url ? "Video MP4" : v.audio_url ? "Có TTS" : "Chưa TTS",
-        icon: "video",
-        mediaUrl: v.thumbnail_url || v.image_url || undefined,
-        playUrl: v.video_url || v.audio_url || undefined,
-        fullContent: v.script ? String(v.script) : undefined,
-        desc: v.script ? String(v.script).slice(0, 180) : `Nhấp đôi để xem hoặc mở VideosTab.jsx (#${v.id}).`,
-      })),
+      items: videos.map((v) => {
+        const fullText = buildFullScriptText(v);
+        return {
+          id: `all-vid-${v.id}`,
+          name: getVideoLabel(v),
+          type: v.video_url ? "video" : v.audio_url ? "audio" : fullText ? "script" : "win",
+          winKey: "videos",
+          typeLabel: v.status || "video",
+          date: formatDateShort(v.updated_at || v.scheduled_at || v.created_at),
+          group: groupBucketForRaw(v.updated_at || v.scheduled_at || v.created_at, todayKey),
+          size: v.video_url ? "Video MP4" : v.audio_url ? "Có TTS" : "Chưa TTS",
+          icon: v.video_url ? "video" : v.audio_url ? "audio" : "prompt",
+          mediaUrl: v.audio_url && !v.video_url ? undefined : (v.thumbnail_url || v.image_url || undefined),
+          playUrl: v.video_url || v.audio_url || undefined,
+          fullContent: fullText || undefined,
+          desc: fullText ? fullText.slice(0, 180) : `Nhấp đôi để xem hoặc mở VideosTab.jsx (#${v.id}).`,
+        };
+      }),
     };
 
     map["func-prompts"] = {
@@ -693,7 +838,7 @@ export default function DesktopApp() {
     };
 
     return map;
-  }, [products, videos, prompts, hashtags, logs, auto24hConfig]);
+  }, [products, videos, prompts, hashtags, logs, auto24hConfig, productImagesMap, videoImagesMap]);
 
   const activeTab = useMemo(
     () => tabs.find((t) => t.id === activeTabId) || tabs[0],
@@ -990,7 +1135,7 @@ export default function DesktopApp() {
       } else if (item.type === "audio" && (item.playUrl || item.mediaUrl)) {
         setViewerItem({ type: "audio", name: item.name, url: item.playUrl || item.mediaUrl, winKey: item.winKey || "videos" });
       } else if (item.type === "script" && item.fullContent) {
-        setViewerItem({ type: "script", name: item.name, content: item.fullContent, winKey: item.winKey || "videos" });
+        setViewerItem({ type: "script", name: item.name, content: item.fullContent, audioUrl: item.audioUrl || undefined, winKey: item.winKey || "videos" });
       } else if (item.winKey) {
         openWindow(item.winKey);
       }
@@ -1178,7 +1323,7 @@ export default function DesktopApp() {
               }}
             >
               <div className="winexp-large-icon-box">
-                {it.mediaUrl ? (
+                {it.mediaUrl && it.type !== "audio" ? (
                   <img src={it.mediaUrl} alt={it.name} className="winexp-thumb-img" loading="lazy" />
                 ) : (
                   <LargeIcon kind={it.icon} />
@@ -1206,7 +1351,7 @@ export default function DesktopApp() {
               }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                {it.mediaUrl ? (
+                {it.mediaUrl && it.type !== "audio" ? (
                   <img src={it.mediaUrl} alt={it.name} className="winexp-thumb-sm" loading="lazy" />
                 ) : (
                   <SmallIcon kind={it.icon} />
@@ -1582,7 +1727,7 @@ export default function DesktopApp() {
                   {selectedItem ? (
                     <>
                       <div className="winexp-preview-card">
-                        {selectedItem.mediaUrl ? (
+                        {selectedItem.mediaUrl && selectedItem.type !== "audio" ? (
                           <img src={selectedItem.mediaUrl} alt={selectedItem.name} className="winexp-preview-img" />
                         ) : (
                           <LargeIcon kind={selectedItem.icon} />
@@ -1982,7 +2127,15 @@ export default function DesktopApp() {
                   <audio controls autoPlay src={viewerItem.url} style={{ width: "100%" }} />
                 )}
                 {viewerItem.type === "script" && (
-                  <div className="winexp-viewer-script">{viewerItem.content}</div>
+                  <>
+                    <div className="winexp-viewer-script">{viewerItem.content}</div>
+                    {viewerItem.audioUrl && (
+                      <div style={{ width: "100%", display: "flex", flexDirection: "column", gap: 4 }}>
+                        <span style={{ fontSize: 11.5, color: "var(--muted)" }}>Bản nghe thử ElevenLabs:</span>
+                        <audio controls src={viewerItem.audioUrl} style={{ width: "100%" }} />
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
               <div className="winexp-viewer-ftr">
