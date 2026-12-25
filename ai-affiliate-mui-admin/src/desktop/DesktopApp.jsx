@@ -1546,7 +1546,7 @@ export default function DesktopApp() {
     if (key === "videos") {
       return (
         <VideosTab
-          items={videos}
+          items={videos.filter((v) => String(v?.status || "").toLowerCase() !== "draft")}
           products={products}
           prompts={prompts}
           auto24hConfig={auto24hConfig}
