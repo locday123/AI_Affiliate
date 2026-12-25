@@ -95,6 +95,16 @@ function getDefaultScheduleInput() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function getStatusBadgeInfo(status) {
+  const s = String(status || "").toLowerCase();
+  if (s === "draft") return { label: "Nháp", cls: "st-draft" };
+  if (s === "scheduled") return { label: "Lên lịch", cls: "st-scheduled" };
+  if (s === "generating") return { label: "Đang tạo", cls: "st-generating" };
+  if (s === "pending_approval") return { label: "Chờ duyệt", cls: "st-pending" };
+  if (s === "published") return { label: "Đã đăng", cls: "st-published" };
+  return null;
+}
+
 function readSavedOrder() {
   try {
     const raw = localStorage.getItem(LS_TB_ORDER);
@@ -600,6 +610,22 @@ export default function DesktopApp() {
       }),
     };
 
+    const getFirstImgUrl = (list) => {
+      if (!Array.isArray(list) || !list.length) return "";
+      const x = list[0];
+      return typeof x === "string" ? x : String(x?.image_url || x?.url || "").trim();
+    };
+    const getVideoCoverUrl = (v, prod) => {
+      const own = String(v?.thumbnail_url || v?.image_url || "").trim();
+      if (own) return own;
+      const vidImg = getFirstImgUrl(videoImagesMap[v?.id]);
+      if (vidImg) return vidImg;
+      const pObj = prod || products.find((x) => String(x.id) === String(v?.product_id));
+      const pThumb = String(pObj?.thumbnail_url || pObj?.image_url || "").trim();
+      if (pThumb) return pThumb;
+      return getFirstImgUrl(productImagesMap[pObj?.id]);
+    };
+
     products.forEach((p) => {
       const pName = p.name || p.title || `Sản phẩm #${p.id}`;
       const pVideos = videos.filter((v) => String(v.product_id) === String(p.id));
@@ -726,7 +752,8 @@ export default function DesktopApp() {
             name: `${getVideoLabel(v)}.txt`,
             type: "script",
             winKey: "videos",
-            typeLabel: st === "draft" ? "Bản nháp" : `Đã lên lịch (${st})`,
+            badge: getStatusBadgeInfo(st),
+            typeLabel: st === "draft" ? "Chưa dùng (Nháp)" : st === "published" ? "Đã đăng" : st === "pending_approval" ? "Đang dùng (Chờ duyệt)" : "Đang dùng (Lên lịch)",
             date: formatDateShort(v.updated_at || v.created_at),
             group: groupBucketForRaw(v.updated_at || v.created_at, todayKey),
             size: `${fullText.length} ký tự`,
@@ -806,12 +833,13 @@ export default function DesktopApp() {
             name: getVideoLabel(v),
             type: v.video_url ? "video" : v.audio_url ? "audio" : fullText ? "script" : "win",
             winKey: "videos",
+            badge: getStatusBadgeInfo(v.status),
             typeLabel: v.status || "Video",
             date: formatDateShort(v.updated_at || v.scheduled_at || v.created_at),
             group: groupBucketForRaw(v.updated_at || v.scheduled_at || v.created_at, todayKey),
             size: v.video_url ? "Video MP4" : v.audio_url ? "Có Audio" : "Kịch bản",
-            icon: v.video_url ? "video" : v.audio_url ? "audio" : "prompt",
-            mediaUrl: v.audio_url && !v.video_url ? undefined : (v.thumbnail_url || v.image_url || undefined),
+            icon: getVideoCoverUrl(v, p) ? "image" : (v.video_url ? "video" : v.audio_url ? "audio" : "prompt"),
+            mediaUrl: getVideoCoverUrl(v, p) || undefined,
             playUrl: v.video_url || v.audio_url || undefined,
             fullContent: fullText || undefined,
             desc: fullText ? fullText.slice(0, 180) : `Kịch bản & Video #${v.id}.`,
@@ -849,12 +877,13 @@ export default function DesktopApp() {
           name: getVideoLabel(v),
           type: v.video_url ? "video" : v.audio_url ? "audio" : fullText ? "script" : "win",
           winKey: "videos",
+          badge: getStatusBadgeInfo(v.status),
           typeLabel: v.status || "video",
           date: formatDateShort(v.updated_at || v.scheduled_at || v.created_at),
           group: groupBucketForRaw(v.updated_at || v.scheduled_at || v.created_at, todayKey),
           size: v.video_url ? "Video MP4" : v.audio_url ? "Có TTS" : "Chưa TTS",
-          icon: v.video_url ? "video" : v.audio_url ? "audio" : "prompt",
-          mediaUrl: v.audio_url && !v.video_url ? undefined : (v.thumbnail_url || v.image_url || undefined),
+          icon: getVideoCoverUrl(v) ? "image" : (v.video_url ? "video" : v.audio_url ? "audio" : "prompt"),
+          mediaUrl: getVideoCoverUrl(v) || undefined,
           playUrl: v.video_url || v.audio_url || undefined,
           fullContent: fullText || undefined,
           desc: fullText ? fullText.slice(0, 180) : `Nhấp đôi để xem hoặc mở VideosTab.jsx (#${v.id}).`,
@@ -927,6 +956,7 @@ export default function DesktopApp() {
             group: groupBucketForRaw(v.scheduled_at || v.updated_at, todayKey),
             size: "Chờ chạy/duyệt",
             icon: "video",
+            mediaUrl: getVideoCoverUrl(v) || undefined,
             desc: `Nhấp đôi để mở VideosTab.jsx kiểm tra hoặc chạy.`,
           })),
       ],
@@ -1605,8 +1635,11 @@ export default function DesktopApp() {
                 handleOpenItem(it);
               }}
             >
+              {it.badge && (
+                <span className={`winexp-status-badge ${it.badge.cls}`}>{it.badge.label}</span>
+              )}
               <div className="winexp-large-icon-box">
-                {it.mediaUrl && it.type !== "audio" ? (
+                {it.mediaUrl && it.icon !== "audio" ? (
                   <img src={it.mediaUrl} alt={it.name} className="winexp-thumb-img" loading="lazy" />
                 ) : (
                   <LargeIcon kind={it.icon} />
@@ -1634,12 +1667,13 @@ export default function DesktopApp() {
               }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                {it.mediaUrl && it.type !== "audio" ? (
+                {it.mediaUrl && it.icon !== "audio" ? (
                   <img src={it.mediaUrl} alt={it.name} className="winexp-thumb-sm" loading="lazy" />
                 ) : (
                   <SmallIcon kind={it.icon} />
                 )}
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{it.name}</span>
+                {it.badge && <span className={`winexp-status-pill-inline ${it.badge.cls}`}>{it.badge.label}</span>}
               </div>
               <div style={{ color: "var(--muted)" }}>{it.date}</div>
               <div className="col-hide-sm" style={{ color: "var(--muted)" }}>{it.typeLabel}</div>
@@ -2010,7 +2044,7 @@ export default function DesktopApp() {
                   {selectedItem ? (
                     <>
                       <div className="winexp-preview-card">
-                        {selectedItem.mediaUrl && selectedItem.type !== "audio" ? (
+                        {selectedItem.mediaUrl && selectedItem.icon !== "audio" ? (
                           <img src={selectedItem.mediaUrl} alt={selectedItem.name} className="winexp-preview-img" />
                         ) : (
                           <LargeIcon kind={selectedItem.icon} />
