@@ -55,6 +55,39 @@ function buildFullPromptText(pr) {
   return parts.join("\n\n");
 }
 
+// Exact same classification logic as PromptsTab.jsx
+function isImagePrompt(row) {
+  const key = String(row?.prompt_key || "").toLowerCase();
+  const model = String(row?.model_name || "").toLowerCase();
+  return (
+    key.startsWith("image") ||
+    key.includes("photo") ||
+    key.includes("thumbnail") ||
+    model.includes("marketing-studio") ||
+    model.includes("higgsfield") ||
+    model.includes("flux") ||
+    model.includes("soul") ||
+    model.includes("image")
+  );
+}
+
+const SCRIPT_ANGLES = [
+  "Góc 1 — Trải nghiệm dùng thật & điểm bất ngờ nhất sau khi cầm trên tay",
+  "Góc 2 — Cảnh báo sai lầm thường gặp trước khi mua / sử dụng sản phẩm",
+  "Góc 3 — So sánh nhanh: ai thực sự nên mua và ai không cần mua",
+  "Góc 4 — Tình huống đời thường / kể chuyện ngắn (storytelling) gần gũi",
+  "Góc 5 — Giải đáp thẳng câu hỏi & băn khoăn hay gặp nhất của người mua",
+];
+
+function parseSortableTime(raw) {
+  if (!raw) return 0;
+  const s = String(raw).trim();
+  const normalized = s.includes("T") ? s : s.replace(" ", "T");
+  const hasTz = /[zZ]|[+-]\d{2}:?\d{2}$/.test(normalized);
+  const t = new Date(hasTz ? normalized : `${normalized}Z`).getTime();
+  return Number.isNaN(t) ? 0 : t;
+}
+
 function readSavedOrder() {
   try {
     const raw = localStorage.getItem(LS_TB_ORDER);
@@ -656,7 +689,7 @@ export default function DesktopApp() {
             name: pr.name || pr.title || `Prompt #${pr.id}`,
             type: "script",
             winKey: "prompts",
-            typeLabel: savedIds.length > 0 ? "Prompt đã gắn" : "Từ video cũ",
+            typeLabel: `${isImagePrompt(pr) ? "Ảnh AI" : "Kịch bản"} · ${savedIds.length > 0 ? "Đã gắn" : "Video cũ"}`,
             date: formatDateShort(pr.updated_at || pr.created_at),
             group: groupBucketForRaw(pr.updated_at || pr.created_at, todayKey),
             size: `v${pr.version || 1}`,
@@ -1244,36 +1277,94 @@ export default function DesktopApp() {
             .join(" ");
         } catch (_) {}
 
-        // Prefer prompts explicitly assigned to this product, then prompts used on its existing videos, else global active prompt
+        // 1. Gather this product's existing videos sorted newest first
+        const prodVideos = videos
+          .filter((v) => String(v.product_id) === String(prod.id))
+          .sort((a, b) => parseSortableTime(b.updated_at || b.created_at) - parseSortableTime(a.updated_at || a.created_at));
+
+        // 2. Filter strictly to SCRIPT prompts (exclude image prompts using PromptsTab's isImagePrompt)
+        const scriptPromptsPool = prompts.filter((pr) => !isImagePrompt(pr));
+
+        // Priority: (a) product-assigned script prompts -> (b) newest video's script prompt -> (c) highest-version active script prompt
         const savedIds = Array.isArray(prodPromptsMap[String(prod.id)])
           ? prodPromptsMap[String(prod.id)].map(Number)
           : [];
-        const inferredIds = Array.from(
-          new Set(
-            videos
-              .filter((v) => String(v.product_id) === String(prod.id))
-              .map((v) => Number(v.prompt_id))
-              .filter((n) => Number.isFinite(n) && n > 0)
-          )
-        );
-        const chosenIds = savedIds.length > 0 ? savedIds : inferredIds;
-        const productPrompts = chosenIds
-          .map((pid) => prompts.find((pr) => Number(pr.id) === Number(pid)))
+        const savedScriptPrompts = savedIds
+          .map((pid) => scriptPromptsPool.find((pr) => Number(pr.id) === Number(pid)))
           .filter(Boolean);
 
-        const activePrompt =
-          productPrompts[0] ||
-          prompts.find((pr) => Number(pr?.is_active) === 1 || pr?.is_active === true) ||
+        const recentVideoScriptPrompts = [];
+        const seenPid = new Set();
+        prodVideos.forEach((v) => {
+          const pid = Number(v.prompt_id);
+          if (!pid || seenPid.has(pid)) return;
+          const match = scriptPromptsPool.find((pr) => Number(pr.id) === pid);
+          if (match) {
+            seenPid.add(pid);
+            recentVideoScriptPrompts.push(match);
+          }
+        });
+
+        const globalActiveScript = [...scriptPromptsPool]
+          .filter((pr) => Number(pr?.is_active ?? 1) === 1 || pr?.is_active === true)
+          .sort((a, b) => Number(b.version || 0) - Number(a.version || 0))[0];
+
+        const basePrompt =
+          savedScriptPrompts[0] ||
+          recentVideoScriptPrompts[0] ||
+          globalActiveScript ||
+          scriptPromptsPool[0] ||
           prompts[0] ||
           null;
-        const chosenPrompts = productPrompts.length > 0 ? productPrompts : activePrompt ? [activePrompt] : [];
-        const usedProdPrompt = productPrompts.length > 0;
+
+        const basePromptsList =
+          savedScriptPrompts.length > 0
+            ? savedScriptPrompts
+            : basePrompt
+            ? [basePrompt]
+            : [];
+        const usedProdPrompt = savedScriptPrompts.length > 0 || recentVideoScriptPrompts.length > 0;
+        const productPrompts = basePromptsList;
+
+        // 3. Anti-duplicate & angle rotation using up to 8 most recent scripts of this product
+        const recentSummaries = prodVideos
+          .slice(0, 8)
+          .map((v, idx) => {
+            const cap = String(v.title_caption || v.title || "").trim();
+            const hook = String(v.hook_text || "").trim();
+            const bodyStart = String(v.script_body || "").trim().slice(0, 80);
+            if (!cap && !hook && !bodyStart) return null;
+            return `- Kịch bản cũ #${idx + 1}: ${cap ? `Tiêu đề "${cap}"` : ""}${hook ? ` | Hook "${hook}"` : ""}${bodyStart ? ` | Mở đầu "${bodyStart}..."` : ""}`;
+          })
+          .filter(Boolean);
+
+        const chosenAngle = SCRIPT_ANGLES[prodVideos.length % SCRIPT_ANGLES.length];
+        const antiDupNote = [
+          "\n\n[YÊU CẦU ĐỔI MỚI NỘI DUNG — BẮT BUỘC]",
+          `Hãy viết theo góc tiếp cận: ${chosenAngle}.`,
+          recentSummaries.length > 0
+            ? `TUYỆT ĐỐI KHÔNG lặp lại Hook, câu mở đầu, tiêu đề hoặc cấu trúc giống các kịch bản đã tạo dưới đây:\n${recentSummaries.join("\n")}`
+            : "Tạo Hook 3s đầu thật khác biệt, tự nhiên và cuốn hút.",
+        ].join("\n");
+
+        const cloneWithAntiDup = (pr) => {
+          if (!pr) return null;
+          return {
+            ...pr,
+            user_template: `${String(pr.user_template || "").trim()}${antiDupNote}`,
+          };
+        };
+
+        const activePrompt = cloneWithAntiDup(basePrompt);
+        const chosenPrompts = basePromptsList.map(cloneWithAntiDup).filter(Boolean);
 
         const aiRes = await aiApi.generateScript({
           product: prod,
           hashtags_used: tagText,
           prompt: activePrompt,
           prompts: chosenPrompts,
+          previous_hooks: prodVideos.slice(0, 8).map((v) => String(v.hook_text || "").trim()).filter(Boolean),
+          angle: chosenAngle,
         });
         const d = aiRes?.data || {};
         const payload = {
@@ -1292,11 +1383,12 @@ export default function DesktopApp() {
         await d1Api.create("videos", payload);
         await loadAllData();
         navigateTo(`prod-${prod.id}-scripts`);
+        const angleShort = chosenAngle.split("—")[0].trim();
         const promptHint = usedProdPrompt
-          ? `theo ${productPrompts.length} Prompt của SP`
-          : activePrompt
-          ? `Prompt mặc định: ${activePrompt.name || `#${activePrompt.id}`}`
-          : "không có Prompt";
+          ? `Prompt kịch bản "${basePrompt?.name || `#${basePrompt?.id}`}" · ${angleShort}`
+          : basePrompt
+          ? `Prompt mặc định "${basePrompt.name || `#${basePrompt.id}`}" · ${angleShort}`
+          : angleShort;
         notify(
           d.note
             ? `Đã tạo kịch bản mới (${d.note} · ${promptHint})`
@@ -2322,9 +2414,10 @@ export default function DesktopApp() {
                           />
                           <div style={{ minWidth: 0, flex: 1 }}>
                             <div style={{ fontSize: 13, fontWeight: 600 }}>
+                              {isImagePrompt(pr) ? "🖼️ " : "🎬 "}
                               {pr.name || `Prompt #${pr.id}`}{" "}
                               <span style={{ fontSize: 11, color: "var(--muted)", fontWeight: 400 }}>
-                                (v{pr.version || 1} · {Number(pr.is_active ?? 1) === 1 ? "Active" : "Tắt"})
+                                ({isImagePrompt(pr) ? "Ảnh AI" : "Kịch bản"} · v{pr.version || 1} · {Number(pr.is_active ?? 1) === 1 ? "Active" : "Tắt"})
                               </span>
                             </div>
                             <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 2 }}>
