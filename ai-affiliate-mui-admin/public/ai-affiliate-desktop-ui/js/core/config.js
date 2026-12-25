@@ -28,4 +28,4 @@ export function saveEndpoints(next) {
   return clean;
 }
 
-export const DESKTOP_UI_VERSION = "v0.1.0-desktop";
+export const DESKTOP_UI_VERSION = "v0.2.0-desktop";
