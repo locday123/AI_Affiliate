@@ -1,6 +1,7 @@
 import { jsonOk, jsonError } from "../lib/response.js";
 import { loadManagedCfAccounts } from "../lib/cfAccounts.js";
 import { loadManagedElevenLabsAccounts } from "../lib/elevenlabsAccounts.js";
+import { loadManagedTavilyAccounts } from "../lib/tavilyAccounts.js";
 
 async function fetchCfAccountNeuronsToday(accountId, apiToken, dateUtc, displayName, accountLabel) {
   const cleanAccountId = String(accountId || "").trim();
@@ -311,4 +312,111 @@ export async function handleGetElevenLabsUsage(env) {
     total_remaining: totalRemaining,
     accounts: map,
   });
+}
+
+
+async function fetchTavilyAccountUsage(acc) {
+  try {
+    const res = await fetch("https://api.tavily.com/usage", {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${acc.api_key}`,
+        Accept: "application/json",
+      },
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data) {
+      const msg = String(data?.detail?.error || data?.detail || data?.error || `HTTP ${res.status}`);
+      return {
+        id: acc.id,
+        label: acc.label,
+        ok: false,
+        current_plan: null,
+        plan_usage: 0,
+        plan_limit: 0,
+        remaining: 0,
+        error: res.status === 401 ? "API Key Tavily không hợp lệ" : msg.slice(0, 120),
+      };
+    }
+    const account = data.account || {};
+    const keyInfo = data.key || {};
+    const planLimit = Number(account.plan_limit ?? keyInfo.limit ?? 0);
+    const planUsage = Number(account.plan_usage ?? keyInfo.usage ?? 0);
+    const remaining = Math.max(planLimit - planUsage, 0);
+    return {
+      id: acc.id,
+      label: acc.label,
+      ok: true,
+      current_plan: account.current_plan || null,
+      plan_usage: planUsage,
+      plan_limit: planLimit,
+      paygo_usage: Number(account.paygo_usage || 0),
+      remaining,
+      error: null,
+    };
+  } catch (err) {
+    return {
+      id: acc.id,
+      label: acc.label,
+      ok: false,
+      current_plan: null,
+      plan_usage: 0,
+      plan_limit: 0,
+      remaining: 0,
+      error: String(err?.message || "Lỗi kết nối Tavily").slice(0, 120),
+    };
+  }
+}
+
+export async function handleGetTavilyUsage(env) {
+  const { accounts } = await loadManagedTavilyAccounts(env);
+  if (!accounts.length) {
+    return jsonOk({
+      any_ok: false,
+      total_used: 0,
+      total_limit: 0,
+      total_remaining: 0,
+      accounts: {},
+    });
+  }
+
+  const results = await Promise.all(accounts.map((acc) => fetchTavilyAccountUsage(acc)));
+  const map = {};
+  let totalUsed = 0;
+  let totalLimit = 0;
+  let totalRemaining = 0;
+  let anyOk = false;
+
+  for (const r of results) {
+    map[String(r.id)] = r;
+    if (r.ok) {
+      anyOk = true;
+      totalUsed += r.plan_usage;
+      totalLimit += r.plan_limit;
+      totalRemaining += r.remaining;
+    }
+  }
+
+  return jsonOk({
+    any_ok: anyOk,
+    total_used: totalUsed,
+    total_limit: totalLimit,
+    total_remaining: totalRemaining,
+    accounts: map,
+  });
+}
+
+export async function handleTestTavilyAccount(env, body = {}) {
+  const accountId = Number(body?.account_id);
+  if (!accountId) return jsonError("Thiếu account_id cần test.", 400);
+
+  const { accounts, error } = await loadManagedTavilyAccounts(env);
+  if (error && !accounts.length) return jsonError(error, 502);
+
+  const target = accounts.find((a) => Number(a.id) === accountId);
+  if (!target) return jsonError(`Không tìm thấy tài khoản Tavily #${accountId} đang bật.`, 404);
+
+  const result = await fetchTavilyAccountUsage(target);
+  if (!result.ok) return jsonError(result.error || "API Key Tavily lỗi", 400);
+  return jsonOk(result);
 }

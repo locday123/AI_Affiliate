@@ -108,5 +108,12 @@ export const SQL_MIGRATIONS = [
     "statements": [
       "ALTER TABLE elevenlabs_accounts ADD COLUMN provider TEXT NOT NULL DEFAULT 'elevenlabs'"
     ]
+  },
+  {
+    "name": "0016_tavily_accounts.sql",
+    "statements": [
+      "CREATE TABLE IF NOT EXISTS tavily_accounts (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  label TEXT NOT NULL,\n  search_depth TEXT NOT NULL DEFAULT 'basic',\n  key_encrypted TEXT NOT NULL,\n  key_hint TEXT NOT NULL,\n  priority INTEGER NOT NULL DEFAULT 10,\n  is_active INTEGER NOT NULL DEFAULT 1,\n  note TEXT NOT NULL DEFAULT '',\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "CREATE INDEX IF NOT EXISTS idx_tavily_accounts_active_priority\n  ON tavily_accounts(is_active, priority ASC, id ASC)"
+    ]
   }
 ];

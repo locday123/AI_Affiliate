@@ -20,6 +20,7 @@ import TuneOutlinedIcon from "@mui/icons-material/TuneOutlined";
 import LlmAccountsPanel from "./LlmAccountsPanel.jsx";
 import ElevenLabsAccountsPanel from "./ElevenLabsAccountsPanel.jsx";
 import CfAccountsPanel from "./CfAccountsPanel.jsx";
+import TavilyAccountsPanel from "./TavilyAccountsPanel.jsx";
 
 export default function AiConfigDialog({ open, onClose, onNotify }) {
   const theme = useTheme();
@@ -64,18 +65,21 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
       <Tabs
         value={tab}
         onChange={(_, v) => setTab(v)}
-        variant="fullWidth"
+        variant={isMobile ? "scrollable" : "fullWidth"}
+        scrollButtons="auto"
         sx={{ minHeight: 42, borderBottom: 1, borderColor: "divider" }}
       >
         <Tab label="LLM (Đa TK)" sx={{ minHeight: 42, fontSize: "0.78rem", fontWeight: 600 }} />
         <Tab label="Giọng nói (Đa TK)" sx={{ minHeight: 42, fontSize: "0.78rem", fontWeight: 600 }} />
         <Tab label="AI Image (Đa TK)" sx={{ minHeight: 42, fontSize: "0.78rem", fontWeight: 600 }} />
+        <Tab label="Tavily (Đa TK)" sx={{ minHeight: 42, fontSize: "0.78rem", fontWeight: 600 }} />
       </Tabs>
 
       <DialogContent sx={{ pt: 2.5 }}>
         {tab === 0 && <LlmAccountsPanel active={open && tab === 0} onNotify={onNotify} />}
         {tab === 1 && <ElevenLabsAccountsPanel active={open && tab === 1} onNotify={onNotify} />}
         {tab === 2 && <CfAccountsPanel active={open && tab === 2} onNotify={onNotify} />}
+        {tab === 3 && <TavilyAccountsPanel active={open && tab === 3} onNotify={onNotify} />}
       </DialogContent>
 
       <Divider />

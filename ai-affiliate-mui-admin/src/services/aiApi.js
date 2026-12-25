@@ -25,6 +25,12 @@ export const aiApi = {
   health: () => aiRequest("/api/health", {}),
   getCfUsage: () => aiRequest("/api/ai/cf-usage", {}),
   getElevenLabsUsage: () => aiRequest("/api/ai/elevenlabs-usage", {}),
+  getTavilyUsage: () => aiRequest("/api/ai/tavily-usage", {}),
+  testTavilyAccount: (accountId) =>
+    aiRequest("/api/ai/tavily-usage", {
+      method: "POST",
+      body: JSON.stringify({ account_id: accountId }),
+    }),
   generateScript: (payload) =>
     aiRequest("/api/ai/generate-script", {
       method: "POST",

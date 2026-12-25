@@ -128,6 +128,22 @@ export const d1Api = {
     request(`/api/cf-accounts/${id}`, {
       method: "DELETE",
     }),
+  // Quản lý nhiều tài khoản Tavily (API key mã hóa AES-GCM trong D1)
+  listTavilyAccounts: () => request("/api/tavily-accounts"),
+  createTavilyAccount: (payload) =>
+    request("/api/tavily-accounts", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateTavilyAccount: (id, payload) =>
+    request(`/api/tavily-accounts/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteTavilyAccount: (id) =>
+    request(`/api/tavily-accounts/${id}`, {
+      method: "DELETE",
+    }),
   // Theo dõi quota Neurons Cloudflare Workers AI theo ngày UTC
   getAiUsageToday: (hasSecondary = true) =>
     request(`/api/ai-usage/today?has_secondary=${hasSecondary ? "1" : "0"}`),

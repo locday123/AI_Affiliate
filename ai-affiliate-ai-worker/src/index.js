@@ -8,7 +8,7 @@ import { loadAiConfig } from "./lib/aiConfig.js";
 import { handleGenerateScript } from "./routes/script.js";
 import { handleGenerateImage } from "./routes/image.js";
 import { handleGenerateVoice } from "./routes/voice.js";
-import { handleGetCfUsage, handleGetElevenLabsUsage } from "./routes/usage.js";
+import { handleGetCfUsage, handleGetElevenLabsUsage, handleGetTavilyUsage, handleTestTavilyAccount } from "./routes/usage.js";
 import { handleLookupReleaseDate } from "./routes/releaseDate.js";
 
 function detectActiveProvider(env, aiConfig) {
@@ -60,8 +60,12 @@ export default {
       return handleGetElevenLabsUsage(env);
     }
 
+    if (request.method === "GET" && path === "/api/ai/tavily-usage") {
+      return handleGetTavilyUsage(env);
+    }
+
     if (request.method !== "POST") {
-      return jsonError("Chỉ hỗ trợ GET /api/health, GET /api/ai/cf-usage, GET /api/ai/elevenlabs-usage và POST /api/ai/*", 405);
+      return jsonError("Chỉ hỗ trợ GET /api/health, GET /api/ai/cf-usage, GET /api/ai/elevenlabs-usage, GET /api/ai/tavily-usage và POST /api/ai/*", 405);
     }
 
     let body = {};
@@ -83,6 +87,9 @@ export default {
       }
       if (path === "/api/ai/release-date") {
         return await handleLookupReleaseDate(env, body);
+      }
+      if (path === "/api/ai/tavily-usage") {
+        return await handleTestTavilyAccount(env, body);
       }
       return jsonError(`Không tìm thấy endpoint AI: ${path}`, 404);
     } catch (err) {

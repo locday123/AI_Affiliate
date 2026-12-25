@@ -30,6 +30,13 @@ import {
   handleListElevenLabsAccounts,
   handleUpdateElevenLabsAccount,
 } from "./routes/elevenlabsAccounts.js";
+import {
+  handleCreateTavilyAccount,
+  handleDeleteTavilyAccount,
+  handleInternalListTavilyAccounts,
+  handleListTavilyAccounts,
+  handleUpdateTavilyAccount,
+} from "./routes/tavilyAccounts.js";
 import { getMigrationsStatus, runAutoMigrations } from "./lib/autoMigrate.js";
 import {
   handleCreateCfAccount,
@@ -73,7 +80,7 @@ export default {
         return jsonOk({
           service: "ai-affiliate-server",
           database: "ai_affiliate",
-          version: "v29",
+          version: "v30",
         });
       }
 
@@ -165,6 +172,29 @@ export default {
         }
         if (request.method === "DELETE") {
           return handleDeleteLlmAccount(env, llmId);
+        }
+      }
+
+      // Quản lý nhiều tài khoản Tavily (API key mã hóa AES-GCM trong D1)
+      if (path === "/api/tavily-accounts/internal" && request.method === "GET") {
+        return handleInternalListTavilyAccounts(request, env);
+      }
+      if (path === "/api/tavily-accounts") {
+        if (request.method === "GET") return handleListTavilyAccounts(env);
+        if (request.method === "POST") {
+          const body = await request.json();
+          return handleCreateTavilyAccount(env, body);
+        }
+      }
+      const tavilyAccountMatch = path.match(/^\/api\/tavily-accounts\/(\d+)$/);
+      if (tavilyAccountMatch) {
+        const tavilyId = tavilyAccountMatch[1];
+        if (request.method === "PATCH" || request.method === "PUT") {
+          const body = await request.json();
+          return handleUpdateTavilyAccount(env, tavilyId, body);
+        }
+        if (request.method === "DELETE") {
+          return handleDeleteTavilyAccount(env, tavilyId);
         }
       }
 
