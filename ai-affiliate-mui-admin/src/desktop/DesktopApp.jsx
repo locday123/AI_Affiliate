@@ -14,18 +14,37 @@ import VersionsButton from "../features/settings/VersionsButton.jsx";
 import "./desktop.css";
 
 const WIN_DEFS = [
-  { key: "dashboard", label: "Tổng quan", icon: "📊", maxable: true, defaultOpen: true, box: { left: 22, top: 18, width: 920, height: 560 } },
-  { key: "products", label: "Sản phẩm", icon: "📦", maxable: true, defaultOpen: false, box: { left: 56, top: 34, width: 1060, height: 610 } },
-  { key: "hashtags", label: "Hashtags", icon: "🏷️", maxable: true, defaultOpen: false, box: { left: 90, top: 48, width: 860, height: 540 } },
-  { key: "prompts", label: "Prompts", icon: "✨", maxable: true, defaultOpen: false, box: { left: 118, top: 56, width: 920, height: 570 } },
-  { key: "videos", label: "Kịch bản & Video", icon: "🎬", maxable: true, defaultOpen: false, box: { left: 74, top: 28, width: 1120, height: 630 } },
-  { key: "logs", label: "Nhật ký đăng", icon: "📜", maxable: true, defaultOpen: false, box: { left: 136, top: 64, width: 920, height: 540 } },
+  { key: "dashboard", label: "Tổng quan", icon: "📊", box: { left: 48, top: 44, width: 920, height: 560 } },
+  { key: "products", label: "Sản phẩm", icon: "📦", box: { left: 72, top: 56, width: 1060, height: 610 } },
+  { key: "videos", label: "Kịch bản & Video", icon: "🎬", box: { left: 96, top: 40, width: 1120, height: 630 } },
+  { key: "prompts", label: "Prompts", icon: "✨", box: { left: 118, top: 64, width: 920, height: 560 } },
+  { key: "hashtags", label: "Hashtags", icon: "🏷️", box: { left: 132, top: 72, width: 860, height: 530 } },
+  { key: "logs", label: "Nhật ký đăng", icon: "📜", box: { left: 148, top: 78, width: 920, height: 540 } },
 ];
 
-const TB_ORDER_KEY = "aff_desk_react_tb_order";
-const STYLE_KEY = "aff_desk_react_style";
-const SCALE_KEY = "aff_desk_react_scale";
-const PERF_KEY = "aff_desk_react_perf";
+const WIN_MAP = Object.fromEntries(WIN_DEFS.map((d) => [d.key, d]));
+const DEFAULT_TB_ORDER = WIN_DEFS.map((d) => d.key);
+
+const LS_TB_ORDER = "aff_desk_exp_tb_order";
+const LS_OS_STYLE = "aff_desk_os_style";
+const LS_UI_SCALE = "aff_desk_ui_scale";
+const LS_PERF_FLAT = "aff_desk_perf_flat";
+
+function readSavedOrder() {
+  try {
+    const raw = localStorage.getItem(LS_TB_ORDER);
+    if (!raw) return DEFAULT_TB_ORDER;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_TB_ORDER;
+    const valid = parsed.filter((k) => Boolean(WIN_MAP[k]));
+    DEFAULT_TB_ORDER.forEach((k) => {
+      if (!valid.includes(k)) valid.push(k);
+    });
+    return valid;
+  } catch {
+    return DEFAULT_TB_ORDER;
+  }
+}
 
 function getVnDateKeyFromRaw(raw) {
   if (!raw) return null;
@@ -38,6 +57,34 @@ function getVnDateKeyFromRaw(raw) {
   return parsed.toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" });
 }
 
+function formatDateShort(raw) {
+  if (!raw) return "—";
+  const s = String(raw).trim();
+  const normalized = s.includes("T") ? s : s.replace(" ", "T");
+  const hasTz = /[zZ]|[+-]\d{2}:?\d{2}$/.test(normalized);
+  const parsed = new Date(hasTz ? normalized : `${normalized}Z`);
+  if (Number.isNaN(parsed.getTime())) return s;
+  return parsed.toLocaleString("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+function groupBucketForRaw(raw, todayKey) {
+  const dk = getVnDateKeyFromRaw(raw);
+  if (!dk) return "Earlier";
+  if (dk === todayKey) return "Today";
+  const diffDays = Math.floor((new Date(todayKey) - new Date(dk)) / 86400000);
+  if (diffDays <= 7) return "Last week";
+  if (diffDays <= 31) return "Last month";
+  return "Earlier";
+}
+
 function isExecutedSuccessVideoRecord(vid) {
   const status = String(vid?.status || "").toLowerCase();
   return status === "pending_approval" || status === "published";
@@ -48,18 +95,103 @@ function isWaitingVideoRecord(vid) {
   return status === "scheduled" || status === "draft" || status === "generating";
 }
 
-function loadOrder() {
-  const defOrder = WIN_DEFS.map((d) => d.key);
-  try {
-    const saved = JSON.parse(localStorage.getItem(TB_ORDER_KEY) || "[]");
-    if (!Array.isArray(saved) || !saved.length) return defOrder;
-    const valid = saved.filter((k) => defOrder.includes(k));
-    const missing = defOrder.filter((k) => !valid.includes(k));
-    return [...valid, ...missing];
-  } catch {
-    return defOrder;
+/* Crisp Windows 11 Style SVGs */
+function SmallIcon({ kind }) {
+  if (kind === "folder") {
+    return (
+      <svg width="18" height="16" viewBox="0 0 24 20" fill="none" style={{ flexShrink: 0 }}>
+        <path d="M1 3.5C1 2.12 2.12 1 3.5 1H9L11.2 3.8H20.5C21.88 3.8 23 4.92 23 6.3V16.5C23 17.88 21.88 19 20.5 19H3.5C2.12 19 1 17.88 1 16.5V3.5Z" fill="#f5c542" />
+        <path d="M1 6.5C1 5.67 1.67 5 2.5 5H21.5C22.33 5 23 5.67 23 6.5V16.5C23 17.88 21.88 19 20.5 19H3.5C2.12 19 1 17.88 1 16.5V6.5Z" fill="#ffd966" />
+        <path d="M1 6.5C1 5.67 1.67 5 2.5 5H21.5C22.33 5 23 5.67 23 6.5V7.5H1V6.5Z" fill="#ffe599" />
+      </svg>
+    );
   }
+  if (kind === "video") {
+    return (
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" style={{ flexShrink: 0 }}>
+        <rect x="2" y="4" width="16" height="12" rx="2" fill="#ede9fe" stroke="#7c3aed" strokeWidth="1.2" />
+        <path d="M8.5 7.5L13 10l-4.5 2.5V7.5z" fill="#7c3aed" />
+      </svg>
+    );
+  }
+  if (kind === "image") {
+    return (
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" style={{ flexShrink: 0 }}>
+        <rect x="2" y="3" width="16" height="14" rx="2" fill="#e0f2fe" stroke="#0284c7" strokeWidth="1.2" />
+        <circle cx="7" cy="7.5" r="1.6" fill="#0284c7" />
+        <path d="M3 15l4.2-4.2 3 3 2.5-2.5L17 15" stroke="#0369a1" strokeWidth="1.3" fill="none" />
+      </svg>
+    );
+  }
+  if (kind === "settings") {
+    return (
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" style={{ flexShrink: 0 }}>
+        <circle cx="10" cy="10" r="2.8" stroke="#64748b" strokeWidth="1.5" />
+        <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" stroke="#64748b" strokeWidth="1.5" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (kind === "app") {
+    return (
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" style={{ flexShrink: 0 }}>
+        <rect x="2" y="2" width="16" height="16" rx="3" fill="#dbeafe" stroke="#2563eb" strokeWidth="1.2" />
+        <path d="M6 12l2.5-3 2.5 2 3-4" stroke="#2563eb" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" style={{ flexShrink: 0 }}>
+      <rect x="3" y="2" width="14" height="16" rx="2" fill="#fff" stroke="#94a3b8" strokeWidth="1.3" />
+      <path d="M6 7h8M6 10h8M6 13h5" stroke="#475569" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
 }
+
+function LargeIcon({ kind }) {
+  if (kind === "folder") {
+    return (
+      <svg width="66" height="54" viewBox="0 0 68 56" fill="none">
+        <path d="M2 10C2 6.686 4.686 4 8 4H25L30.5 11H60C63.314 11 66 13.686 66 17V47C66 50.314 63.314 53 60 53H8C4.686 53 2 50.314 2 47V10Z" fill="#f3c13a" />
+        <path d="M2 14.5C2 12.567 3.567 11 5.5 11H62.5C64.433 11 66 12.567 66 14.5V47C66 50.314 63.314 53 60 53H8C4.686 53 2 50.314 2 47V14.5Z" fill="#f7cf57" />
+        <path d="M5 13H63V17H5V13Z" fill="#ffffff" fillOpacity="0.72" />
+        <path d="M2 17.5C2 15.567 3.567 14 5.5 14H62.5C64.433 14 66 15.567 66 17.5V47C66 50.314 63.314 53 60 53H8C4.686 53 2 50.314 2 47V17.5Z" fill="#ffd966" />
+      </svg>
+    );
+  }
+  if (kind === "video") {
+    return (
+      <svg width="58" height="50" viewBox="0 0 56 48" fill="none">
+        <rect x="3" y="6" width="50" height="36" rx="4" fill="#ede9fe" stroke="#7c3aed" strokeWidth="2" />
+        <path d="M23 16l15 8-15 8V16z" fill="#7c3aed" />
+      </svg>
+    );
+  }
+  if (kind === "image") {
+    return (
+      <svg width="58" height="50" viewBox="0 0 56 48" fill="none">
+        <rect x="3" y="4" width="50" height="40" rx="4" fill="#e0f2fe" stroke="#0284c7" strokeWidth="2" />
+        <circle cx="17" cy="16" r="4.5" fill="#0284c7" />
+        <path d="M6 38l12-12 9 9 7-7 16 10" stroke="#0369a1" strokeWidth="2.5" strokeLinejoin="round" fill="none" />
+      </svg>
+    );
+  }
+  if (kind === "app" || kind === "settings") {
+    return (
+      <svg width="56" height="52" viewBox="0 0 56 52" fill="none">
+        <rect x="4" y="4" width="48" height="44" rx="7" fill="#dbeafe" stroke="#2563eb" strokeWidth="2" />
+        <path d="M14 33l8-10 7 6 11-13" stroke="#2563eb" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="52" height="54" viewBox="0 0 48 54" fill="none">
+      <rect x="6" y="3" width="36" height="48" rx="4" fill="#ffffff" stroke="#94a3b8" strokeWidth="2" />
+      <path d="M14 16h20M14 24h20M14 32h14" stroke="#475569" strokeWidth="2.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+const GROUP_ORDER = ["Today", "Last week", "Last month", "Earlier"];
 
 export default function DesktopApp() {
   // === 100% REAL UI v57 STATE & DATA LOADERS ===
@@ -78,12 +210,140 @@ export default function DesktopApp() {
   });
   const [toast, setToast] = useState({ open: false, message: "", severity: "success" });
 
+  // === CPS DESKTOP OS PREFERENCES ===
+  const [osStyle, setOsStyle] = useState(() => {
+    try {
+      return localStorage.getItem(LS_OS_STYLE) || "win11";
+    } catch {
+      return "win11";
+    }
+  });
+  const [uiScale, setUiScale] = useState(() => {
+    try {
+      const n = parseFloat(localStorage.getItem(LS_UI_SCALE) || "1");
+      return Number.isFinite(n) ? n : 1;
+    } catch {
+      return 1;
+    }
+  });
+  const [perfFlat, setPerfFlat] = useState(() => {
+    try {
+      return localStorage.getItem(LS_PERF_FLAT) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [tbOrder, setTbOrder] = useState(readSavedOrder);
+  const [dragTbKey, setDragTbKey] = useState(null);
+  const [stylePopOpen, setStylePopOpen] = useState(false);
+  const [ctxMenu, setCtxMenu] = useState(null); // { x, y, key }
+  const [switcher, setSwitcher] = useState({ open: false, idx: 0, items: [] });
+  const [clockText, setClockText] = useState({ time: "", date: "" });
+
+  // === TOGGLEABLE FILE EXPLORER WINDOW (HIDDEN BY DEFAULT) ===
+  const [expOpen, setExpOpen] = useState(false);
+  const [expWin, setExpWin] = useState(() => ({
+    left: 44,
+    top: 28,
+    width: Math.min(1120, Math.max(420, (typeof window !== "undefined" ? window.innerWidth : 1280) - 88)),
+    height: Math.min(680, Math.max(360, (typeof window !== "undefined" ? window.innerHeight : 800) - 96)),
+    z: 150,
+    minimized: false,
+    maximized: false,
+  }));
+
+  // === EXPLORER CONTENT STATE ===
+  const [tabs, setTabs] = useState([
+    { id: "tab-1", folderId: "func-products", history: ["root", "func-products"], selectedId: null },
+  ]);
+  const [activeTabId, setActiveTabId] = useState("tab-1");
+  const [viewMode, setViewMode] = useState("icons"); // "icons" | "details"
+  const [groupBy, setGroupBy] = useState("none"); // "none" | "date" | "type"
+  const [collapsedGroups, setCollapsedGroups] = useState({});
+  const [search, setSearch] = useState("");
+  const [showPreview, setShowPreview] = useState(false);
+  const [splitOpen, setSplitOpen] = useState(false);
+  const [activePane, setActivePane] = useState("left"); // "left" | "right"
+  const [rightFolderId, setRightFolderId] = useState("func-videos");
+  const [rightSelectedId, setRightSelectedId] = useState(null);
+
+  // === MULTITASK FLOATING WINDOWS (REAL UI v57 COMPONENTS) ===
+  const [windows, setWindows] = useState([]); // [{ key, left, top, width, height, z, minimized, maximized }]
+  const zRef = useRef(200);
+  const dragRef = useRef(null);
+
   const isDark = colorMode === "dark";
   const theme = useMemo(() => createAppTheme(colorMode), [colorMode]);
 
   const notify = useCallback((message, severity = "success") => {
     setToast({ open: true, message, severity });
   }, []);
+
+  const toggleColorMode = useCallback(() => {
+    setColorMode((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      saveColorMode(next);
+      return next;
+    });
+  }, []);
+
+  // Persist CPS OS preferences
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_OS_STYLE, osStyle);
+    } catch {}
+  }, [osStyle]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_UI_SCALE, String(uiScale));
+    } catch {}
+  }, [uiScale]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_PERF_FLAT, perfFlat ? "1" : "0");
+    } catch {}
+  }, [perfFlat]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_TB_ORDER, JSON.stringify(tbOrder));
+    } catch {}
+  }, [tbOrder]);
+
+  // Live Clock (HH:mm + Date, Asia/Ho_Chi_Minh)
+  useEffect(() => {
+    const tick = () => {
+      const now = new Date();
+      setClockText({
+        time: now.toLocaleTimeString("vi-VN", {
+          timeZone: "Asia/Ho_Chi_Minh",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }),
+        date: now.toLocaleDateString("vi-VN", {
+          timeZone: "Asia/Ho_Chi_Minh",
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+        }),
+      });
+    };
+    tick();
+    const id = setInterval(tick, 15000);
+    return () => clearInterval(id);
+  }, []);
+
+  // Close context menu / style popover on outside click
+  useEffect(() => {
+    const onClick = (e) => {
+      if (ctxMenu && !e.target.closest?.(".winexp-ctx-menu")) setCtxMenu(null);
+      if (stylePopOpen && !e.target.closest?.(".winexp-pop") && !e.target.closest?.("[data-style-btn]")) {
+        setStylePopOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onClick);
+    return () => window.removeEventListener("mousedown", onClick);
+  }, [ctxMenu, stylePopOpen]);
 
   const loadAllData = useCallback(async () => {
     try {
@@ -122,211 +382,467 @@ export default function DesktopApp() {
       return dateKey === todayKey;
     });
     return {
-      products: products.length,
-      hashtags: hashtags.length,
-      pendingVideos: pendingVideos.length,
-      totalCreatedVideos: executedSuccessVideos.length,
-      todayCreatedVideos: todayExecutedVideos.length,
+      products: (products || []).length,
+      hashtags: (hashtags || []).length,
+      prompts: (prompts || []).length,
+      videos: (videos || []).length,
+      logs: (logs || []).length,
+      todayKey,
+      dailyLimit: Number(auto24hConfig?.daily_video_limit || 6),
+      todayExecutedCount: todayExecutedVideos.length,
+      pendingCount: pendingVideos.length,
+      publishedCount: (videos || []).filter((v) => String(v?.status || "").toLowerCase() === "published").length,
+      autoEnabled: Boolean(auto24hConfig?.enabled),
     };
-  }, [products.length, hashtags.length, videos]);
+  }, [products, hashtags, prompts, videos, logs, auto24hConfig]);
 
-  const toggleColorMode = useCallback(() => {
-    setColorMode((prev) => {
-      const next = prev === "light" ? "dark" : "light";
-      saveColorMode(next);
-      return next;
-    });
-  }, []);
-
-  // === WEB-OS DESKTOP WINDOW MANAGER ===
-  const zCounterRef = useRef(100);
-  const [wins, setWins] = useState(() => {
-    const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
-    const vh = typeof window !== "undefined" ? window.innerHeight : 760;
+  // === BUILD LIVE FILE SYSTEM FROM REAL D1 DATA ===
+  const fsMap = useMemo(() => {
+    const todayKey = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" });
     const map = {};
-    WIN_DEFS.forEach((d, idx) => {
-      const w = Math.min(d.box.width, vw - 24);
-      const h = Math.min(d.box.height, vh - 82);
-      map[d.key] = {
-        open: Boolean(d.defaultOpen),
-        min: false,
-        max: false,
-        left: Math.max(8, Math.min(vw - w - 8, d.box.left)),
-        top: Math.max(8, Math.min(vh - 140, d.box.top)),
-        width: w,
-        height: h,
-        z: 100 + idx,
+
+    map.root = {
+      name: "AI Affiliate Studio",
+      parent: null,
+      items: [
+        { id: "func-products", name: "Sản phẩm", type: "folder", typeLabel: "Thư mục chức năng", date: "Hôm nay", group: "Today", size: `${products.length} SP`, icon: "folder", desc: "Danh sách toàn bộ thư mục sản phẩm thật từ D1." },
+        { id: "func-videos", name: "Kịch bản & Video", type: "folder", typeLabel: "Thư mục chức năng", date: "Hôm nay", group: "Today", size: `${videos.length} mục`, icon: "folder", desc: "Toàn bộ kịch bản, video, lịch đăng và TTS Audio." },
+        { id: "func-prompts", name: "Prompts", type: "folder", typeLabel: "Thư mục chức năng", date: "Hôm nay", group: "Today", size: `${prompts.length} mục`, icon: "folder", desc: "Kho Prompt AI tạo kịch bản & hook." },
+        { id: "func-hashtags", name: "Hashtags", type: "folder", typeLabel: "Thư mục chức năng", date: "Hôm nay", group: "Today", size: `${hashtags.length} mục`, icon: "folder", desc: "Bộ Hashtag dùng cho sản phẩm & video." },
+        { id: "func-auto24h", name: "Tự động 24h", type: "folder", typeLabel: "Thư mục Auto 24h", date: "Hôm nay", group: "Today", size: `${auto24hConfig?.daily_video_limit || 6} slot/ngày`, icon: "folder", desc: "Lọc video theo trạng thái và chạy ngay lịch đến hạn." },
+        { id: "func-logs", name: "Nhật ký đăng", type: "folder", typeLabel: "Thư mục chức năng", date: "Hôm nay", group: "Today", size: `${logs.length} dòng`, icon: "folder", desc: "Toàn bộ publish_logs từ database D1." },
+        { id: "open-win-dashboard", name: "Tổng quan (UI v57)", type: "win", winKey: "dashboard", typeLabel: "Cửa sổ UI v57", date: "Hôm nay", group: "Today", size: "Dashboard", icon: "app", desc: "Mở cửa sổ đa nhiệm DashboardTab.jsx gốc." },
+        { id: "open-ai-cfg", name: "Cấu hình AI", type: "settings", typeLabel: "Cài đặt hệ thống", date: "Hôm nay", group: "Today", size: "3 panel", icon: "settings", desc: "Mở AiConfigDialog.jsx (LLM, Cloudflare AI, ElevenLabs)." },
+      ],
+    };
+
+    map["func-products"] = {
+      name: "Sản phẩm",
+      parent: "root",
+      winKey: "products",
+      items: products.map((p) => {
+        const pVideos = videos.filter((v) => String(v.product_id) === String(p.id));
+        const rawDate = p.updated_at || p.created_at;
+        return {
+          id: `prod-${p.id}`,
+          productId: p.id,
+          name: p.name || p.title || `Sản phẩm #${p.id}`,
+          type: "folder",
+          typeLabel: "Thư mục sản phẩm",
+          date: formatDateShort(rawDate),
+          group: groupBucketForRaw(rawDate, todayKey),
+          size: `${pVideos.length} video`,
+          icon: "folder",
+          desc: p.description || p.affiliate_url || `Sản phẩm #${p.id} (bấm "Mở UI đầy đủ" để chỉnh sửa chi tiết).`,
+        };
+      }),
+    };
+
+    products.forEach((p) => {
+      const pVideos = videos.filter((v) => String(v.product_id) === String(p.id));
+      const pLogs = logs.filter((l) => String(l.product_id) === String(p.id));
+      map[`prod-${p.id}`] = {
+        name: p.name || p.title || `Sản phẩm #${p.id}`,
+        parent: "func-products",
+        productId: p.id,
+        winKey: "videos",
+        items: [
+          {
+            id: `prod-open-edit-${p.id}`,
+            name: "Thông tin sản phẩm (UI v57)",
+            type: "win",
+            winKey: "products",
+            typeLabel: "Cửa sổ UI v57",
+            date: formatDateShort(p.updated_at || p.created_at),
+            group: "Today",
+            size: `SP #${p.id}`,
+            icon: "app",
+            desc: `Mở ProductsTab để chỉnh sửa thông tin, ảnh Cloudinary & Hashtags cho "${p.name || p.title}".`,
+          },
+          ...pVideos.map((v) => ({
+            id: `vid-${v.id}`,
+            name: v.title || `Video #${v.id}`,
+            type: "win",
+            winKey: "videos",
+            typeLabel: v.status || "Video",
+            date: formatDateShort(v.updated_at || v.scheduled_at || v.created_at),
+            group: groupBucketForRaw(v.updated_at || v.scheduled_at || v.created_at, todayKey),
+            size: v.audio_url ? "Có Audio" : "Kịch bản",
+            icon: "video",
+            desc: v.script ? String(v.script).slice(0, 180) : `Kịch bản & Video #${v.id}.`,
+          })),
+          ...pLogs.slice(0, 10).map((l) => ({
+            id: `log-${l.id}`,
+            name: l.message || l.action || `Log #${l.id}`,
+            type: "win",
+            winKey: "logs",
+            typeLabel: l.status || "Log",
+            date: formatDateShort(l.created_at),
+            group: groupBucketForRaw(l.created_at, todayKey),
+            size: "publish_logs",
+            icon: "prompt",
+            desc: JSON.stringify(l.message || l.status || l),
+          })),
+        ],
       };
     });
-    return map;
-  });
-  const [focusedKey, setFocusedKey] = useState("dashboard");
-  const [tbOrder, setTbOrder] = useState(() => loadOrder());
-  const [dragKey, setDragKey] = useState(null);
-  const [dragOverKey, setDragOverKey] = useState(null);
-  const [ctx, setCtx] = useState(null); // { key, x, y }
-  const [popOpen, setPopOpen] = useState(false);
-  const [osStyle, setOsStyle] = useState(() => {
-    try { return localStorage.getItem(STYLE_KEY) || "macos"; } catch { return "macos"; }
-  });
-  const [uiScale, setUiScale] = useState(() => {
-    try { return localStorage.getItem(SCALE_KEY) || "1"; } catch { return "1"; }
-  });
-  const [perfFlat, setPerfFlat] = useState(() => {
-    try { return localStorage.getItem(PERF_KEY) === "1"; } catch { return false; }
-  });
-  const [swState, setSwState] = useState({ open: false, ids: [], idx: 0 });
-  const [clock, setClock] = useState({ time: "--:--", date: "--/--" });
 
-  useEffect(() => {
-    const tick = () => {
-      const now = new Date();
-      const pad = (n) => String(n).padStart(2, "0");
-      setClock({
-        time: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
-        date: `${pad(now.getDate())}/${pad(now.getMonth() + 1)}`,
-      });
+    map["func-videos"] = {
+      name: "Kịch bản & Video",
+      parent: "root",
+      winKey: "videos",
+      items: videos.map((v) => ({
+        id: `all-vid-${v.id}`,
+        name: v.title || `Video #${v.id}`,
+        type: "win",
+        winKey: "videos",
+        typeLabel: v.status || "video",
+        date: formatDateShort(v.updated_at || v.scheduled_at || v.created_at),
+        group: groupBucketForRaw(v.updated_at || v.scheduled_at || v.created_at, todayKey),
+        size: v.audio_url ? "Có TTS" : "Chưa TTS",
+        icon: "video",
+        desc: v.script ? String(v.script).slice(0, 180) : `Nhấp đôi để mở VideosTab.jsx (#${v.id}).`,
+      })),
     };
-    tick();
-    const t = setInterval(tick, 30000);
-    return () => clearInterval(t);
-  }, []);
 
-  const focusWin = useCallback((key) => {
-    const z = ++zCounterRef.current;
-    setWins((prev) => ({
-      ...prev,
-      [key]: { ...prev[key], open: true, min: false, z },
-    }));
-    setFocusedKey(key);
-  }, []);
+    map["func-prompts"] = {
+      name: "Prompts",
+      parent: "root",
+      winKey: "prompts",
+      items: prompts.map((pr) => ({
+        id: `pr-${pr.id}`,
+        name: pr.name || pr.title || `Prompt #${pr.id}`,
+        type: "win",
+        winKey: "prompts",
+        typeLabel: pr.is_active ? "Prompt Active" : "Prompt",
+        date: formatDateShort(pr.updated_at || pr.created_at),
+        group: groupBucketForRaw(pr.updated_at || pr.created_at, todayKey),
+        size: `#${pr.id}`,
+        icon: "prompt",
+        desc: pr.content ? String(pr.content).slice(0, 180) : `Nhấp đôi để mở PromptsTab.jsx (#${pr.id}).`,
+      })),
+    };
 
-  const minWin = useCallback((key) => {
-    setWins((prev) => ({
-      ...prev,
-      [key]: { ...prev[key], open: false, min: true },
-    }));
-  }, []);
+    map["func-hashtags"] = {
+      name: "Hashtags",
+      parent: "root",
+      winKey: "hashtags",
+      items: hashtags.map((h) => ({
+        id: `ht-${h.id}`,
+        name: h.tag || h.name || `#${h.id}`,
+        type: "win",
+        winKey: "hashtags",
+        typeLabel: "Hashtag",
+        date: formatDateShort(h.updated_at || h.created_at),
+        group: groupBucketForRaw(h.updated_at || h.created_at, todayKey),
+        size: `#${h.id}`,
+        icon: "prompt",
+        desc: `Nhấp đôi để mở HashtagsTab.jsx chỉnh sửa hashtag.`,
+      })),
+    };
 
-  const closeWin = useCallback((key) => {
-    setWins((prev) => ({
-      ...prev,
-      [key]: { ...prev[key], open: false, min: false, max: false },
-    }));
-  }, []);
+    map["func-auto24h"] = {
+      name: "Tự động 24h",
+      parent: "root",
+      winKey: "videos",
+      items: [
+        {
+          id: "auto-cfg-open",
+          name: `Cấu hình Auto 24h (${auto24hConfig?.enabled ? "BẬT" : "TẮT"})`,
+          type: "win",
+          winKey: "videos",
+          typeLabel: "auto_24h_config",
+          date: "Hôm nay",
+          group: "Today",
+          size: `${auto24hConfig?.daily_video_limit || 6} video/ngày`,
+          icon: "app",
+          desc: `Khung giờ: ${auto24hConfig?.slots_text || "—"} · Khoảng cách tối thiểu: ${auto24hConfig?.min_gap_minutes || 90} phút.`,
+        },
+        ...videos
+          .filter((v) => isWaitingVideoRecord(v) || String(v?.status || "").toLowerCase() === "pending_approval")
+          .map((v) => ({
+            id: `a24-vid-${v.id}`,
+            name: v.title || `Video #${v.id}`,
+            type: "win",
+            winKey: "videos",
+            typeLabel: v.status || "scheduled",
+            date: formatDateShort(v.scheduled_at || v.updated_at),
+            group: groupBucketForRaw(v.scheduled_at || v.updated_at, todayKey),
+            size: "Chờ chạy/duyệt",
+            icon: "video",
+            desc: `Nhấp đôi để mở VideosTab.jsx kiểm tra hoặc chạy.`,
+          })),
+      ],
+    };
 
-  const toggleMax = useCallback((key) => {
-    const z = ++zCounterRef.current;
-    setWins((prev) => ({
-      ...prev,
-      [key]: { ...prev[key], open: true, min: false, max: !prev[key].max, z },
-    }));
-    setFocusedKey(key);
-  }, []);
+    map["func-logs"] = {
+      name: "Nhật ký đăng",
+      parent: "root",
+      winKey: "logs",
+      items: logs.map((l) => ({
+        id: `all-log-${l.id}`,
+        name: l.message || l.action || `Log #${l.id}`,
+        type: "win",
+        winKey: "logs",
+        typeLabel: l.status || "log",
+        date: formatDateShort(l.created_at),
+        group: groupBucketForRaw(l.created_at, todayKey),
+        size: `#${l.id}`,
+        icon: "prompt",
+        desc: `Nhấp đôi để mở LogsTab.jsx.`,
+      })),
+    };
 
-  const toggleWin = useCallback(
-    (key) => {
-      const w = wins[key];
-      if (!w) return;
-      if (w.min || !w.open) focusWin(key);
-      else if (focusedKey === key) minWin(key);
-      else focusWin(key);
-    },
-    [wins, focusedKey, focusWin, minWin]
+    return map;
+  }, [products, videos, prompts, hashtags, logs, auto24hConfig]);
+
+  const activeTab = useMemo(
+    () => tabs.find((t) => t.id === activeTabId) || tabs[0],
+    [tabs, activeTabId]
   );
 
-  const tileOpen = useCallback(() => {
-    const openKeys = WIN_DEFS.map((d) => d.key).filter((k) => wins[k]?.open);
-    if (!openKeys.length) return;
-    const cols = openKeys.length === 1 ? 1 : openKeys.length <= 4 ? 2 : 3;
-    const rows = Math.ceil(openKeys.length / cols);
-    const pad = 10;
-    const w = Math.max(340, Math.floor((window.innerWidth - pad * (cols + 1)) / cols));
-    const h = Math.max(240, Math.floor((window.innerHeight - 66 - pad * (rows + 1)) / rows));
-    setWins((prev) => {
-      const next = { ...prev };
-      openKeys.forEach((k, i) => {
-        const r = Math.floor(i / cols);
-        const c = i % cols;
-        next[k] = {
-          ...next[k],
-          max: false,
-          left: pad + c * (w + pad),
-          top: pad + r * (h + pad),
-          width: w,
-          height: h,
-        };
-      });
-      return next;
-    });
-  }, [wins]);
+  const currentFolderId = splitOpen && activePane === "right" ? rightFolderId : activeTab.folderId;
 
-  const startDrag = (e, key) => {
-    if (e.target.closest("button") || wins[key]?.max) return;
-    const sx = e.clientX;
-    const sy = e.clientY;
-    const initL = wins[key].left;
-    const initT = wins[key].top;
-    focusWin(key);
-    const onMove = (ev) => {
-      setWins((prev) => ({
+  const getProductContext = useCallback(
+    (folderId) => {
+      let cur = folderId;
+      while (cur && fsMap[cur]) {
+        if (fsMap[cur].productId != null) {
+          return { id: fsMap[cur].productId, name: fsMap[cur].name };
+        }
+        cur = fsMap[cur].parent;
+      }
+      return null;
+    },
+    [fsMap]
+  );
+
+  const activeProduct = getProductContext(currentFolderId);
+  const is24hFolder = currentFolderId === "func-auto24h";
+
+  const navigateTo = useCallback(
+    (folderId) => {
+      if (!fsMap[folderId]) return;
+      if (splitOpen && activePane === "right") {
+        setRightFolderId(folderId);
+        setRightSelectedId(fsMap[folderId].items?.[0]?.id || null);
+      } else {
+        setTabs((prev) =>
+          prev.map((t) =>
+            t.id === activeTab.id
+              ? {
+                  ...t,
+                  folderId,
+                  history: [...t.history, folderId],
+                  selectedId: fsMap[folderId].items?.[0]?.id || null,
+                }
+              : t
+          )
+        );
+      }
+      setSearch("");
+    },
+    [fsMap, splitOpen, activePane, activeTab.id]
+  );
+
+  // === WINDOW MANAGEMENT (EXPLORER + UI v57 FLOATING WINDOWS) ===
+  const maxZ = useMemo(() => {
+    const zs = windows.filter((w) => !w.minimized).map((w) => w.z);
+    if (expOpen && !expWin.minimized) zs.push(expWin.z);
+    return Math.max(0, ...zs);
+  }, [windows, expOpen, expWin.minimized, expWin.z]);
+
+  const focusExplorer = useCallback(() => {
+    const nextZ = ++zRef.current;
+    setExpOpen(true);
+    setExpWin((prev) => ({ ...prev, minimized: false, z: nextZ }));
+  }, []);
+
+  const toggleExplorerButton = useCallback(() => {
+    if (!expOpen || expWin.minimized) {
+      focusExplorer();
+    } else if (expWin.z === maxZ) {
+      setExpWin((prev) => ({ ...prev, minimized: true }));
+    } else {
+      focusExplorer();
+    }
+  }, [expOpen, expWin.minimized, expWin.z, maxZ, focusExplorer]);
+
+  const openWindow = useCallback((winKey) => {
+    const def = WIN_MAP[winKey];
+    if (!def) return;
+    setWindows((prev) => {
+      const existing = prev.find((w) => w.key === winKey);
+      const nextZ = ++zRef.current;
+      if (existing) {
+        return prev.map((w) => (w.key === winKey ? { ...w, minimized: false, z: nextZ } : w));
+      }
+      const offset = (prev.length % 5) * 24;
+      return [
         ...prev,
-        [key]: {
-          ...prev[key],
-          left: Math.max(0, Math.min(window.innerWidth - 140, initL + (ev.clientX - sx))),
-          top: Math.max(0, Math.min(window.innerHeight - 90, initT + (ev.clientY - sy))),
+        {
+          key: winKey,
+          left: Math.min(Math.max(12, def.box.left + offset), Math.max(12, window.innerWidth - 420)),
+          top: Math.min(Math.max(16, def.box.top + offset), Math.max(16, window.innerHeight - 300)),
+          width: Math.min(def.box.width, window.innerWidth - 28),
+          height: Math.min(def.box.height, window.innerHeight - 96),
+          z: nextZ,
+          minimized: false,
+          maximized: false,
         },
-      }));
-    };
-    const onUp = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-  };
+      ];
+    });
+  }, []);
 
-  // Visual Alt+Q switcher
-  const openOrStepSwitcher = useCallback(
-    (step = 1) => {
-      const ids = WIN_DEFS.map((d) => d.key).filter((k) => wins[k]?.open || wins[k]?.min);
-      if (!ids.length) return;
-      if (ids.length === 1) {
-        focusWin(ids[0]);
+  const closeWindow = useCallback((key) => {
+    if (key === "explorer") {
+      setExpOpen(false);
+      return;
+    }
+    setWindows((prev) => prev.filter((w) => w.key !== key));
+  }, []);
+
+  const toggleMinWindow = useCallback((key) => {
+    if (key === "explorer") {
+      setExpWin((prev) => ({ ...prev, minimized: !prev.minimized, z: ++zRef.current }));
+      return;
+    }
+    setWindows((prev) =>
+      prev.map((w) => (w.key === key ? { ...w, minimized: !w.minimized, z: ++zRef.current } : w))
+    );
+  }, []);
+
+  const toggleMaxWindow = useCallback((key) => {
+    if (key === "explorer") {
+      setExpWin((prev) => ({ ...prev, maximized: !prev.maximized, z: ++zRef.current }));
+      return;
+    }
+    setWindows((prev) =>
+      prev.map((w) => (w.key === key ? { ...w, maximized: !w.maximized, z: ++zRef.current } : w))
+    );
+  }, []);
+
+  const focusWindow = useCallback(
+    (key) => {
+      if (key === "explorer") {
+        focusExplorer();
         return;
       }
-      setSwState((prev) => {
-        if (!prev.open) {
-          const cur = ids.indexOf(focusedKey);
-          return { open: true, ids, idx: cur >= 0 ? (cur + step + ids.length) % ids.length : 0 };
+      setWindows((prev) => prev.map((w) => (w.key === key ? { ...w, z: ++zRef.current, minimized: false } : w)));
+    },
+    [focusExplorer]
+  );
+
+  // CPS: Tile all visible windows evenly
+  const tileAllWindows = useCallback(() => {
+    const visibleAppWins = windows.filter((w) => !w.minimized);
+    const items = [
+      ...(expOpen && !expWin.minimized ? [{ key: "explorer" }] : []),
+      ...visibleAppWins.map((w) => ({ key: w.key })),
+    ];
+    if (items.length === 0) {
+      notify("Chưa có cửa sổ nào đang mở để xếp lưới", "info");
+      return;
+    }
+    const cols = items.length === 1 ? 1 : items.length <= 4 ? 2 : 3;
+    const rows = Math.ceil(items.length / cols);
+    const pad = 8;
+    const availW = window.innerWidth - pad * (cols + 1);
+    const availH = window.innerHeight - 44 - pad * (rows + 1);
+    const cellW = Math.floor(availW / cols);
+    const cellH = Math.floor(availH / rows);
+
+    const posMap = {};
+    items.forEach((it, idx) => {
+      const c = idx % cols;
+      const r = Math.floor(idx / cols);
+      posMap[it.key] = {
+        left: pad + c * (cellW + pad),
+        top: pad + r * (cellH + pad),
+        width: cellW,
+        height: cellH,
+      };
+    });
+
+    if (posMap.explorer) {
+      setExpWin((prev) => ({ ...prev, ...posMap.explorer, maximized: false }));
+    }
+    setWindows((prev) =>
+      prev.map((w) => (posMap[w.key] ? { ...w, ...posMap[w.key], maximized: false } : w))
+    );
+  }, [windows, expOpen, expWin.minimized, notify]);
+
+  const minimizeAllWindows = useCallback(() => {
+    if (expOpen) setExpWin((prev) => ({ ...prev, minimized: true }));
+    setWindows((prev) => prev.map((w) => ({ ...w, minimized: true })));
+  }, [expOpen]);
+
+  // CPS: Alt+Q Visual Window Switcher
+  const getSwitcherItems = useCallback(() => {
+    const list = [];
+    if (expOpen) {
+      list.push({ key: "explorer", label: "File Explorer", icon: "📁", minimized: expWin.minimized });
+    }
+    windows.forEach((w) => {
+      const def = WIN_MAP[w.key];
+      if (def) list.push({ key: w.key, label: def.label, icon: def.icon, minimized: w.minimized });
+    });
+    return list;
+  }, [expOpen, expWin.minimized, windows]);
+
+  const openSwitcher = useCallback(() => {
+    const items = getSwitcherItems();
+    if (!items.length) {
+      notify("Chưa có cửa sổ nào đang mở", "info");
+      return;
+    }
+    setSwitcher((prev) => {
+      if (prev.open) {
+        return { open: true, items, idx: (prev.idx + 1) % items.length };
+      }
+      return { open: true, items, idx: items.length > 1 ? 1 : 0 };
+    });
+  }, [getSwitcherItems, notify]);
+
+  const commitSwitcher = useCallback(
+    (targetIdx) => {
+      setSwitcher((prev) => {
+        if (!prev.open || !prev.items.length) return prev;
+        const chosen = prev.items[targetIdx ?? prev.idx];
+        if (chosen) {
+          setTimeout(() => focusWindow(chosen.key), 0);
         }
-        return { ...prev, ids, idx: (prev.idx + step + ids.length) % ids.length };
+        return { open: false, idx: 0, items: [] };
       });
     },
-    [wins, focusedKey, focusWin]
+    [focusWindow]
   );
 
   useEffect(() => {
     const onKeyDown = (e) => {
-      if (e.altKey && !e.ctrlKey && !e.metaKey && (e.code === "KeyQ" || e.code === "Backquote")) {
+      if (e.altKey && (e.key === "q" || e.key === "Q")) {
         e.preventDefault();
-        openOrStepSwitcher(e.shiftKey ? -1 : 1);
+        openSwitcher();
         return;
       }
-      if (!swState.open) return;
-      if (e.key === "Escape") setSwState({ open: false, ids: [], idx: 0 });
-      else if (e.key === "Enter") {
-        const tid = swState.ids[swState.idx];
-        setSwState({ open: false, ids: [], idx: 0 });
-        if (tid) focusWin(tid);
-      } else if (e.key === "ArrowRight") openOrStepSwitcher(1);
-      else if (e.key === "ArrowLeft") openOrStepSwitcher(-1);
+      if (!switcher.open) return;
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        setSwitcher((prev) => ({ ...prev, idx: (prev.idx + 1) % prev.items.length }));
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setSwitcher((prev) => ({ ...prev, idx: (prev.idx - 1 + prev.items.length) % prev.items.length }));
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        commitSwitcher();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        setSwitcher({ open: false, idx: 0, items: [] });
+      }
     };
     const onKeyUp = (e) => {
-      if (swState.open && (e.key === "Alt" || e.code === "AltLeft" || e.code === "AltRight")) {
-        const tid = swState.ids[swState.idx];
-        setSwState({ open: false, ids: [], idx: 0 });
-        if (tid) focusWin(tid);
+      if (e.key === "Alt" && switcher.open) {
+        commitSwitcher();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -335,23 +851,63 @@ export default function DesktopApp() {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
-  }, [swState, openOrStepSwitcher, focusWin]);
+  }, [switcher.open, openSwitcher, commitSwitcher]);
 
-  const handleTbDrop = (targetKey) => {
-    if (!dragKey || dragKey === targetKey) return;
-    setTbOrder((prev) => {
-      const next = [...prev];
-      const from = next.indexOf(dragKey);
-      const to = next.indexOf(targetKey);
-      next.splice(from, 1);
-      next.splice(to, 0, dragKey);
-      try { localStorage.setItem(TB_ORDER_KEY, JSON.stringify(next)); } catch {}
-      return next;
-    });
-    setDragKey(null);
-    setDragOverKey(null);
-  };
+  // Drag handler for both Explorer and floating windows
+  useEffect(() => {
+    const onMove = (e) => {
+      const d = dragRef.current;
+      if (!d) return;
+      const nx = Math.max(0, Math.min(window.innerWidth - 160, d.origLeft + e.clientX - d.startX));
+      const ny = Math.max(0, Math.min(window.innerHeight - 80, d.origTop + e.clientY - d.startY));
+      if (d.key === "explorer") {
+        setExpWin((prev) => ({ ...prev, left: nx, top: ny }));
+      } else {
+        setWindows((prev) => prev.map((w) => (w.key === d.key ? { ...w, left: nx, top: ny } : w)));
+      }
+    };
+    const onUp = () => {
+      dragRef.current = null;
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+  }, []);
 
+  const handleOpenItem = useCallback(
+    (item) => {
+      if (!item) return;
+      if (item.type === "folder" && fsMap[item.id]) {
+        navigateTo(item.id);
+      } else if (item.type === "settings") {
+        setAiConfigOpen(true);
+      } else if (item.winKey) {
+        openWindow(item.winKey);
+      }
+    },
+    [fsMap, navigateTo, openWindow]
+  );
+
+  const handleRunDue24h = useCallback(async () => {
+    try {
+      const res = await d1Api.runScheduledNow(null, { ignoreScheduleTime: true });
+      const count = res?.data?.total_videos_updated ?? 0;
+      const created = res?.data?.auto_plan?.created_count ?? 0;
+      notify(
+        count > 0 || created > 0
+          ? `Đã tạo ${created} lịch mới & chạy ${count} mục tới giờ!`
+          : "Chưa có mục nào tới ngày & giờ chạy"
+      );
+      await loadAllData();
+    } catch (err) {
+      notify(err.message || "Lỗi chạy lịch Auto 24h", "error");
+    }
+  }, [notify, loadAllData]);
+
+  // === EXACT REAL UI v57 COMPONENT RENDERER ===
   const renderTabContent = (key) => {
     if (key === "dashboard") return <DashboardTab stats={dashboardStats} />;
     if (key === "products") {
@@ -459,13 +1015,7 @@ export default function DesktopApp() {
             await loadAllData();
           }}
           onDelete={async (id) => { await d1Api.remove("videos", id); notify(`Đã xóa video #${id}`); await loadAllData(); }}
-          onRunDueNow={async () => {
-            const res = await d1Api.runScheduledNow(null, { ignoreScheduleTime: true });
-            const count = res?.data?.total_videos_updated ?? 0;
-            const created = res?.data?.auto_plan?.created_count ?? 0;
-            notify(count > 0 || created > 0 ? `Đã tạo ${created} lịch mới & chạy ${count} mục tới giờ!` : "Chưa có mục nào tới ngày & giờ chạy");
-            await loadAllData();
-          }}
+          onRunDueNow={handleRunDue24h}
         />
       );
     }
@@ -473,207 +1023,816 @@ export default function DesktopApp() {
     return null;
   };
 
-  const orderedDefs = tbOrder.map((k) => WIN_DEFS.find((d) => d.key === k)).filter(Boolean);
+  const renderBreadcrumb = () => {
+    const segs = [];
+    let cur = currentFolderId;
+    while (cur && fsMap[cur]) {
+      segs.unshift({ id: cur, name: fsMap[cur].name });
+      cur = fsMap[cur].parent;
+    }
+    return segs.map((seg, i) => (
+      <React.Fragment key={seg.id}>
+        {i > 0 && <span style={{ color: "var(--muted)" }}>›</span>}
+        <button
+          type="button"
+          className={`winexp-bc-btn${i === segs.length - 1 ? " is-last" : ""}`}
+          onClick={() => navigateTo(seg.id)}
+        >
+          {seg.name}
+        </button>
+      </React.Fragment>
+    ));
+  };
+
+  const renderItemsPane = (folderId, selectedId, onSelect, paneSide) => {
+    const folder = fsMap[folderId] || fsMap.root;
+    const q = paneSide === "left" ? search.trim().toLowerCase() : "";
+    const items = (folder.items || []).filter(
+      (it) => !q || `${it.name} ${it.typeLabel}`.toLowerCase().includes(q)
+    );
+
+    const renderList = (list) =>
+      viewMode === "icons" ? (
+        <div className="winexp-large-grid">
+          {list.map((it) => (
+            <div
+              key={it.id}
+              className={`winexp-large-tile${selectedId === it.id ? " selected" : ""}`}
+              title={it.name}
+              onClick={(e) => {
+                e.stopPropagation();
+                setActivePane(paneSide);
+                onSelect(it.id);
+              }}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                setActivePane(paneSide);
+                handleOpenItem(it);
+              }}
+            >
+              <div className="winexp-large-icon-box">
+                <LargeIcon kind={it.icon} />
+              </div>
+              <div className="winexp-large-label">{it.name}</div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div>
+          {list.map((it) => (
+            <div
+              key={it.id}
+              className={`winexp-row${selectedId === it.id ? " selected" : ""}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setActivePane(paneSide);
+                onSelect(it.id);
+              }}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                setActivePane(paneSide);
+                handleOpenItem(it);
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                <SmallIcon kind={it.icon} />
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{it.name}</span>
+              </div>
+              <div style={{ color: "var(--muted)" }}>{it.date}</div>
+              <div className="col-hide-sm" style={{ color: "var(--muted)" }}>{it.typeLabel}</div>
+              <div className="col-hide-sm" style={{ color: "var(--muted)", textAlign: "right" }}>{it.size}</div>
+            </div>
+          ))}
+        </div>
+      );
+
+    let bodyContent = null;
+    if (!items.length) {
+      bodyContent = <div className="winexp-empty">Thư mục trống hoặc không khớp từ khóa.</div>;
+    } else if (groupBy === "none") {
+      bodyContent = renderList(items);
+    } else if (groupBy === "date") {
+      bodyContent = GROUP_ORDER.map((g) => {
+        const list = items.filter((x) => x.group === g);
+        if (!list.length) return null;
+        const isCol = Boolean(collapsedGroups[g]);
+        return (
+          <div key={g}>
+            <div
+              className="winexp-group-hdr"
+              onClick={() => setCollapsedGroups((prev) => ({ ...prev, [g]: !prev[g] }))}
+            >
+              <span style={{ fontSize: 11 }}>{isCol ? "›" : "⌄"}</span>
+              <span>{g}</span>
+            </div>
+            {!isCol && renderList(list)}
+          </div>
+        );
+      });
+    } else {
+      const byType = {};
+      items.forEach((it) => {
+        const k = it.typeLabel || "Khác";
+        if (!byType[k]) byType[k] = [];
+        byType[k].push(it);
+      });
+      bodyContent = Object.entries(byType).map(([label, list]) => {
+        const isCol = Boolean(collapsedGroups[label]);
+        return (
+          <div key={label}>
+            <div
+              className="winexp-group-hdr"
+              onClick={() => setCollapsedGroups((prev) => ({ ...prev, [label]: !prev[label] }))}
+            >
+              <span style={{ fontSize: 11 }}>{isCol ? "›" : "⌄"}</span>
+              <span>{label} ({list.length})</span>
+            </div>
+            {!isCol && renderList(list)}
+          </div>
+        );
+      });
+    }
+
+    return (
+      <>
+        {viewMode === "details" && (
+          <div className="winexp-col-hdr">
+            <div>Tên</div>
+            <div>Ngày cập nhật</div>
+            <div className="col-hide-sm">Loại</div>
+            <div className="col-hide-sm">Quy mô</div>
+          </div>
+        )}
+        <div className="winexp-pane-scroll">{bodyContent}</div>
+      </>
+    );
+  };
+
+  const renderWinControls = (winKey, isMaximized) => {
+    if (osStyle === "macos") {
+      return (
+        <div className="mac-dots">
+          <button type="button" className="mac-dot" style={{ background: "#ef4444" }} title="Đóng" onClick={() => closeWindow(winKey)} />
+          <button type="button" className="mac-dot" style={{ background: "#f59e0b" }} title="Thu gọn" onClick={() => toggleMinWindow(winKey)} />
+          <button type="button" className="mac-dot" style={{ background: "#10b981" }} title="Phóng to" onClick={() => toggleMaxWindow(winKey)} />
+        </div>
+      );
+    }
+    return (
+      <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
+        <button type="button" className="winexp-win-btn" title="Thu gọn" onClick={() => toggleMinWindow(winKey)}>─</button>
+        <button type="button" className="winexp-win-btn" title="Phóng to / Khôi phục" onClick={() => toggleMaxWindow(winKey)}>{isMaximized ? "❐" : "□"}</button>
+        <button type="button" className="winexp-win-btn close" title="Đóng" onClick={() => closeWindow(winKey)}>✕</button>
+      </div>
+    );
+  };
+
+  const selectedItem = useMemo(() => {
+    const folderId = splitOpen && activePane === "right" ? rightFolderId : activeTab.folderId;
+    const selId = splitOpen && activePane === "right" ? rightSelectedId : activeTab.selectedId;
+    return (fsMap[folderId]?.items || []).find((x) => x.id === selId) || null;
+  }, [fsMap, splitOpen, activePane, rightFolderId, rightSelectedId, activeTab]);
+
+  const anyVisibleWindow = (expOpen && !expWin.minimized) || windows.some((w) => !w.minimized);
+  const expIsActive = expOpen && !expWin.minimized && expWin.z === maxZ;
 
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <div
-        className={`desk-root${isDark ? " is-dark" : ""} style-${osStyle}${perfFlat ? " perf-flat" : ""}`}
+        className={`winexp-root style-${osStyle}${isDark ? " is-dark" : ""}${perfFlat ? " perf-flat" : ""}`}
         style={{ "--desk-ui-scale": uiScale }}
-        onClick={() => {
-          if (ctx) setCtx(null);
-          if (popOpen) setPopOpen(false);
-        }}
       >
-        <div className="desk-watermark">
-          <strong>AI Affiliate Studio — Desktop OS</strong>
-          <span>Full UI v57 · Alt + Q chuyển cửa sổ</span>
-        </div>
+        {/* Clean Desktop Wallpaper Hint when all windows are hidden/minimized */}
+        {!anyVisibleWindow && (
+          <div className="desk-wallpaper-hint">
+            <div style={{ fontSize: 18, fontWeight: 700, color: "var(--text)", marginBottom: 6 }}>
+              AI Affiliate Studio — Desktop OS
+            </div>
+            <div style={{ fontSize: 13 }}>
+              Bấm <b>📁 File Explorer</b> ở góc dưới bên trái hoặc chọn ứng dụng trên Taskbar để bắt đầu.
+            </div>
+          </div>
+        )}
 
-        {/* FLOATING WINDOWS WITH 100% REAL UI v57 COMPONENTS */}
-        {WIN_DEFS.map((def) => {
-          const w = wins[def.key];
-          if (!w || !w.open) return null;
-          return (
-            <section
-              key={def.key}
-              className={`desk-win${focusedKey === def.key ? " focused" : ""}${w.max ? " maximized" : ""}${osStyle === "win11" ? " os-win11" : ""}`}
-              style={{
-                left: w.left,
-                top: w.top,
-                width: w.width,
-                height: w.height,
-                zIndex: w.z,
+        {/* Toggleable Windows 11 File Explorer Window (hidden by default on load) */}
+        {expOpen && !expWin.minimized && (
+          <div
+            className={`winexp-shell${expWin.maximized ? " is-max" : ""}`}
+            style={{
+              left: expWin.left,
+              top: expWin.top,
+              width: expWin.width,
+              height: expWin.height,
+              zIndex: expWin.z,
+            }}
+            onMouseDown={focusExplorer}
+          >
+            {/* 1. Explorer Tabs Bar (draggable + double-click maximize) */}
+            <div
+              className="winexp-tabs"
+              onDoubleClick={(e) => {
+                if (!e.target.closest("button, .winexp-tab")) toggleMaxWindow("explorer");
               }}
-              onPointerDown={() => focusWin(def.key)}
+              onMouseDown={(e) => {
+                if (expWin.maximized || e.target.closest("button, .winexp-tab")) return;
+                dragRef.current = {
+                  key: "explorer",
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  origLeft: expWin.left,
+                  origTop: expWin.top,
+                };
+              }}
             >
-              <header
-                className="desk-win-head"
-                onPointerDown={(e) => startDrag(e, def.key)}
-                onDoubleClick={() => toggleMax(def.key)}
-              >
-                <div className="desk-win-title">
-                  <span>{def.icon}</span>
-                  <span>{def.label}</span>
-                </div>
-                <div className="desk-win-btns">
-                  <button type="button" className="desk-ctrl min" title="Thu nhỏ" onClick={() => minWin(def.key)}>−</button>
-                  <button type="button" className="desk-ctrl max" title="Phóng to / Khôi phục" onClick={() => toggleMax(def.key)}>⤢</button>
-                  <button type="button" className="desk-ctrl close" title="Đóng" onClick={() => closeWin(def.key)}>×</button>
-                </div>
-              </header>
-              <div className="desk-win-body">{renderTabContent(def.key)}</div>
-            </section>
-          );
-        })}
+              <div className="winexp-tabs-left">
+                {osStyle === "macos" && renderWinControls("explorer", expWin.maximized)}
+                {tabs.map((t) => (
+                  <div
+                    key={t.id}
+                    className={`winexp-tab${t.id === activeTab.id ? " active" : ""}`}
+                    onClick={() => setActiveTabId(t.id)}
+                  >
+                    <SmallIcon kind="folder" />
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                      {fsMap[t.folderId]?.name || "Trang chủ"}
+                    </span>
+                    {tabs.length > 1 && (
+                      <button
+                        type="button"
+                        className="winexp-tab-close"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const next = tabs.filter((x) => x.id !== t.id);
+                          setTabs(next);
+                          if (activeTabId === t.id) setActiveTabId(next[0].id);
+                        }}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className="winexp-icon-btn"
+                  title="Mở tab mới"
+                  onClick={() => {
+                    const id = `tab-${Date.now()}`;
+                    setTabs((prev) => [...prev, { id, folderId: "root", history: ["root"], selectedId: null }]);
+                    setActiveTabId(id);
+                  }}
+                >
+                  ＋
+                </button>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 4, paddingBottom: 3, flexShrink: 0 }}>
+                <VersionsButton />
+                <button type="button" className="winexp-icon-btn" title="Làm mới D1" onClick={() => { loadAllData(); notify("Đã đồng bộ dữ liệu mới nhất!"); }}>↻</button>
+                <button type="button" className="winexp-icon-btn" onClick={toggleColorMode}>{isDark ? "☀️" : "🌙"}</button>
+                {osStyle !== "macos" && renderWinControls("explorer", expWin.maximized)}
+              </div>
+            </div>
 
-        {/* TASKBAR */}
-        <nav className="desk-taskbar" onClick={(e) => e.stopPropagation()}>
-          <div className="desk-tb-group">
-            <button type="button" className="desk-tb-btn" title="Xếp gọn cửa sổ" onClick={tileOpen}>⊞</button>
-            <button type="button" className="desk-tb-btn" title="Chuyển cửa sổ (Alt+Q)" onClick={() => openOrStepSwitcher(1)}>⇄</button>
+            {/* 2. Address & Navigation Bar */}
+            <div className="winexp-addr-bar">
+              <button
+                type="button"
+                className="winexp-icon-btn"
+                disabled={activeTab.history.length <= 1 || (splitOpen && activePane === "right")}
+                title="Quay lại"
+                onClick={() => {
+                  setTabs((prev) =>
+                    prev.map((t) => {
+                      if (t.id !== activeTab.id || t.history.length <= 1) return t;
+                      const nh = t.history.slice(0, -1);
+                      return { ...t, history: nh, folderId: nh[nh.length - 1], selectedId: null };
+                    })
+                  );
+                }}
+              >
+                ←
+              </button>
+              <button
+                type="button"
+                className="winexp-icon-btn"
+                disabled={!fsMap[currentFolderId]?.parent}
+                title="Lên thư mục cha"
+                onClick={() => {
+                  const parent = fsMap[currentFolderId]?.parent;
+                  if (parent) navigateTo(parent);
+                }}
+              >
+                ↑
+              </button>
+              <div className="winexp-addr-box">{renderBreadcrumb()}</div>
+              <input
+                type="text"
+                className="winexp-search"
+                placeholder="Tìm trong thư mục..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+
+            {/* 3. Pure File-Management Command Bar */}
+            <div className="winexp-cmd-bar">
+              <div className="winexp-cmd-group">
+                <button
+                  type="button"
+                  className="winexp-icon-btn"
+                  onClick={() => openWindow(fsMap[currentFolderId]?.winKey || "products")}
+                  title="Mở cửa sổ UI v57 đầy đủ của thư mục hiện tại"
+                >
+                  <b>＋</b> Mở UI đầy đủ
+                </button>
+                <div className="winexp-sep" />
+                <button
+                  type="button"
+                  className="winexp-icon-btn"
+                  onClick={() => setViewMode((v) => (v === "icons" ? "details" : "icons"))}
+                >
+                  ⊞ {viewMode === "icons" ? "Biểu tượng lớn" : "Chi tiết"}
+                </button>
+                <button
+                  type="button"
+                  className="winexp-icon-btn"
+                  onClick={() => setGroupBy((g) => (g === "none" ? "date" : g === "date" ? "type" : "none"))}
+                >
+                  ⇅ Nhóm: {groupBy === "date" ? "Thời gian" : groupBy === "type" ? "Loại" : "Không"}
+                </button>
+                <button
+                  type="button"
+                  className={`winexp-icon-btn${splitOpen ? " active" : ""}`}
+                  onClick={() => {
+                    setSplitOpen((prev) => {
+                      const next = !prev;
+                      if (next && rightFolderId === activeTab.folderId) {
+                        setRightFolderId(activeTab.folderId === "func-videos" ? "func-products" : "func-videos");
+                      }
+                      if (!next) setActivePane("left");
+                      return next;
+                    });
+                  }}
+                >
+                  ◫ Chia đôi
+                </button>
+              </div>
+              <div className="winexp-cmd-group">
+                <button
+                  type="button"
+                  className={`winexp-icon-btn${showPreview ? " active" : ""}`}
+                  onClick={() => setShowPreview((v) => !v)}
+                >
+                  ◧ Xem nhanh
+                </button>
+              </div>
+            </div>
+
+            {/* 4. Body: Sidebar + Explorer (Single/Split) + Preview */}
+            <div className="winexp-body">
+              <aside className="winexp-sidebar">
+                <div className="winexp-nav-label">Thư mục chức năng</div>
+                <button type="button" className={`winexp-nav-item${currentFolderId === "root" ? " active" : ""}`} onClick={() => navigateTo("root")}>
+                  <SmallIcon kind="app" /><span>Trang chủ</span>
+                </button>
+                <button type="button" className={`winexp-nav-item${currentFolderId === "func-products" || currentFolderId.startsWith("prod-") ? " active" : ""}`} onClick={() => navigateTo("func-products")}>
+                  <SmallIcon kind="folder" /><span>Sản phẩm ({products.length})</span>
+                </button>
+                <button type="button" className={`winexp-nav-item${currentFolderId === "func-videos" ? " active" : ""}`} onClick={() => navigateTo("func-videos")}>
+                  <SmallIcon kind="folder" /><span>Kịch bản & Video</span>
+                </button>
+                <button type="button" className={`winexp-nav-item${currentFolderId === "func-prompts" ? " active" : ""}`} onClick={() => navigateTo("func-prompts")}>
+                  <SmallIcon kind="folder" /><span>Prompts</span>
+                </button>
+                <button type="button" className={`winexp-nav-item${currentFolderId === "func-hashtags" ? " active" : ""}`} onClick={() => navigateTo("func-hashtags")}>
+                  <SmallIcon kind="folder" /><span>Hashtags</span>
+                </button>
+                <button type="button" className={`winexp-nav-item${currentFolderId === "func-auto24h" ? " active" : ""}`} onClick={() => navigateTo("func-auto24h")}>
+                  <SmallIcon kind="folder" /><span>Tự động 24h</span>
+                </button>
+                <button type="button" className={`winexp-nav-item${currentFolderId === "func-logs" ? " active" : ""}`} onClick={() => navigateTo("func-logs")}>
+                  <SmallIcon kind="folder" /><span>Nhật ký đăng</span>
+                </button>
+
+                <div className="winexp-nav-hr" />
+                <div className="winexp-nav-label">Hệ thống (UI v57)</div>
+                <button type="button" className="winexp-nav-item" onClick={() => openWindow("dashboard")}>
+                  <SmallIcon kind="app" /><span>Tổng quan</span>
+                </button>
+                <button type="button" className="winexp-nav-item" onClick={() => setAiConfigOpen(true)}>
+                  <SmallIcon kind="settings" /><span>Cấu hình AI</span>
+                </button>
+              </aside>
+
+              <div className="winexp-split-wrap">
+                <main
+                  className={`winexp-pane${splitOpen && activePane === "left" ? " active-pane" : ""}`}
+                  onMouseDown={() => splitOpen && setActivePane("left")}
+                >
+                  {splitOpen && (
+                    <div className="winexp-pane-mini-bar">
+                      <span style={{ fontWeight: 600 }}>1 · {fsMap[activeTab.folderId]?.name || "Trang chủ"}</span>
+                      <span>Khung chính</span>
+                    </div>
+                  )}
+                  {renderItemsPane(
+                    activeTab.folderId,
+                    activeTab.selectedId,
+                    (id) => setTabs((prev) => prev.map((t) => (t.id === activeTab.id ? { ...t, selectedId: id } : t))),
+                    "left"
+                  )}
+                </main>
+
+                {splitOpen && <div className="winexp-split-divider" />}
+                {splitOpen && (
+                  <section
+                    className={`winexp-pane${activePane === "right" ? " active-pane" : ""}`}
+                    onMouseDown={() => setActivePane("right")}
+                  >
+                    <div className="winexp-pane-mini-bar">
+                      <span style={{ fontWeight: 600 }}>2 · {fsMap[rightFolderId]?.name || "Thư mục"}</span>
+                      <button type="button" className="winexp-icon-btn" style={{ height: 22, fontSize: 11 }} onClick={() => { setSplitOpen(false); setActivePane("left"); }}>
+                        ✕ Đóng
+                      </button>
+                    </div>
+                    {renderItemsPane(rightFolderId, rightSelectedId, setRightSelectedId, "right")}
+                  </section>
+                )}
+              </div>
+
+              {showPreview && (
+                <aside className="winexp-preview">
+                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", color: "var(--muted)" }}>Xem nhanh</div>
+                  {selectedItem ? (
+                    <>
+                      <div className="winexp-preview-card">
+                        <LargeIcon kind={selectedItem.icon} />
+                      </div>
+                      <div style={{ fontSize: 14, fontWeight: 700, wordBreak: "break-word" }}>{selectedItem.name}</div>
+                      <div style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.5 }}>{selectedItem.desc}</div>
+                      <div style={{ height: 1, background: "var(--border)" }} />
+                      <div style={{ fontSize: 11.5, color: "var(--muted)", display: "flex", flexDirection: "column", gap: 4 }}>
+                        <div><b>Loại:</b> {selectedItem.typeLabel}</div>
+                        <div><b>Cập nhật:</b> {selectedItem.date}</div>
+                        <div><b>Quy mô:</b> {selectedItem.size}</div>
+                      </div>
+                      <button type="button" className="winexp-primary-btn" onClick={() => handleOpenItem(selectedItem)}>
+                        {selectedItem.type === "folder" ? "Mở thư mục →" : "Mở trong UI v57 →"}
+                      </button>
+                    </>
+                  ) : (
+                    <div style={{ fontSize: 12, color: "var(--muted)", margin: "auto 0", textAlign: "center" }}>
+                      Chọn 1 thư mục hoặc mục để xem trước.
+                    </div>
+                  )}
+                </aside>
+              )}
+            </div>
+
+            {/* 5. Context-Aware AI Action Dock (ONLY visible inside a product folder or Auto 24h) */}
+            {(activeProduct || is24hFolder) && (
+              <div className="winexp-ai-dock">
+                {activeProduct ? (
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <span className="hide-sm" style={{ fontSize: 11.5, color: "var(--muted)", marginRight: 4 }}>
+                      AI · <b style={{ color: "var(--text)" }}>{activeProduct.name}</b>
+                    </span>
+                    <button type="button" className="winexp-ai-pill" onClick={() => openWindow("videos")}>
+                      ✨ Tạo kịch bản AI
+                    </button>
+                    <button type="button" className="winexp-ai-pill" onClick={() => openWindow("videos")}>
+                      🖼️ Tạo ảnh AI
+                    </button>
+                    <button type="button" className="winexp-ai-pill" onClick={() => openWindow("videos")}>
+                      🎙️ Tạo Audio TTS
+                    </button>
+                  </div>
+                ) : <div />}
+
+                {is24hFolder && (
+                  <button type="button" className="winexp-ai-pill accent" onClick={handleRunDue24h}>
+                    ⚡ Chạy lịch 24h
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 6. Floating Multitasking Windows hosting 100% REAL UI v57 components */}
+        {windows
+          .filter((w) => !w.minimized)
+          .map((w) => {
+            const def = WIN_MAP[w.key];
+            if (!def) return null;
+            return (
+              <div
+                key={w.key}
+                className={`winexp-float-win${w.maximized ? " is-max" : ""}`}
+                style={{
+                  left: w.left,
+                  top: w.top,
+                  width: w.width,
+                  height: w.height,
+                  zIndex: w.z,
+                }}
+                onMouseDown={() => focusWindow(w.key)}
+              >
+                <div
+                  className="winexp-float-hdr"
+                  onDoubleClick={() => toggleMaxWindow(w.key)}
+                  onMouseDown={(e) => {
+                    if (w.maximized || e.target.closest("button")) return;
+                    dragRef.current = {
+                      key: w.key,
+                      startX: e.clientX,
+                      startY: e.clientY,
+                      origLeft: w.left,
+                      origTop: w.top,
+                    };
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, fontWeight: 600 }}>
+                    {osStyle === "macos" && renderWinControls(w.key, w.maximized)}
+                    <span>{def.icon}</span>
+                    <span>{def.label} — UI v57</span>
+                  </div>
+                  {osStyle !== "macos" ? renderWinControls(w.key, w.maximized) : <span style={{ fontSize: 11, color: "var(--muted)" }}>UI v57</span>}
+                </div>
+                <div className="winexp-float-body">{renderTabContent(w.key)}</div>
+              </div>
+            );
+          })}
+
+        {/* 7. CPS-style Bottom Taskbar */}
+        <div className="winexp-taskbar">
+          <div className="winexp-tb-left">
+            {/* Bottom-left File Explorer launcher button */}
             <button
               type="button"
-              className="desk-tb-btn"
-              title="Thu nhỏ tất cả"
-              onClick={() => WIN_DEFS.forEach((d) => { if (wins[d.key]?.open) minWin(d.key); })}
-            >_</button>
-          </div>
+              className={`winexp-tb-pill${expIsActive ? " active" : ""}${expOpen && expWin.minimized ? " minimized" : ""}`}
+              onClick={toggleExplorerButton}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setCtxMenu({ x: e.clientX, y: Math.max(8, e.clientY - 190), key: "explorer" });
+              }}
+              title="Mở / Thu gọn File Explorer"
+            >
+              <span>📁</span>
+              <span>File Explorer</span>
+              {expOpen && <span className="winexp-tb-dot" style={{ background: expIsActive ? "var(--accent)" : "#10b981" }} />}
+            </button>
 
-          <div className="desk-tb-group desk-tb-center">
-            {orderedDefs.map((def) => {
-              const w = wins[def.key];
+            <div className="winexp-sep" />
+
+            {/* Draggable UI v57 app buttons */}
+            {tbOrder.map((key) => {
+              const d = WIN_MAP[key];
+              if (!d) return null;
+              const w = windows.find((x) => x.key === key);
+              const isActive = w && !w.minimized && w.z === maxZ;
               return (
                 <button
-                  key={def.key}
+                  key={d.key}
                   type="button"
                   draggable
-                  className={`desk-tb-btn${w.open ? " open" : ""}${w.min ? " min" : ""}${w.open && focusedKey === def.key ? " focused" : ""}${dragKey === def.key ? " dragging" : ""}${dragOverKey === def.key ? " drag-over" : ""}`}
-                  onClick={() => { setCtx(null); toggleWin(def.key); }}
+                  onDragStart={() => setDragTbKey(d.key)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={() => {
+                    if (!dragTbKey || dragTbKey === d.key) return;
+                    setTbOrder((prev) => {
+                      const next = [...prev];
+                      const from = next.indexOf(dragTbKey);
+                      const to = next.indexOf(d.key);
+                      if (from < 0 || to < 0) return prev;
+                      next.splice(from, 1);
+                      next.splice(to, 0, dragTbKey);
+                      return next;
+                    });
+                    setDragTbKey(null);
+                  }}
+                  onDragEnd={() => setDragTbKey(null)}
                   onContextMenu={(e) => {
                     e.preventDefault();
-                    setCtx({ key: def.key, x: Math.max(8, Math.min(window.innerWidth - 198, e.clientX - 60)), y: Math.max(8, e.clientY - 148) });
+                    setCtxMenu({ x: e.clientX, y: Math.max(8, e.clientY - 190), key: d.key });
                   }}
-                  onDragStart={() => setDragKey(def.key)}
-                  onDragEnd={() => { setDragKey(null); setDragOverKey(null); }}
-                  onDragOver={(e) => { e.preventDefault(); if (dragKey && dragKey !== def.key) setDragOverKey(def.key); }}
-                  onDrop={() => handleTbDrop(def.key)}
+                  className={`winexp-tb-pill${isActive ? " active" : ""}${w?.minimized ? " minimized" : ""}`}
+                  onClick={() => {
+                    if (!w) openWindow(d.key);
+                    else if (!w.minimized && w.z === maxZ) toggleMinWindow(d.key);
+                    else focusWindow(d.key);
+                  }}
                 >
-                  <span>{def.icon}</span>
-                  <span>{def.label}</span>
+                  <span>{d.icon}</span>
+                  <span className="hide-sm">{d.label}</span>
+                  {w && <span className="winexp-tb-dot" style={{ background: isActive ? "var(--accent)" : "#10b981" }} />}
                 </button>
               );
             })}
           </div>
 
-          <div className="desk-tb-group">
-            <VersionsButton />
-            <button type="button" className="desk-tb-btn" title="Cấu hình AI (D1)" onClick={() => setAiConfigOpen(true)}>⚙️</button>
-            <button type="button" className="desk-tb-btn" title="Làm mới dữ liệu" onClick={() => { loadAllData(); notify("Đã đồng bộ dữ liệu mới nhất!"); }}>↻</button>
-            <button type="button" className="desk-tb-btn" title="Giao diện & Tỉ lệ UI" onClick={() => setPopOpen((v) => !v)}>🎨</button>
-            <button type="button" className="desk-tb-btn" title="Đổi Sáng / Tối" onClick={toggleColorMode}>{isDark ? "☀️" : "🌙"}</button>
+          <div className="winexp-tb-right">
+            <button type="button" className="winexp-icon-btn hide-sm" title="Xếp lưới tất cả cửa sổ đang mở" onClick={tileAllWindows}>
+              ⊞ Xếp lưới
+            </button>
+            <button type="button" className="winexp-icon-btn hide-sm" title="Chuyển nhanh cửa sổ (Alt+Q)" onClick={openSwitcher}>
+              ⇄ Alt+Q
+            </button>
+            <button type="button" className="winexp-icon-btn" title="Thu gọn tất cả cửa sổ" onClick={minimizeAllWindows}>
+              _ Thu gọn
+            </button>
             <button
               type="button"
-              className="desk-tb-btn"
-              title="Quay lại giao diện UI v57 gốc"
-              onClick={() => { window.location.href = "/"; }}
-            >↩ v57</button>
-            <div className="desk-clock">
-              <span>{clock.time}</span>
-              <small>{clock.date}</small>
+              data-style-btn="1"
+              className={`winexp-icon-btn${stylePopOpen ? " active" : ""}`}
+              title="Giao diện, Tỉ lệ & Chế độ Mượt"
+              onClick={() => setStylePopOpen((v) => !v)}
+            >
+              🎨
+            </button>
+            <button type="button" className="winexp-icon-btn hide-sm" title="Quay về UI v57 cổ điển" onClick={() => { window.location.href = "/"; }}>
+              ↩ v57
+            </button>
+            <div className="winexp-clock hide-sm">
+              <span style={{ fontWeight: 600 }}>{clockText.time}</span>
+              <span className="winexp-clock-date">{clockText.date}</span>
             </div>
           </div>
-        </nav>
+        </div>
 
-        {/* APPEARANCE POPOVER */}
-        {popOpen && (
-          <div className="desk-pop" onClick={(e) => e.stopPropagation()}>
-            <div className="desk-pop-title">🎨 Giao diện Desktop OS</div>
-            <div className="desk-pop-row">
-              {[["macos", "🍎 macOS"], ["win11", "⊞ Win 11"], ["cps", "CPS"]].map(([val, lbl]) => (
-                <button
-                  key={val}
-                  type="button"
-                  className={`desk-chip${osStyle === val ? " active" : ""}`}
-                  onClick={() => { setOsStyle(val); try { localStorage.setItem(STYLE_KEY, val); } catch {} }}
-                >{lbl}</button>
-              ))}
-            </div>
-            <div className="desk-pop-row">
-              <span style={{ fontSize: 11, opacity: 0.72, marginRight: "auto", fontWeight: 600 }}>Tỉ lệ UI</span>
-              {["0.9", "1", "1.1"].map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  className={`desk-chip${uiScale === s ? " active" : ""}`}
-                  onClick={() => { setUiScale(s); try { localStorage.setItem(SCALE_KEY, s); } catch {} }}
-                >{Math.round(Number(s) * 100)}%</button>
-              ))}
-            </div>
-            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, cursor: "pointer" }}>
-              <input
-                type="checkbox"
-                checked={perfFlat}
-                onChange={(e) => { setPerfFlat(e.target.checked); try { localStorage.setItem(PERF_KEY, e.target.checked ? "1" : "0"); } catch {} }}
-              />
-              Chế độ Mượt (tắt blur GPU)
-            </label>
+        {/* Right-click Taskbar Context Menu */}
+        {ctxMenu && (
+          <div className="winexp-ctx-menu" style={{ left: Math.min(ctxMenu.x, window.innerWidth - 185), top: ctxMenu.y }}>
+            <button
+              type="button"
+              className="winexp-ctx-item"
+              onClick={() => {
+                if (ctxMenu.key === "explorer") {
+                  if (!expOpen || expWin.minimized) focusExplorer();
+                  else toggleMinWindow("explorer");
+                } else {
+                  const w = windows.find((x) => x.key === ctxMenu.key);
+                  if (!w || w.minimized) openWindow(ctxMenu.key);
+                  else toggleMinWindow(ctxMenu.key);
+                }
+                setCtxMenu(null);
+              }}
+            >
+              Mở / Thu gọn
+            </button>
+            <button
+              type="button"
+              className="winexp-ctx-item"
+              onClick={() => {
+                if (ctxMenu.key === "explorer") {
+                  if (!expOpen) focusExplorer();
+                  toggleMaxWindow("explorer");
+                } else {
+                  if (!windows.find((x) => x.key === ctxMenu.key)) openWindow(ctxMenu.key);
+                  toggleMaxWindow(ctxMenu.key);
+                }
+                setCtxMenu(null);
+              }}
+            >
+              Phóng to / Khôi phục
+            </button>
+            <button
+              type="button"
+              className="winexp-ctx-item"
+              onClick={() => {
+                if (ctxMenu.key === "explorer") setWindows([]);
+                else {
+                  setExpOpen(false);
+                  setWindows((prev) => prev.filter((w) => w.key === ctxMenu.key));
+                }
+                setCtxMenu(null);
+              }}
+            >
+              Đóng cửa sổ khác
+            </button>
+            <button
+              type="button"
+              className="winexp-ctx-item danger"
+              onClick={() => {
+                closeWindow(ctxMenu.key);
+                setCtxMenu(null);
+              }}
+            >
+              Đóng
+            </button>
+            <button
+              type="button"
+              className="winexp-ctx-item danger"
+              onClick={() => {
+                setExpOpen(false);
+                setWindows([]);
+                setCtxMenu(null);
+              }}
+            >
+              Đóng tất cả
+            </button>
           </div>
         )}
 
-        {/* TASKBAR RIGHT-CLICK MENU */}
-        {ctx && (() => {
-          const def = WIN_DEFS.find((d) => d.key === ctx.key);
-          const w = wins[ctx.key];
-          if (!def || !w) return null;
-          return (
-            <div className="desk-ctx" style={{ left: ctx.x, top: ctx.y }} onClick={(e) => e.stopPropagation()}>
-              <div className="desk-ctx-head">{def.icon} {def.label}</div>
-              <button type="button" className="desk-ctx-item" onClick={() => { w.open ? minWin(ctx.key) : focusWin(ctx.key); setCtx(null); }}>
-                {w.open ? "— Thu nhỏ" : "↗ Mở ứng dụng"}
-              </button>
-              <button type="button" className="desk-ctx-item" onClick={() => { toggleMax(ctx.key); setCtx(null); }}>
-                {w.max ? "⤡ Khôi phục kích thước" : "⤢ Phóng to"}
-              </button>
-              <button type="button" className="desk-ctx-item danger" disabled={!w.open && !w.min} onClick={() => { closeWin(ctx.key); setCtx(null); }}>
-                ✕ Đóng ứng dụng
-              </button>
-              <button type="button" className="desk-ctx-item" onClick={() => { WIN_DEFS.forEach((d) => { if (d.key !== ctx.key) closeWin(d.key); }); setCtx(null); }}>
-                ⊘ Đóng các ứng dụng khác
-              </button>
-            </div>
-          );
-        })()}
-
-        {/* ALT+Q VISUAL SWITCHER */}
-        {swState.open && (
-          <div className="desk-sw-backdrop" onClick={() => setSwState({ open: false, ids: [], idx: 0 })}>
-            <div className="desk-sw-bar" onClick={(e) => e.stopPropagation()}>
-              {swState.ids.map((k, i) => {
-                const def = WIN_DEFS.find((d) => d.key === k);
-                if (!def) return null;
-                return (
+        {/* 🎨 Style, UI Scale & Performance Popover */}
+        {stylePopOpen && (
+          <div className="winexp-pop">
+            <div>
+              <div className="winexp-pop-label">Phong cách cửa sổ</div>
+              <div className="winexp-pop-row">
+                {[
+                  { id: "macos", label: "macOS" },
+                  { id: "win11", label: "Win 11" },
+                  { id: "cps", label: "CPS" },
+                ].map((opt) => (
                   <button
-                    key={k}
+                    key={opt.id}
                     type="button"
-                    className={`desk-sw-card${i === swState.idx ? " active" : ""}`}
-                    onClick={() => { setSwState({ open: false, ids: [], idx: 0 }); focusWin(k); }}
+                    className={`winexp-pop-btn${osStyle === opt.id ? " active" : ""}`}
+                    onClick={() => setOsStyle(opt.id)}
                   >
-                    <div className="desk-sw-head">
-                      <span>{def.icon}</span>
-                      <span>{def.label}</span>
-                      {wins[k]?.min && <i className="desk-sw-dot" />}
-                    </div>
-                    <div className="desk-sw-mock"><span /><span /></div>
+                    {opt.label}
                   </button>
-                );
-              })}
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="winexp-pop-label">Tỉ lệ hiển thị</div>
+              <div className="winexp-pop-row">
+                {[
+                  { val: 0.9, label: "90%" },
+                  { val: 1, label: "100%" },
+                  { val: 1.1, label: "110%" },
+                ].map((opt) => (
+                  <button
+                    key={opt.val}
+                    type="button"
+                    className={`winexp-pop-btn${uiScale === opt.val ? " active" : ""}`}
+                    onClick={() => setUiScale(opt.val)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <span style={{ fontSize: 12 }}>Chế độ Mượt (tắt blur)</span>
+              <button
+                type="button"
+                className={`winexp-pop-btn${perfFlat ? " active" : ""}`}
+                style={{ minWidth: 64 }}
+                onClick={() => setPerfFlat((v) => !v)}
+              >
+                {perfFlat ? "BẬT" : "TẮT"}
+              </button>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <span style={{ fontSize: 12 }}>Giao diện</span>
+              <button type="button" className="winexp-pop-btn" style={{ minWidth: 80 }} onClick={toggleColorMode}>
+                {isDark ? "☀️ Sáng" : "🌙 Tối"}
+              </button>
             </div>
           </div>
         )}
 
-        {/* REAL UI v57 AI CONFIG DIALOG */}
+        {/* Visual Alt+Q Window Switcher Overlay */}
+        {switcher.open && (
+          <div className="winexp-switcher-bg" onClick={() => setSwitcher({ open: false, idx: 0, items: [] })}>
+            <div className="winexp-switcher-card" onClick={(e) => e.stopPropagation()}>
+              <div style={{ fontSize: 12, color: "var(--muted)", display: "flex", justifyContent: "space-between", gap: 16 }}>
+                <span><b>Chuyển cửa sổ</b> (Alt+Q / ← → / Enter)</span>
+                <span>{switcher.items.length} cửa sổ</span>
+              </div>
+              <div className="winexp-switcher-grid">
+                {switcher.items.map((it, i) => (
+                  <button
+                    key={it.key}
+                    type="button"
+                    className={`winexp-sw-item${i === switcher.idx ? " active" : ""}`}
+                    onClick={() => commitSwitcher(i)}
+                  >
+                    <div className="winexp-sw-preview">
+                      <div className="winexp-sw-bar" />
+                      <div className="winexp-sw-line" />
+                      <div className="winexp-sw-line" style={{ width: "60%" }} />
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600 }}>
+                      <span>{it.icon}</span>
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{it.label}</span>
+                      {it.minimized && <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#f59e0b", flexShrink: 0 }} title="Đang thu gọn" />}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Real UI v57 AI Config Dialog */}
         <AiConfigDialog open={aiConfigOpen} onClose={() => setAiConfigOpen(false)} onNotify={notify} />
 
         <Snackbar
