@@ -64,13 +64,19 @@ export default function AiLearningsPanel({ active, onNotify }) {
     setError("");
     try {
       const res = await aiApi.reflectLearnings({ context: contextNote.trim() });
-      const count = Number(res?.data?.created_count || 0);
+      const createdCount = Number(res?.data?.created_count || 0);
+      const updatedCount = Number(res?.data?.updated_count || 0);
+      const skippedCount = Number(res?.data?.skipped_count || 0);
       setContextNote("");
+      const parts = [];
+      if (createdCount > 0) parts.push(`thêm mới ${createdCount}`);
+      if (updatedCount > 0) parts.push(`gộp cập nhật ${updatedCount}`);
+      if (skippedCount > 0) parts.push(`bỏ qua trùng ${skippedCount}`);
       onNotify?.(
-        count > 0
-          ? `AI vừa rút ra ${count} quy tắc mới (trạng thái Chờ duyệt)!`
+        parts.length > 0
+          ? `AI tự học xong: ${parts.join(" · ")}.`
           : "AI không phát hiện quy tắc mới nào cần thêm.",
-        count > 0 ? "success" : "info"
+        createdCount > 0 || updatedCount > 0 ? "success" : "info"
       );
       await loadItems();
     } catch (err) {

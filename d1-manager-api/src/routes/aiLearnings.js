@@ -17,6 +17,17 @@ function normSource(v) {
   const s = String(v || "manual").trim().toLowerCase();
   return ALLOWED_SOURCES.has(s) ? s : "manual";
 }
+function normRuleKey(s) {
+  return String(s || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function normConf(v) {
   const s = String(v || "medium").trim().toLowerCase();
   return ALLOWED_CONF.has(s) ? s : "medium";
@@ -110,6 +121,28 @@ export async function handleCreateAiLearning(env, body = {}) {
   const status = normStatus(body.status || (source === "manual" ? "active" : "pending"));
   const confidence = normConf(body.confidence);
   const note = String(body.note || "").trim();
+
+  // Chống tạo trùng: nếu trùng nội dung chuẩn hóa cùng scope thì cập nhật bản ghi cũ
+  const { results: sameScope } = await env.DB.prepare(
+    `SELECT * FROM ai_learnings WHERE scope = ? AND status != 'rejected' ORDER BY id DESC LIMIT 100`
+  )
+    .bind(scope)
+    .all();
+  const targetKey = normRuleKey(rule_text);
+  const existing = (sameScope || []).find((r) => normRuleKey(r.rule_text) === targetKey);
+  if (existing) {
+    await env.DB.prepare(
+      `UPDATE ai_learnings
+       SET rule_text = ?, note = ?, confidence = ?, updated_at = datetime('now')
+       WHERE id = ?`
+    )
+      .bind(rule_text, note || String(existing.note || ""), confidence, existing.id)
+      .run();
+    const updated = await env.DB.prepare("SELECT * FROM ai_learnings WHERE id = ?")
+      .bind(existing.id)
+      .first();
+    return jsonOk({ ...updated, merged: true }, 200);
+  }
 
   const res = await env.DB.prepare(
     `INSERT INTO ai_learnings (scope, product_id, rule_text, source, status, confidence, note, created_at, updated_at)
