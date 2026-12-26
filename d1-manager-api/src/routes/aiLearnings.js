@@ -33,6 +33,21 @@ function normConf(v) {
   return ALLOWED_CONF.has(s) ? s : "medium";
 }
 
+function appendRuleHistory(rawHistoryJson, prevText, nextText, note) {
+  let list = [];
+  try {
+    const parsed = JSON.parse(rawHistoryJson || "[]");
+    if (Array.isArray(parsed)) list = parsed;
+  } catch {}
+  list.unshift({
+    at: new Date().toISOString(),
+    prev_text: String(prevText || ""),
+    next_text: String(nextText || ""),
+    note: String(note || ""),
+  });
+  return JSON.stringify(list.slice(0, 10));
+}
+
 export async function ensureAiLearningsTable(env) {
   await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS ai_learnings (
@@ -52,6 +67,18 @@ export async function ensureAiLearningsTable(env) {
     `CREATE INDEX IF NOT EXISTS idx_ai_learnings_status_scope
       ON ai_learnings(status, scope, id DESC)`
   ).run();
+  try {
+    const { results } = await env.DB.prepare("PRAGMA table_info(ai_learnings)").all();
+    const cols = new Set((results || []).map((c) => c.name));
+    if (!cols.has("update_count")) {
+      await env.DB.prepare("ALTER TABLE ai_learnings ADD COLUMN update_count INTEGER NOT NULL DEFAULT 0").run();
+    }
+    if (!cols.has("history_json")) {
+      await env.DB.prepare("ALTER TABLE ai_learnings ADD COLUMN history_json TEXT NOT NULL DEFAULT '[]'").run();
+    }
+  } catch {
+    // Bỏ qua nếu cột vừa được tạo đồng thời
+  }
 }
 
 export async function handleListAiLearnings(env, url) {
@@ -131,12 +158,14 @@ export async function handleCreateAiLearning(env, body = {}) {
   const targetKey = normRuleKey(rule_text);
   const existing = (sameScope || []).find((r) => normRuleKey(r.rule_text) === targetKey);
   if (existing) {
+    const nextCount = Number(existing.update_count || 0) + 1;
+    const nextHist = appendRuleHistory(existing.history_json, existing.rule_text, rule_text, note || "Gộp trùng khi thêm mới");
     await env.DB.prepare(
       `UPDATE ai_learnings
-       SET rule_text = ?, note = ?, confidence = ?, updated_at = datetime('now')
+       SET rule_text = ?, note = ?, confidence = ?, update_count = ?, history_json = ?, updated_at = datetime('now')
        WHERE id = ?`
     )
-      .bind(rule_text, note || String(existing.note || ""), confidence, existing.id)
+      .bind(rule_text, note || String(existing.note || ""), confidence, nextCount, nextHist, existing.id)
       .run();
     const updated = await env.DB.prepare("SELECT * FROM ai_learnings WHERE id = ?")
       .bind(existing.id)
@@ -172,12 +201,18 @@ export async function handleUpdateAiLearning(env, idParam, body = {}) {
   const confidence = body.confidence !== undefined ? normConf(body.confidence) : current.confidence;
   const note = body.note !== undefined ? String(body.note).trim() : String(current.note || "");
 
+  const textChanged = rule_text !== String(current.rule_text || "");
+  const nextCount = textChanged ? Number(current.update_count || 0) + 1 : Number(current.update_count || 0);
+  const nextHist = textChanged
+    ? appendRuleHistory(current.history_json, current.rule_text, rule_text, note || "Cập nhật/gộp quy tắc")
+    : String(current.history_json || "[]");
+
   await env.DB.prepare(
     `UPDATE ai_learnings
-     SET scope = ?, product_id = ?, rule_text = ?, status = ?, confidence = ?, note = ?, updated_at = datetime('now')
+     SET scope = ?, product_id = ?, rule_text = ?, status = ?, confidence = ?, note = ?, update_count = ?, history_json = ?, updated_at = datetime('now')
      WHERE id = ?`
   )
-    .bind(scope, product_id, rule_text, status, confidence, note, id)
+    .bind(scope, product_id, rule_text, status, confidence, note, nextCount, nextHist, id)
     .run();
 
   const updated = await env.DB.prepare("SELECT * FROM ai_learnings WHERE id = ?").bind(id).first();

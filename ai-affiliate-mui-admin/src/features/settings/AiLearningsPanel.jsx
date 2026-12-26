@@ -5,6 +5,11 @@ import {
   Button,
   Chip,
   CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
   IconButton,
   MenuItem,
   Stack,
@@ -15,9 +20,11 @@ import {
 import AddIcon from "@mui/icons-material/Add";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
+import CloseIcon from "@mui/icons-material/Close";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import HighlightOffIcon from "@mui/icons-material/HighlightOff";
 import RefreshIcon from "@mui/icons-material/Refresh";
+import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import { aiApi } from "../../services/aiApi.js";
 import { d1Api } from "../../services/d1Api.js";
 
@@ -33,6 +40,31 @@ const STATUS_META = {
   rejected: { label: "Đã bỏ", color: "default" },
 };
 
+function formatVnDateTime(raw) {
+  if (!raw) return "—";
+  const iso = String(raw).includes("T") ? String(raw) : `${String(raw).replace(" ", "T")}Z`;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(raw);
+  return d.toLocaleString("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    hour: "2-digit",
+    minute: "2-digit",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+}
+
+function parseRuleHistory(raw) {
+  if (Array.isArray(raw)) return raw;
+  try {
+    const parsed = JSON.parse(raw || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export default function AiLearningsPanel({ active, onNotify }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -41,6 +73,7 @@ export default function AiLearningsPanel({ active, onNotify }) {
   const [error, setError] = useState("");
   const [contextNote, setContextNote] = useState("");
   const [form, setForm] = useState({ scope: "global", rule_text: "", note: "" });
+  const [detailItem, setDetailItem] = useState(null);
 
   const loadItems = useCallback(async () => {
     setLoading(true);
@@ -94,7 +127,7 @@ export default function AiLearningsPanel({ active, onNotify }) {
     setSaving(true);
     setError("");
     try {
-      await d1Api.createAiLearning({
+      const res = await d1Api.createAiLearning({
         scope: form.scope,
         rule_text: form.rule_text.trim(),
         note: form.note.trim(),
@@ -102,7 +135,12 @@ export default function AiLearningsPanel({ active, onNotify }) {
         status: "active",
       });
       setForm({ scope: form.scope, rule_text: "", note: "" });
-      onNotify?.("Đã thêm quy tắc mới vào bộ nhớ D1!", "success");
+      onNotify?.(
+        res?.data?.merged
+          ? "Quy tắc trùng nội dung — đã cập nhật gộp vào dòng cũ!"
+          : "Đã thêm quy tắc mới vào bộ nhớ D1!",
+        "success"
+      );
       await loadItems();
     } catch (err) {
       setError(err?.message || "Thêm quy tắc thất bại.");
@@ -114,6 +152,9 @@ export default function AiLearningsPanel({ active, onNotify }) {
   const handleSetStatus = async (item, status) => {
     try {
       await d1Api.updateAiLearning(item.id, { status });
+      if (detailItem?.id === item.id) {
+        setDetailItem((prev) => (prev ? { ...prev, status } : null));
+      }
       await loadItems();
     } catch (err) {
       setError(err?.message || "Cập nhật trạng thái thất bại.");
@@ -123,18 +164,20 @@ export default function AiLearningsPanel({ active, onNotify }) {
   const handleDelete = async (item) => {
     try {
       await d1Api.deleteAiLearning(item.id);
+      if (detailItem?.id === item.id) setDetailItem(null);
       await loadItems();
     } catch (err) {
       setError(err?.message || "Xóa quy tắc thất bại.");
     }
   };
 
+  const detailHistory = detailItem ? parseRuleHistory(detailItem.history_json) : [];
+
   return (
     <Stack spacing={2}>
       <Typography variant="caption" color="text.secondary">
-        AI tự rút quy tắc từ dữ liệu thật trong D1 và lưu tại đây (không cần sửa code). Quy tắc{" "}
-        <strong>Đang áp dụng</strong> sẽ tự được gắn vào prompt viết kịch bản và prompt bóc tách Tavily{" "}
-        <strong>product_enrich</strong> (sửa trực tiếp prompt này trong tab Prompts).
+        AI tự rút quy tắc từ dữ liệu thật trong D1 và tự gộp nếu trùng ý. Bấm biểu tượng con mắt để xem
+        chi tiết, số lần cập nhật và lịch sử chỉnh sửa của từng quy tắc.
       </Typography>
 
       {error && (
@@ -213,9 +256,10 @@ export default function AiLearningsPanel({ active, onNotify }) {
           </Typography>
         </Box>
       ) : (
-        <Stack spacing={1} sx={{ maxHeight: 280, overflowY: "auto", pr: 0.5 }}>
+        <Stack spacing={1} sx={{ maxHeight: 300, overflowY: "auto", pr: 0.5 }}>
           {items.map((item) => {
             const meta = STATUS_META[item.status] || STATUS_META.pending;
+            const updCount = Number(item.update_count || 0);
             return (
               <Box
                 key={item.id}
@@ -228,8 +272,19 @@ export default function AiLearningsPanel({ active, onNotify }) {
                 }}
               >
                 <Stack direction="row" spacing={1} justifyContent="space-between" alignItems="flex-start">
-                  <Box minWidth={0} flex={1}>
+                  <Box
+                    minWidth={0}
+                    flex={1}
+                    onClick={() => setDetailItem(item)}
+                    sx={{ cursor: "pointer" }}
+                  >
                     <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" mb={0.5}>
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        label={`#${item.id}`}
+                        sx={{ height: 20, fontSize: "0.64rem" }}
+                      />
                       <Chip size="small" label={meta.label} color={meta.color} sx={{ height: 20, fontSize: "0.66rem" }} />
                       <Chip
                         size="small"
@@ -240,7 +295,8 @@ export default function AiLearningsPanel({ active, onNotify }) {
                       <Chip
                         size="small"
                         variant="outlined"
-                        label={item.source === "auto" ? "AI đề xuất" : "Thủ công"}
+                        color={updCount > 0 ? "info" : "default"}
+                        label={updCount > 0 ? `Cập nhật ${updCount} lần` : "Mới tạo"}
                         sx={{ height: 20, fontSize: "0.64rem" }}
                       />
                     </Stack>
@@ -248,13 +304,18 @@ export default function AiLearningsPanel({ active, onNotify }) {
                       {item.rule_text}
                     </Typography>
                     {item.note && (
-                      <Typography variant="caption" color="text.secondary" display="block" mt={0.25}>
+                      <Typography variant="caption" color="text.secondary" display="block" mt={0.25} noWrap>
                         {item.note}
                       </Typography>
                     )}
                   </Box>
 
                   <Stack direction="row" spacing={0.25} alignItems="center">
+                    <Tooltip title="Xem chi tiết & lịch sử cập nhật">
+                      <IconButton size="small" onClick={() => setDetailItem(item)}>
+                        <VisibilityOutlinedIcon sx={{ fontSize: 17 }} />
+                      </IconButton>
+                    </Tooltip>
                     {item.status !== "active" && (
                       <Tooltip title="Duyệt & áp dụng">
                         <IconButton size="small" color="success" onClick={() => handleSetStatus(item, "active")}>
@@ -331,6 +392,133 @@ export default function AiLearningsPanel({ active, onNotify }) {
           </Stack>
         </Stack>
       </Box>
+
+      {/* Dialog xem chi tiết quy tắc & lịch sử cập nhật */}
+      <Dialog
+        open={Boolean(detailItem)}
+        onClose={() => setDetailItem(null)}
+        fullWidth
+        maxWidth="sm"
+        PaperProps={{ sx: { borderRadius: 2.5 } }}
+      >
+        {detailItem && (
+          <>
+            <DialogTitle sx={{ pb: 1 }}>
+              <Stack direction="row" justifyContent="space-between" alignItems="center">
+                <Typography variant="subtitle1" fontWeight={700}>
+                  Chi tiết quy tắc #{detailItem.id}
+                </Typography>
+                <IconButton size="small" onClick={() => setDetailItem(null)}>
+                  <CloseIcon fontSize="small" />
+                </IconButton>
+              </Stack>
+            </DialogTitle>
+            <Divider />
+            <DialogContent sx={{ pt: 2 }}>
+              <Stack spacing={1.5}>
+                <Stack direction="row" spacing={0.75} flexWrap="wrap">
+                  <Chip
+                    size="small"
+                    label={(STATUS_META[detailItem.status] || STATUS_META.pending).label}
+                    color={(STATUS_META[detailItem.status] || STATUS_META.pending).color}
+                  />
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    label={SCOPE_LABELS[detailItem.scope] || detailItem.scope}
+                  />
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    label={detailItem.source === "auto" ? "AI đề xuất" : "Thủ công"}
+                  />
+                  <Chip
+                    size="small"
+                    color="info"
+                    variant="outlined"
+                    label={`Độ tin cậy: ${detailItem.confidence || "medium"}`}
+                  />
+                  <Chip
+                    size="small"
+                    color={Number(detailItem.update_count || 0) > 0 ? "info" : "default"}
+                    label={`Số lần cập nhật: ${Number(detailItem.update_count || 0)}`}
+                  />
+                </Stack>
+
+                <Box sx={{ p: 1.5, border: 1, borderColor: "divider", borderRadius: 2, bgcolor: "background.default" }}>
+                  <Typography variant="caption" color="text.secondary" display="block" mb={0.5}>
+                    Nội dung quy tắc hiện tại
+                  </Typography>
+                  <Typography variant="body2" fontWeight={600}>
+                    {detailItem.rule_text}
+                  </Typography>
+                </Box>
+
+                {detailItem.note && (
+                  <Box>
+                    <Typography variant="caption" color="text.secondary" display="block">
+                      Lý do / Ghi chú
+                    </Typography>
+                    <Typography variant="body2">{detailItem.note}</Typography>
+                  </Box>
+                )}
+
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+                  <Typography variant="caption" color="text.secondary">
+                    Tạo lúc: <strong>{formatVnDateTime(detailItem.created_at)}</strong>
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Cập nhật cuối: <strong>{formatVnDateTime(detailItem.updated_at)}</strong>
+                  </Typography>
+                </Stack>
+
+                <Divider />
+
+                <Box>
+                  <Typography variant="caption" fontWeight={700} display="block" mb={1}>
+                    LỊCH SỬ CẬP NHẬT ({detailHistory.length})
+                  </Typography>
+                  {detailHistory.length === 0 ? (
+                    <Typography variant="caption" color="text.secondary">
+                      Chưa có lần cập nhật/gộp nào kể từ khi tạo mới.
+                    </Typography>
+                  ) : (
+                    <Stack spacing={1} sx={{ maxHeight: 200, overflowY: "auto", pr: 0.5 }}>
+                      {detailHistory.map((h, idx) => (
+                        <Box
+                          key={`${h.at || idx}-${idx}`}
+                          sx={{ p: 1.25, border: 1, borderColor: "divider", borderRadius: 1.5 }}
+                        >
+                          <Typography variant="caption" color="text.secondary" display="block">
+                            {formatVnDateTime(h.at)}
+                            {h.note ? ` · ${h.note}` : ""}
+                          </Typography>
+                          {h.prev_text && (
+                            <Typography variant="caption" color="error.main" display="block" sx={{ textDecoration: "line-through", mt: 0.25 }}>
+                              {h.prev_text}
+                            </Typography>
+                          )}
+                          {h.next_text && (
+                            <Typography variant="caption" color="success.main" display="block" mt={0.25}>
+                              {h.next_text}
+                            </Typography>
+                          )}
+                        </Box>
+                      ))}
+                    </Stack>
+                  )}
+                </Box>
+              </Stack>
+            </DialogContent>
+            <Divider />
+            <DialogActions sx={{ px: 2.5, py: 1.25 }}>
+              <Button onClick={() => setDetailItem(null)} color="inherit">
+                Đóng
+              </Button>
+            </DialogActions>
+          </>
+        )}
+      </Dialog>
     </Stack>
   );
 }
