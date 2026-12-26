@@ -353,10 +353,24 @@ export default function AiLearningsPanel({ active, onNotify }) {
                     </Typography>
                   </Stack>
                   <Typography variant="caption" color="text.secondary" display="block">
-                    • <strong>#{a.id}:</strong> {a.rule_text}
+                    • <strong>#{a.id}</strong>{" "}
+                    <Chip
+                      size="small"
+                      variant="outlined"
+                      label={SCOPE_LABELS[a.scope] || a.scope}
+                      sx={{ height: 17, fontSize: "0.6rem", mr: 0.5 }}
+                    />
+                    {a.rule_text}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary" display="block" mb={0.5}>
-                    • <strong>#{b.id}:</strong> {b.rule_text}
+                  <Typography variant="caption" color="text.secondary" display="block" mb={0.5} mt={0.25}>
+                    • <strong>#{b.id}</strong>{" "}
+                    <Chip
+                      size="small"
+                      variant="outlined"
+                      label={SCOPE_LABELS[b.scope] || b.scope}
+                      sx={{ height: 17, fontSize: "0.6rem", mr: 0.5 }}
+                    />
+                    {b.rule_text}
                   </Typography>
                   {c.reason && (
                     <Typography variant="caption" color="warning.main" display="block" mb={0.5}>

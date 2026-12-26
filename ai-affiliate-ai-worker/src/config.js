@@ -1,4 +1,4 @@
-export const WORKER_VERSION = "v58";
+export const WORKER_VERSION = "v59";
 
 export const DEFAULT_IMAGE_ENHANCE_MODEL = "google/gemini-3.1-flash-lite";
 

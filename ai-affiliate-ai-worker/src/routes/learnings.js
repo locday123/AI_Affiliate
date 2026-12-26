@@ -291,6 +291,19 @@ export async function handleReflectLearnings(env, body = {}) {
  * Quét toàn bộ quy tắc active/pending để tìm các cặp mâu thuẫn trực tiếp
  * và đề xuất cách gộp (merge) hoặc giữ 1 trong 2.
  */
+function normScope(s) {
+  const v = String(s || "global").trim().toLowerCase();
+  if (v === "script" || v === "enrich" || v === "global") return v;
+  return "global";
+}
+
+function scopesCanConflict(scopeA, scopeB) {
+  const a = normScope(scopeA);
+  const b = normScope(scopeB);
+  // enrich (thu thập dữ liệu Tavily) và script (viết kịch bản) chạy ở 2 bước tách biệt, không bao giờ nạp cùng lúc
+  return a === b || a === "global" || b === "global";
+}
+
 export async function handleCheckLearningConflicts(env) {
   const llm = await resolveLlm(env);
   if (!llm) {
@@ -313,18 +326,56 @@ export async function handleCheckLearningConflicts(env) {
     });
   }
 
+  // Nhóm theo scope để LLM hiểu rõ từng bước pipeline
+  const grouped = {
+    global: rules.filter((r) => normScope(r.scope) === "global"),
+    enrich: rules.filter((r) => normScope(r.scope) === "enrich"),
+    script: rules.filter((r) => normScope(r.scope) === "script"),
+  };
+
+  // Kiểm tra xem có ít nhất 1 cặp cùng phạm vi (hoặc với global) để so sánh không
+  const hasComparablePair =
+    grouped.global.length >= 2 ||
+    grouped.enrich.length >= 2 ||
+    grouped.script.length >= 2 ||
+    (grouped.global.length >= 1 && (grouped.enrich.length >= 1 || grouped.script.length >= 1));
+
+  if (!hasComparablePair) {
+    return jsonOk({
+      conflicts: [],
+      scanned_count: rules.length,
+      summary: "Không phát hiện mâu thuẫn (các quy tắc hiện nằm ở 2 bước tách biệt: Tavily Enrich và Kịch bản AI).",
+      model: llm.model,
+    });
+  }
+
+  const formatGroup = (items) =>
+    items.length
+      ? items.map((r) => `#${r.id} [${normScope(r.scope)} | ${r.status}] ${r.rule_text}`).join("\n")
+      : "(Trống)";
+
   const rulesById = new Map(rules.map((r) => [Number(r.id), r]));
-  const listText = rules
-    .map((r) => `#${r.id} [${r.scope} | ${r.status}] ${r.rule_text}`)
-    .join("\n");
 
   const prompt = [
-    `Kiểm tra danh sách ${rules.length} quy tắc AI Affiliate dưới đây và tìm các cặp quy tắc MÂU THUẪN TRỰC TIẾP với nhau (ví dụ: 1 rule yêu cầu viết thật ngắn, 1 rule yêu cầu liệt kê rất chi tiết; hoặc chỉ thị trái ngược nhau cùng phạm vi).`,
-    `- Không báo mâu thuẫn nếu 2 rule chỉ thuộc lĩnh vực khác nhau và không xung đột.`,
-    `- Chỉ trả về những cặp thật sự đá nhau hoặc trùng lặp gây rối cần gộp.`,
+    `Kiểm tra ${rules.length} quy tắc AI Affiliate dưới đây (đã tách theo 3 phạm vi chạy riêng biệt) và tìm các cặp quy tắc MÂU THUẪN TRỰC TIẾP với nhau.`,
     ``,
-    `DANH SÁCH QUY TẮC:`,
-    listText,
+    `QUY TẮC KIỂM TOÁN BẮT BUỘC:`,
+    `1. Chỉ so sánh các cặp CÓ THỂ CHẠY CÙNG LÚC: (enrich ↔ enrich), (script ↔ script), (global ↔ global), (global ↔ enrich), (global ↔ script).`,
+    `2. TUYỆT ĐỐI KHÔNG báo mâu thuẫn giữa [enrich] và [script]. Đây là 2 bước nối tiếp bổ trợ cho nhau:`,
+    `   - [enrich] là bước Tavily thu thập & lưu thông số chi tiết sản phẩm vào database.`,
+    `   - [script] là bước chọn lọc thông tin từ database để viết kịch bản video ngắn.`,
+    `   → Thu thập đầy đủ dữ liệu ở bước enrich KHÔNG đá nhau với việc viết kịch bản ngắn gọn ở bước script.`,
+    `3. Chỉ báo mâu thuẫn khi 2 quy tắc ĐƯA RA CHỈ THỊ TRÁI NGƯỢC NHAU trên CÙNG 1 đầu ra (ví dụ: cùng ở [script], 1 rule bắt dưới 100 từ còn 1 rule bắt tối thiểu 300 từ; hoặc 1 rule bắt giữ nguyên giá gốc còn 1 rule bắt ẩn giá).`,
+    `4. Nếu không có mâu thuẫn thật sự, trả về "conflicts": [].`,
+    ``,
+    `[PHẠM VI: global — áp dụng chung cho mọi bước]`,
+    formatGroup(grouped.global),
+    ``,
+    `[PHẠM VI: enrich — CHỈ chạy khi Tavily thu thập/bóc tách thông tin sản phẩm]`,
+    formatGroup(grouped.enrich),
+    ``,
+    `[PHẠM VI: script — CHỈ chạy khi AI viết kịch bản/hook video]`,
+    formatGroup(grouped.script),
     ``,
     `Chỉ trả về duy nhất 1 JSON object:`,
     `{`,
@@ -333,7 +384,7 @@ export async function handleCheckLearningConflicts(env) {
     `    {`,
     `      "rule_ids": [1, 2],`,
     `      "severity": "high | medium",`,
-    `      "reason": "Giải thích ngắn gọn vì sao mâu thuẫn",`,
+    `      "reason": "Giải thích ngắn gọn vì sao 2 chỉ thị này trực tiếp trái ngược nhau trên cùng 1 bước",`,
     `      "suggestion": "merge | keep_first | keep_second",`,
     `      "merged_scope": "global | script | enrich",`,
     `      "merged_text": "Câu quy tắc gộp hài hòa nếu chọn merge"`,
@@ -354,7 +405,8 @@ export async function handleCheckLearningConflicts(env) {
       messages: [
         {
           role: "system",
-          content: "Bạn là chuyên gia kiểm toán quy tắc AI. Chỉ phát hiện mâu thuẫn thật sự và trả về JSON hợp lệ.",
+          content:
+            "Bạn là chuyên gia kiểm toán quy tắc AI. Hiểu rõ kiến trúc pipeline: [enrich] (thu thập dữ liệu) và [script] (viết kịch bản) là 2 bước tách biệt không xung đột. Chỉ báo mâu thuẫn thực sự và trả về JSON hợp lệ.",
         },
         { role: "user", content: prompt },
       ],
@@ -372,36 +424,65 @@ export async function handleCheckLearningConflicts(env) {
   const parsed = extractJsonObject(rawText) || {};
   const rawConflicts = Array.isArray(parsed?.conflicts) ? parsed.conflicts : [];
 
+  const seenPairs = new Set();
   const conflicts = [];
+  let filteredCrossScopeCount = 0;
+
   for (const c of rawConflicts) {
     const ids = (Array.isArray(c?.rule_ids) ? c.rule_ids : [])
       .map((x) => Number(x))
       .filter((id) => rulesById.has(id));
     if (ids.length < 2 || ids[0] === ids[1]) continue;
+
     const a = rulesById.get(ids[0]);
     const b = rulesById.get(ids[1]);
+    const pairKey = [a.id, b.id].sort((x, y) => x - y).join("-");
+    if (seenPairs.has(pairKey)) continue;
+    seenPairs.add(pairKey);
+
+    // Chốt chặn cứng: loại bỏ mọi cặp khác phạm vi không chạy chung (enrich ↔ script)
+    if (!scopesCanConflict(a.scope, b.scope)) {
+      filteredCrossScopeCount++;
+      continue;
+    }
+
+    const sa = normScope(a.scope);
+    const sb = normScope(b.scope);
+    const defaultMergedScope = sa === sb ? sa : sa === "global" ? sb : sa;
+
     conflicts.push({
       rule_ids: [a.id, b.id],
       rules: [
-        { id: a.id, scope: a.scope, status: a.status, rule_text: a.rule_text },
-        { id: b.id, scope: b.scope, status: b.status, rule_text: b.rule_text },
+        { id: a.id, scope: sa, status: a.status, rule_text: a.rule_text },
+        { id: b.id, scope: sb, status: b.status, rule_text: b.rule_text },
       ],
       severity: String(c?.severity || "medium").toLowerCase() === "high" ? "high" : "medium",
       reason: String(c?.reason || "").trim(),
       suggestion: ["merge", "keep_first", "keep_second"].includes(c?.suggestion) ? c.suggestion : "merge",
-      merged_scope: ["global", "script", "enrich"].includes(c?.merged_scope) ? c.merged_scope : a.scope,
+      merged_scope: ["global", "script", "enrich"].includes(c?.merged_scope)
+        ? c.merged_scope
+        : defaultMergedScope,
       merged_text: String(c?.merged_text || "").trim(),
     });
+  }
+
+  let summary = String(parsed?.summary || "").trim();
+  if (conflicts.length === 0) {
+    summary =
+      filteredCrossScopeCount > 0
+        ? "Không phát hiện mâu thuẫn giữa các quy tắc cùng phạm vi (đã tự bỏ qua cảnh báo nhầm khác bước enrich ↔ script)."
+        : "Không phát hiện mâu thuẫn giữa các quy tắc hiện tại.";
+  } else if (filteredCrossScopeCount > 0) {
+    summary = `Phát hiện ${conflicts.length} cặp quy tắc có mâu thuẫn cùng phạm vi.`;
+  } else if (!summary) {
+    summary = `Phát hiện ${conflicts.length} cặp quy tắc có mâu thuẫn cần xử lý.`;
   }
 
   return jsonOk({
     conflicts,
     scanned_count: rules.length,
-    summary:
-      String(parsed?.summary || "").trim() ||
-      (conflicts.length > 0
-        ? `Phát hiện ${conflicts.length} cặp quy tắc có mâu thuẫn cần xử lý.`
-        : "Không phát hiện mâu thuẫn giữa các quy tắc hiện tại."),
+    filtered_cross_scope_count: filteredCrossScopeCount,
+    summary,
     model: llm.model,
   });
 }
