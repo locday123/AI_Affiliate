@@ -643,3 +643,227 @@ export async function handleCompileLearningsPrompt(env, body = {}) {
     model: llm.model,
   });
 }
+
+
+const APP_MAP = [
+  {
+    scope: "enrich",
+    label: "Tavily Enrich",
+    prompt_key: "product_enrich",
+    file: "ai-affiliate-ai-worker/src/routes/enrichProduct.js",
+    purpose: "Tìm kiếm Tavily Search, trích xuất nội dung web (Tavily Extract), lấy ảnh raw và bóc tách JSON thông tin sản phẩm (price, original_price, shop_name, category, rating, review_count, description, source_url).",
+    keywords: "tavily, search, extract, url, nguồn, bóc tách, thông số, giá gốc, review_count, mô tả sản phẩm, ảnh raw, trang bán hàng, bài báo",
+  },
+  {
+    scope: "script",
+    label: "Kịch bản AI",
+    prompt_key: "script_hook_cta",
+    file: "ai-affiliate-ai-worker/src/routes/script.js",
+    purpose: "Viết kịch bản video ngắn TikTok/Shopee Video gồm title_caption, hook_text, script_body, cta_text, hashtags_used và ghi chú cảnh quay.",
+    keywords: "hook, body, cta, kịch bản, caption, hashtag, lời thoại, cảnh quay, số từ, độ dài video, 30s, 60s, bán hàng, chuyển đổi",
+  },
+  {
+    scope: "voice",
+    label: "Giọng nói / TTS",
+    prompt_key: "(chưa có prompt riêng — ghi nhớ để áp dụng khi tạo thoại)",
+    file: "ai-affiliate-ai-worker/src/routes/voice.js",
+    purpose: "Chuyển văn bản thành giọng đọc ElevenLabs (cách phát âm, ngắt nghỉ, tốc độ đọc, đọc từ viết tắt/giá tiền).",
+    keywords: "tts, elevenlabs, giọng đọc, phát âm, ngắt nghỉ, tốc độ đọc, âm thanh, voice",
+  },
+  {
+    scope: "image",
+    label: "AI Image",
+    prompt_key: "(chưa có prompt riêng — ghi nhớ để áp dụng khi tạo ảnh)",
+    file: "ai-affiliate-ai-worker/src/routes/image.js",
+    purpose: "Tạo ảnh bìa / ảnh cảnh quay AI (Flux / Cloudflare Workers AI): bố cục, ánh sáng, phong cách, tỉ lệ ảnh.",
+    keywords: "ảnh bìa, flux, tạo ảnh, bố cục ảnh, ánh sáng, tỉ lệ ảnh, prompt ảnh",
+  },
+  {
+    scope: "global",
+    label: "Chung (Global)",
+    prompt_key: "Áp dụng chung",
+    file: "Tất cả module có nạp ai_learnings",
+    purpose: "Quy tắc dùng chung cho từ 2 module trở lên (ví dụ: giọng văn thương hiệu, định dạng tiền VNĐ). KHÔNG dùng nếu quy tắc chỉ thuộc 1 module cụ thể.",
+    keywords: "chung, toàn hệ thống, tất cả module, thương hiệu",
+  },
+];
+
+function normCoachScope(s) {
+  const v = String(s || "global").trim().toLowerCase();
+  if (["enrich", "script", "voice", "image", "global"].includes(v)) return v;
+  return "global";
+}
+
+/**
+ * POST /api/ai/chat-learning-coach
+ * Chat trợ lý quy tắc đa lượt:
+ * - Nạp APP_MAP + toàn bộ ai_learnings hiện có + prompt gốc (product_enrich, script_hook_cta)
+ * - Trả về 1 trong 3 mode:
+ *   - "clarify": mơ hồ → hỏi lại 1 câu ngắn kèm nút chọn module
+ *   - "proposal": đủ rõ → đề xuất thẻ xác nhận create/update/reject (Living Prompt nhiều dòng)
+ *   - "answer": trả lời câu hỏi tra cứu bình thường
+ */
+export async function handleChatLearningCoach(env, body = {}) {
+  const llm = await resolveLlm(env);
+  if (!llm) {
+    return jsonError("Chưa có tài khoản LLM khả dụng trong Cấu hình AI.", 400);
+  }
+
+  const rawMessages = Array.isArray(body?.messages) ? body.messages : [];
+  const history = rawMessages
+    .slice(-14)
+    .map((m) => ({
+      role: m?.role === "assistant" ? "assistant" : "user",
+      content: String(m?.content || "").trim(),
+    }))
+    .filter((m) => m.content);
+
+  if (!history.length) {
+    return jsonError("Vui lòng nhập nội dung tin nhắn.", 400);
+  }
+
+  const [allLearningsRes, enrichPrompt, scriptPrompt] = await Promise.all([
+    d1Fetch(env, "/api/ai-learnings").then((r) => r.json()).catch(() => ({ data: [] })),
+    loadActivePromptByKey(env, "product_enrich"),
+    loadActivePromptByKey(env, "script_hook_cta"),
+  ]);
+
+  const rules = (Array.isArray(allLearningsRes?.data) ? allLearningsRes.data : []).filter(
+    (r) => r && r.status !== "rejected"
+  );
+
+  const appMapText = APP_MAP.map(
+    (m) =>
+      `- [${m.scope}] ${m.label} | prompt_key: ${m.prompt_key} | file: ${m.file}\n  Nhiệm vụ: ${m.purpose}\n  Từ khóa nhận diện: ${m.keywords}`
+  ).join("\n");
+
+  const rulesText = rules.length
+    ? rules
+        .map(
+          (r) =>
+            `#${r.id} [${normCoachScope(r.scope)} | ${r.status} | cập nhật ${Number(r.update_count || 0)} lần]:\n${String(r.rule_text || "").trim()}`
+        )
+        .join("\n\n")
+    : "(Chưa có quy tắc nào trong D1)";
+
+  const promptsSummary = [
+    enrichPrompt
+      ? `- product_enrich (v${enrichPrompt.version || 1}): ${String(enrichPrompt.system_prompt || "").slice(0, 260).replace(/\n/g, " ")}`
+      : "- product_enrich: (chưa tìm thấy)",
+    scriptPrompt
+      ? `- script_hook_cta (v${scriptPrompt.version || 1}): ${String(scriptPrompt.system_prompt || "").slice(0, 260).replace(/\n/g, " ")}`
+      : "- script_hook_cta: (chưa tìm thấy)",
+  ].join("\n");
+
+  const systemPrompt = [
+    `Bạn là Trợ lý Quản lý Quy tắc (Rule Coach) cho hệ thống AI Affiliate Studio.`,
+    `Phong cách: trả lời tiếng Việt ngắn gọn, tự nhiên, chính xác như một kỹ sư hiểu rõ từng file trong hệ thống.`,
+    ``,
+    `BẢN ĐỒ MODULE THẬT CỦA APP (APP_MAP):`,
+    appMapText,
+    ``,
+    `PROMPT GỐC ĐANG ACTIVE:`,
+    promptsSummary,
+    ``,
+    `TOÀN BỘ QUY TẮC HIỆN CÓ TRONG D1 (${rules.length}):`,
+    rulesText.slice(0, 9000),
+    ``,
+    `QUY TẮC XỬ LÝ BẮT BUỘC:`,
+    `1. Nếu người dùng chỉ hỏi tra cứu/giải thích (VD: "đang có quy tắc nào cho Tavily?", "khác nhau giữa #14 và #24 là gì?") → trả về "mode": "answer".`,
+    `2. Nếu yêu cầu tạo/sửa quy tắc MƠ HỒ về module (VD: "ngắn gọn hơn đi", "đừng lan man", "thêm thông số đi" mà không rõ đang nói Tavily hay Kịch bản hay TTS) → trả về "mode": "clarify", hỏi lại ĐÚNG 1 câu ngắn và cung cấp 2-4 "options" để bấm chọn nhanh.`,
+    `3. Nếu đã RÕ module (từ ngữ nghĩa, từ khóa, #id được nhắc, hoặc câu trả lời làm rõ ở lượt trước) → trả về "mode": "proposal":`,
+    `   - Ưu tiên "action": "update" với "target_id" là #id cũ phù hợp nhất thay vì tạo mới trùng lặp.`,
+    `   - Khi "update", TUYỆT ĐỐI KHÔNG xóa/cắt bớt ý cũ, con số hay điều kiện đã có. Chỉ thêm gạch đầu dòng mới hoặc sửa đúng ý người dùng yêu cầu.`,
+    `   - Định dạng "rule_text" theo kiểu Living Prompt nhiều dòng:`,
+    `     ### Tiêu đề ngắn`,
+    `     - BẮT BUỘC: ...`,
+    `     - ƯU TIÊN: ...`,
+    `     - TRÁNH: ...`,
+    `   - CẤM gán "global" khi quy tắc rõ ràng chỉ phục vụ 1 module cụ thể.`,
+    `4. Chỉ trả về DUY NHẤT 1 JSON object hợp lệ theo cấu trúc:`,
+    `{`,
+    `  "mode": "answer | clarify | proposal",`,
+    `  "reply": "Câu trả lời tiếng Việt ngắn gọn, rõ ràng",`,
+    `  "options": [`,
+    `    { "label": "Kịch bản AI", "scope": "script", "message": "Áp dụng cho Kịch bản AI (script)" }`,
+    `  ],`,
+    `  "proposal": {`,
+    `    "action": "create | update | reject",`,
+    `    "target_id": null,`,
+    `    "scope": "enrich | script | voice | image | global",`,
+    `    "scope_reason": "Lý do chọn module này (1 câu ngắn)",`,
+    `    "rule_text": "Khối Living Prompt nhiều dòng dùng \\n",`,
+    `    "note": "Ghi chú ngắn gọn cho lịch sử cập nhật"`,
+    `  }`,
+    `}`,
+    `(Nếu mode không phải "clarify" thì để "options": []; nếu mode không phải "proposal" thì để "proposal": null.)`,
+  ].join("\n");
+
+  const res = await fetch(`${llm.baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${llm.apiKey}`,
+      "Content-Type": "application/json",
+      "X-Title": "AI Affiliate Rule Coach Chat",
+    },
+    body: JSON.stringify({
+      model: llm.model,
+      messages: [{ role: "system", content: systemPrompt }, ...history],
+      max_tokens: 1800,
+      response_format: { type: "json_object" },
+    }),
+  });
+
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return jsonError(`Lỗi LLM (${res.status}): ${payload?.error?.message || "Không rõ"}`, 502);
+  }
+
+  const rawText = String(payload?.choices?.[0]?.message?.content || "").trim();
+  const parsed = extractJsonObject(rawText);
+  if (!parsed) {
+    return jsonOk({
+      mode: "answer",
+      reply: rawText || "Xin lỗi, tôi chưa hiểu rõ ý bạn. Bạn mô tả cụ thể hơn nhé.",
+      options: [],
+      proposal: null,
+      model: llm.model,
+    });
+  }
+
+  const mode = ["clarify", "proposal", "answer"].includes(parsed.mode) ? parsed.mode : "answer";
+  const options =
+    mode === "clarify" && Array.isArray(parsed.options)
+      ? parsed.options
+          .slice(0, 4)
+          .map((o) => ({
+            label: String(o?.label || "").trim(),
+            scope: normCoachScope(o?.scope),
+            message: String(o?.message || o?.label || "").trim(),
+          }))
+          .filter((o) => o.label)
+      : [];
+
+  let proposal = null;
+  if (mode === "proposal" && parsed.proposal && typeof parsed.proposal === "object") {
+    const pr = parsed.proposal;
+    const action = ["create", "update", "reject"].includes(pr.action) ? pr.action : "create";
+    const targetId = Number(pr.target_id || 0) || null;
+    proposal = {
+      action,
+      target_id: action === "create" ? null : targetId,
+      scope: normCoachScope(pr.scope),
+      scope_reason: String(pr.scope_reason || "").trim(),
+      rule_text: String(pr.rule_text || "").trim(),
+      note: String(pr.note || "").trim(),
+    };
+  }
+
+  return jsonOk({
+    mode: mode === "proposal" && !proposal ? "answer" : mode,
+    reply: String(parsed.reply || "").trim() || "Mình đã kiểm tra xong.",
+    options,
+    proposal,
+    model: llm.model,
+  });
+}

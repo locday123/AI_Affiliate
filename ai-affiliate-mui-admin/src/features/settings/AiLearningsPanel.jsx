@@ -33,11 +33,14 @@ import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 import { aiApi } from "../../services/aiApi.js";
 import { d1Api } from "../../services/d1Api.js";
+import RuleCoachChat from "./RuleCoachChat.jsx";
 
 const SCOPE_LABELS = {
   global: "Chung",
   script: "Kịch bản AI",
   enrich: "Tavily Enrich",
+  voice: "Giọng nói / TTS",
+  image: "AI Image",
 };
 
 const STATUS_META = {
@@ -393,6 +396,9 @@ export default function AiLearningsPanel({ active, onNotify }) {
         </Alert>
       )}
 
+      {/* Chat Trợ lý Quy tắc đa lượt */}
+      <RuleCoachChat onApplied={loadItems} onNotify={onNotify} />
+
       {/* Nút AI tự rút kinh nghiệm */}
       <Box
         sx={{
@@ -721,6 +727,8 @@ export default function AiLearningsPanel({ active, onNotify }) {
               <MenuItem value="global">Chung (Global)</MenuItem>
               <MenuItem value="script">Kịch bản AI</MenuItem>
               <MenuItem value="enrich">Tavily Enrich</MenuItem>
+              <MenuItem value="voice">Giọng nói / TTS</MenuItem>
+              <MenuItem value="image">AI Image</MenuItem>
             </TextField>
             <TextField
               label="Quy tắc (hỗ trợ nhiều dòng)"
@@ -836,6 +844,8 @@ export default function AiLearningsPanel({ active, onNotify }) {
                         <MenuItem value="global">Chung (Global)</MenuItem>
                         <MenuItem value="script">Kịch bản AI</MenuItem>
                         <MenuItem value="enrich">Tavily Enrich</MenuItem>
+                        <MenuItem value="voice">Giọng nói / TTS</MenuItem>
+                        <MenuItem value="image">AI Image</MenuItem>
                       </TextField>
                       <TextField
                         size="small"

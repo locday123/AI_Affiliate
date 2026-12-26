@@ -51,6 +51,11 @@ export const aiApi = {
       method: "POST",
       body: JSON.stringify(payload || {}),
     }),
+  chatLearningCoach: (payload) =>
+    aiRequest("/api/ai/chat-learning-coach", {
+      method: "POST",
+      body: JSON.stringify(payload || {}),
+    }),
   generateScript: (payload) =>
     aiRequest("/api/ai/generate-script", {
       method: "POST",
