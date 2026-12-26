@@ -284,3 +284,124 @@ export async function handleReflectLearnings(env, body = {}) {
     model: llm.model,
   });
 }
+
+
+/**
+ * POST /api/ai/check-learning-conflicts
+ * Quét toàn bộ quy tắc active/pending để tìm các cặp mâu thuẫn trực tiếp
+ * và đề xuất cách gộp (merge) hoặc giữ 1 trong 2.
+ */
+export async function handleCheckLearningConflicts(env) {
+  const llm = await resolveLlm(env);
+  if (!llm) {
+    return jsonError("Chưa có tài khoản LLM khả dụng trong Cấu hình AI.", 400);
+  }
+
+  const allRes = await d1Fetch(env, "/api/ai-learnings")
+    .then((r) => r.json())
+    .catch(() => ({ data: [] }));
+  const rules = (Array.isArray(allRes?.data) ? allRes.data : []).filter(
+    (r) => r && r.status !== "rejected"
+  );
+
+  if (rules.length < 2) {
+    return jsonOk({
+      conflicts: [],
+      scanned_count: rules.length,
+      summary: "Cần ít nhất 2 quy tắc (đang áp dụng / chờ duyệt) để quét mâu thuẫn.",
+      model: llm.model,
+    });
+  }
+
+  const rulesById = new Map(rules.map((r) => [Number(r.id), r]));
+  const listText = rules
+    .map((r) => `#${r.id} [${r.scope} | ${r.status}] ${r.rule_text}`)
+    .join("\n");
+
+  const prompt = [
+    `Kiểm tra danh sách ${rules.length} quy tắc AI Affiliate dưới đây và tìm các cặp quy tắc MÂU THUẪN TRỰC TIẾP với nhau (ví dụ: 1 rule yêu cầu viết thật ngắn, 1 rule yêu cầu liệt kê rất chi tiết; hoặc chỉ thị trái ngược nhau cùng phạm vi).`,
+    `- Không báo mâu thuẫn nếu 2 rule chỉ thuộc lĩnh vực khác nhau và không xung đột.`,
+    `- Chỉ trả về những cặp thật sự đá nhau hoặc trùng lặp gây rối cần gộp.`,
+    ``,
+    `DANH SÁCH QUY TẮC:`,
+    listText,
+    ``,
+    `Chỉ trả về duy nhất 1 JSON object:`,
+    `{`,
+    `  "summary": "1 câu tóm tắt kết quả quét",`,
+    `  "conflicts": [`,
+    `    {`,
+    `      "rule_ids": [1, 2],`,
+    `      "severity": "high | medium",`,
+    `      "reason": "Giải thích ngắn gọn vì sao mâu thuẫn",`,
+    `      "suggestion": "merge | keep_first | keep_second",`,
+    `      "merged_scope": "global | script | enrich",`,
+    `      "merged_text": "Câu quy tắc gộp hài hòa nếu chọn merge"`,
+    `    }`,
+    `  ]`,
+    `}`,
+  ].join("\n");
+
+  const res = await fetch(`${llm.baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${llm.apiKey}`,
+      "Content-Type": "application/json",
+      "X-Title": "AI Affiliate Rule Conflict Check",
+    },
+    body: JSON.stringify({
+      model: llm.model,
+      messages: [
+        {
+          role: "system",
+          content: "Bạn là chuyên gia kiểm toán quy tắc AI. Chỉ phát hiện mâu thuẫn thật sự và trả về JSON hợp lệ.",
+        },
+        { role: "user", content: prompt },
+      ],
+      max_tokens: 1000,
+      response_format: { type: "json_object" },
+    }),
+  });
+
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return jsonError(`Lỗi LLM (${res.status}): ${payload?.error?.message || "Không rõ"}`, 502);
+  }
+
+  const rawText = String(payload?.choices?.[0]?.message?.content || "").trim();
+  const parsed = extractJsonObject(rawText) || {};
+  const rawConflicts = Array.isArray(parsed?.conflicts) ? parsed.conflicts : [];
+
+  const conflicts = [];
+  for (const c of rawConflicts) {
+    const ids = (Array.isArray(c?.rule_ids) ? c.rule_ids : [])
+      .map((x) => Number(x))
+      .filter((id) => rulesById.has(id));
+    if (ids.length < 2 || ids[0] === ids[1]) continue;
+    const a = rulesById.get(ids[0]);
+    const b = rulesById.get(ids[1]);
+    conflicts.push({
+      rule_ids: [a.id, b.id],
+      rules: [
+        { id: a.id, scope: a.scope, status: a.status, rule_text: a.rule_text },
+        { id: b.id, scope: b.scope, status: b.status, rule_text: b.rule_text },
+      ],
+      severity: String(c?.severity || "medium").toLowerCase() === "high" ? "high" : "medium",
+      reason: String(c?.reason || "").trim(),
+      suggestion: ["merge", "keep_first", "keep_second"].includes(c?.suggestion) ? c.suggestion : "merge",
+      merged_scope: ["global", "script", "enrich"].includes(c?.merged_scope) ? c.merged_scope : a.scope,
+      merged_text: String(c?.merged_text || "").trim(),
+    });
+  }
+
+  return jsonOk({
+    conflicts,
+    scanned_count: rules.length,
+    summary:
+      String(parsed?.summary || "").trim() ||
+      (conflicts.length > 0
+        ? `Phát hiện ${conflicts.length} cặp quy tắc có mâu thuẫn cần xử lý.`
+        : "Không phát hiện mâu thuẫn giữa các quy tắc hiện tại."),
+    model: llm.model,
+  });
+}

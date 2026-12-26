@@ -25,6 +25,8 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import HighlightOffIcon from "@mui/icons-material/HighlightOff";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
+import WarningAmberOutlinedIcon from "@mui/icons-material/WarningAmberOutlined";
+import MergeTypeIcon from "@mui/icons-material/MergeType";
 import { aiApi } from "../../services/aiApi.js";
 import { d1Api } from "../../services/d1Api.js";
 
@@ -74,6 +76,9 @@ export default function AiLearningsPanel({ active, onNotify }) {
   const [contextNote, setContextNote] = useState("");
   const [form, setForm] = useState({ scope: "global", rule_text: "", note: "" });
   const [detailItem, setDetailItem] = useState(null);
+  const [checkingConflicts, setCheckingConflicts] = useState(false);
+  const [conflicts, setConflicts] = useState([]);
+  const [conflictSummary, setConflictSummary] = useState("");
 
   const loadItems = useCallback(async () => {
     setLoading(true);
@@ -171,6 +176,58 @@ export default function AiLearningsPanel({ active, onNotify }) {
     }
   };
 
+
+  const handleCheckConflicts = async () => {
+    setCheckingConflicts(true);
+    setError("");
+    try {
+      const res = await aiApi.checkLearningConflicts();
+      const list = Array.isArray(res?.data?.conflicts) ? res.data.conflicts : [];
+      setConflicts(list);
+      setConflictSummary(String(res?.data?.summary || ""));
+      onNotify?.(
+        list.length > 0
+          ? `Phát hiện ${list.length} cặp quy tắc mâu thuẫn!`
+          : "Không phát hiện mâu thuẫn nào giữa các quy tắc!",
+        list.length > 0 ? "warning" : "success"
+      );
+    } catch (err) {
+      setError(err?.message || "Quét mâu thuẫn quy tắc thất bại.");
+    } finally {
+      setCheckingConflicts(false);
+    }
+  };
+
+  const handleResolveConflict = async (conflict, mode) => {
+    const [ruleA, ruleB] = conflict.rules || [];
+    if (!ruleA || !ruleB) return;
+    setError("");
+    try {
+      if (mode === "merge") {
+        const mergedText = String(conflict.merged_text || ruleA.rule_text).trim();
+        await d1Api.updateAiLearning(ruleA.id, {
+          scope: conflict.merged_scope || ruleA.scope,
+          rule_text: mergedText,
+          note: `Gộp xử lý mâu thuẫn với #${ruleB.id}`,
+        });
+        await d1Api.updateAiLearning(ruleB.id, { status: "rejected", note: `Đã gộp vào #${ruleA.id}` });
+        onNotify?.(`Đã gộp #${ruleA.id} & #${ruleB.id} thành 1 quy tắc duy nhất!`, "success");
+      } else if (mode === "keep_first") {
+        await d1Api.updateAiLearning(ruleB.id, { status: "rejected", note: `Bỏ do mâu thuẫn với #${ruleA.id}` });
+        onNotify?.(`Đã giữ #${ruleA.id} và bỏ qua #${ruleB.id}.`, "info");
+      } else if (mode === "keep_second") {
+        await d1Api.updateAiLearning(ruleA.id, { status: "rejected", note: `Bỏ do mâu thuẫn với #${ruleB.id}` });
+        onNotify?.(`Đã giữ #${ruleB.id} và bỏ qua #${ruleA.id}.`, "info");
+      }
+      setConflicts((prev) =>
+        prev.filter((c) => !(c.rule_ids[0] === ruleA.id && c.rule_ids[1] === ruleB.id))
+      );
+      await loadItems();
+    } catch (err) {
+      setError(err?.message || "Xử lý mâu thuẫn thất bại.");
+    }
+  };
+
   const detailHistory = detailItem ? parseRuleHistory(detailItem.history_json) : [];
 
   return (
@@ -218,7 +275,23 @@ export default function AiLearningsPanel({ active, onNotify }) {
             onChange={(e) => setContextNote(e.target.value)}
             placeholder="Ghi chú thêm cho AI (tùy chọn): VD: Đừng lấy review_count từ bài báo, chỉ lấy từ trang bán hàng..."
           />
-          <Stack direction="row" justifyContent="flex-end">
+          <Stack direction="row" spacing={1} justifyContent="flex-end" flexWrap="wrap">
+            <Button
+              size="small"
+              variant="outlined"
+              color="warning"
+              startIcon={
+                checkingConflicts ? (
+                  <CircularProgress size={14} color="inherit" />
+                ) : (
+                  <WarningAmberOutlinedIcon fontSize="small" />
+                )
+              }
+              onClick={handleCheckConflicts}
+              disabled={checkingConflicts || reflecting}
+            >
+              {checkingConflicts ? "Đang quét..." : "Quét mâu thuẫn"}
+            </Button>
             <Button
               size="small"
               variant="contained"
@@ -227,13 +300,118 @@ export default function AiLearningsPanel({ active, onNotify }) {
                 reflecting ? <CircularProgress size={14} color="inherit" /> : <AutoAwesomeIcon fontSize="small" />
               }
               onClick={handleReflect}
-              disabled={reflecting}
+              disabled={reflecting || checkingConflicts}
             >
               {reflecting ? "Đang phân tích..." : "AI tự rút kinh nghiệm"}
             </Button>
           </Stack>
         </Stack>
       </Box>
+
+
+      {/* Kết quả quét mâu thuẫn */}
+      {(conflictSummary || conflicts.length > 0) && (
+        <Box
+          sx={{
+            p: 1.5,
+            border: 1,
+            borderColor: conflicts.length > 0 ? "warning.main" : "success.main",
+            borderRadius: 2,
+            bgcolor: "background.default",
+          }}
+        >
+          <Stack direction="row" justifyContent="space-between" alignItems="center" mb={conflicts.length > 0 ? 1 : 0}>
+            <Typography variant="caption" fontWeight={700} color={conflicts.length > 0 ? "warning.main" : "success.main"}>
+              {conflicts.length > 0
+                ? `CẢNH BÁO MÂU THUẪN (${conflicts.length})`
+                : "KẾT QUẢ QUÉT MÂU THUẪN"}
+            </Typography>
+            <Button size="small" color="inherit" onClick={() => { setConflicts([]); setConflictSummary(""); }} sx={{ minWidth: 0, py: 0, fontSize: "0.68rem" }}>
+              Đóng
+            </Button>
+          </Stack>
+          {conflictSummary && (
+            <Typography variant="caption" color="text.secondary" display="block" mb={conflicts.length > 0 ? 1 : 0}>
+              {conflictSummary}
+            </Typography>
+          )}
+          <Stack spacing={1}>
+            {conflicts.map((c, idx) => {
+              const [a, b] = c.rules || [];
+              if (!a || !b) return null;
+              return (
+                <Box key={`${a.id}-${b.id}-${idx}`} sx={{ p: 1.25, border: 1, borderColor: "divider", borderRadius: 1.5 }}>
+                  <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" mb={0.5}>
+                    <Chip
+                      size="small"
+                      color={c.severity === "high" ? "error" : "warning"}
+                      label={c.severity === "high" ? "Mâu thuẫn cao" : "Cần gộp"}
+                      sx={{ height: 19, fontSize: "0.64rem" }}
+                    />
+                    <Typography variant="caption" fontWeight={700}>
+                      #{a.id} ↔ #{b.id}
+                    </Typography>
+                  </Stack>
+                  <Typography variant="caption" color="text.secondary" display="block">
+                    • <strong>#{a.id}:</strong> {a.rule_text}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" display="block" mb={0.5}>
+                    • <strong>#{b.id}:</strong> {b.rule_text}
+                  </Typography>
+                  {c.reason && (
+                    <Typography variant="caption" color="warning.main" display="block" mb={0.5}>
+                      Lý do: {c.reason}
+                    </Typography>
+                  )}
+                  {c.merged_text && (
+                    <Typography variant="caption" color="success.main" display="block" mb={0.75}>
+                      Đề xuất gộp: {c.merged_text}
+                    </Typography>
+                  )}
+                  <Stack direction="row" spacing={0.75} flexWrap="wrap">
+                    {c.merged_text && (
+                      <Button
+                        size="small"
+                        variant="contained"
+                        color="success"
+                        startIcon={<MergeTypeIcon sx={{ fontSize: 15 }} />}
+                        onClick={() => handleResolveConflict(c, "merge")}
+                        sx={{ fontSize: "0.68rem", py: 0.25 }}
+                      >
+                        Gộp thành 1
+                      </Button>
+                    )}
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={() => handleResolveConflict(c, "keep_first")}
+                      sx={{ fontSize: "0.68rem", py: 0.25 }}
+                    >
+                      Giữ #{a.id}
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={() => handleResolveConflict(c, "keep_second")}
+                      sx={{ fontSize: "0.68rem", py: 0.25 }}
+                    >
+                      Giữ #{b.id}
+                    </Button>
+                    <Button
+                      size="small"
+                      color="inherit"
+                      onClick={() => setConflicts((prev) => prev.filter((_, i) => i !== idx))}
+                      sx={{ fontSize: "0.68rem", py: 0.25 }}
+                    >
+                      Bỏ qua
+                    </Button>
+                  </Stack>
+                </Box>
+              );
+            })}
+          </Stack>
+        </Box>
+      )}
 
       {/* Danh sách quy tắc */}
       {loading ? (
