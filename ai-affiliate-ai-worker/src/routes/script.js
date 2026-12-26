@@ -83,24 +83,12 @@ function buildScriptPrompt(product, hashtagsUsed, promptConfig = null, promptsLi
 
   const activePrompts = normalizePromptsList(promptConfig, promptsList);
 
-  const combinedTextForLengthCheck = [
-    promptConfig?.system_prompt,
-    promptConfig?.user_template,
-    ...activePrompts.flatMap((p) => [p?.system_prompt, p?.user_template]),
-  ]
-    .filter(Boolean)
-    .join("\n");
-
-  const wantsLongScript =
-    /(3\s*[-–]?\s*4\s*phút|2\s*[-–]?\s*3\s*phút|3\s*phút|4\s*phút|180\s*giây|240\s*giây|[23456]\d{2}\s*từ|chi tiết|dài)/i.test(
-      combinedTextForLengthCheck
-    );
-
-  const defaultSystemPrompt = wantsLongScript
-    ? "Bạn là chuyên gia viết kịch bản video review bán hàng dài 3-4 phút trên TikTok / Shopee Video tại Việt Nam. Viết lời thoại tự nhiên như người thật nói chuyện đời thường, triển khai đầy đủ từng ý, ví dụ và tình huống thực tế. TUYỆT ĐỐI KHÔNG tóm tắt ngắn gọn hay viết 1-2 câu cụt ngủn. Luôn trả về DUY NHẤT một JSON hợp lệ."
-    : "Bạn là chuyên gia viết kịch bản video review bán hàng TikTok / Shopee Video tại Việt Nam, giọng văn tự nhiên như người thật nói chuyện đời thường, cuốn hút và giàu thông tin thực tế. Không viết cụt ngủn hay sơ sài. Tránh văn dịch thuật cứng nhắc và tránh lặp cụm từ sáo rỗng. Luôn trả về DUY NHẤT một JSON hợp lệ.";
+  // Mọi quyết định về độ dài, giọng văn, cấu trúc đều phụ thuộc 100% vào Prompt & Quy tắc tự học (D1).
+  // Code KHÔNG tự ép viết dài hay viết ngắn.
+  const defaultSystemPrompt = "Bạn là trợ lý viết kịch bản video ngắn tại Việt Nam. Tuân thủ chặt chẽ hướng dẫn trong Prompt và Quy tắc tự học (nếu có). Luôn trả về DUY NHẤT một JSON hợp lệ.";
 
   let systemInstruction = defaultSystemPrompt;
+  const learningSystemParts = [];
   const customSections = [];
 
   activePrompts.forEach((p, idx) => {
@@ -108,20 +96,27 @@ function buildScriptPrompt(product, hashtagsUsed, promptConfig = null, promptsLi
     const sysPart = String(p?.system_prompt || "").trim();
     const tplPart = renderPromptTemplate(p?.user_template, product, tags);
 
+    if (p?.prompt_key === "ai_learnings" && sysPart) {
+      learningSystemParts.push(sysPart);
+      return;
+    }
+
     if (idx === 0 && sysPart) {
-      systemInstruction = `${sysPart}\n\nQuy tắc kỹ thuật bắt buộc: Luôn trả về DUY NHẤT một JSON hợp lệ (không bọc markdown).${
-        wantsLongScript
-          ? " Khi viết script_body, phải triển khai đủ ý dài tự nhiên theo yêu cầu thời lượng, không viết rút gọn thành vài câu ngắn."
-          : ""
-      }`;
+      systemInstruction = sysPart;
     } else if (sysPart) {
-      customSections.push(`### Chỉ dẫn bổ sung từ "${label}" (System):\n${sysPart}`);
+      customSections.push(`### Chỉ dẫn từ "${label}":\n${sysPart}`);
     }
 
     if (tplPart) {
       customSections.push(`### Hướng dẫn nội dung từ "${label}":\n${tplPart}`);
     }
   });
+
+  if (learningSystemParts.length > 0) {
+    systemInstruction = `${systemInstruction}\n\n${learningSystemParts.join("\n\n")}\n\n(Lưu ý ưu tiên: Nếu có khác biệt về độ dài, cấu trúc hoặc định dạng giữa Prompt gốc và Quy tắc tự học (D1) ở trên, ưu tiên tuân thủ Quy tắc tự học (D1).)`;
+  }
+
+  systemInstruction = `${systemInstruction}\n\nQuy tắc kỹ thuật bắt buộc: Luôn trả về DUY NHẤT một JSON hợp lệ (không bọc markdown).`;
 
   const baseInfoBlock = `Thông tin sản phẩm:
 - Tên sản phẩm: ${title}
@@ -132,22 +127,18 @@ function buildScriptPrompt(product, hashtagsUsed, promptConfig = null, promptsLi
 
   const extraPromptBlock =
     customSections.length > 0
-      ? `\n\nCác quy tắc & mẫu prompt do người dùng chọn (bắt buộc tuân thủ và kết hợp hài hòa):\n${customSections.join("\n\n")}`
-      : `\n\nYêu cầu văn phong:\n- Hook 3 giây đầu đánh trúng vấn đề hoặc sự tò mò; thân bài nêu rõ 1-2 lợi ích sát nhu cầu và mức giá; CTA tự nhiên, nhẹ nhàng.`;
-
-  const scriptBodyInstruction = wantsLongScript
-    ? "Lời thoại thân bài DÀI, ĐẦY ĐỦ và TỰ NHIÊN (khoảng 300-450 từ nếu prompt yêu cầu video 3-4 phút), chia thành nhiều đoạn/ý liền mạch: đặt vấn đề & đồng cảm -> giới thiệu & lợi ích thực tế -> trải nghiệm/tình huống sử dụng & giải đáp băn khoăn. Không tóm tắt ngắn gọn."
-    : "Lời thoại chính đầy đủ, tự nhiên, phân tích trải nghiệm thực tế, lợi ích nổi bật và giải đáp băn khoăn người mua (viết mạch lạc, đủ ý, không viết quá ngắn/cụt ngủn)";
+      ? `\n\nHướng dẫn bổ sung từ prompt người dùng chọn:\n${customSections.join("\n\n")}`
+      : "";
 
   const userPrompt = `${baseInfoBlock}${extraPromptBlock}
 
 Hãy trả về DUY NHẤT một JSON hợp lệ (không bọc markdown) gồm đúng 6 trường:
 {
-  "title_caption": "Caption đăng video thu hút, có điểm nhấn",
-  "hook_text": "Câu mở đầu 3 giây đầu gây tò mò hoặc đánh trúng nhu cầu/nỗi đau",
-  "script_body": "${scriptBodyInstruction}",
-  "cta_text": "Lời kêu gọi hành động rõ ràng, tự nhiên, khuyến khích xem/bấm giỏ hàng",
-  "script_notes": "Gợi ý cảnh quay, góc máy, chữ hiển thị trên màn hình và nhịp đọc/nhấn giọng theo từng phân đoạn (không phải lời thoại đọc TTS)",
+  "title_caption": "Caption đăng video theo đúng prompt",
+  "hook_text": "Phần mở đầu (Hook) theo đúng prompt",
+  "script_body": "Nội dung lời thoại chính theo đúng độ dài, cấu trúc và định dạng quy định trong prompt",
+  "cta_text": "Lời kêu gọi hành động (CTA) theo đúng prompt",
+  "script_notes": "Ghi chú cảnh quay / góc máy / chữ hiển thị (không gửi TTS)",
   "hashtags_used": "Chuỗi hashtags liên quan cách nhau bởi dấu cách"
 }`;
 
@@ -155,7 +146,6 @@ Hãy trả về DUY NHẤT một JSON hợp lệ (không bọc markdown) gồm �
     systemPrompt: systemInstruction,
     userPrompt,
     usedPromptNames: activePrompts.map((p, i) => p?.name || `Prompt #${i + 1}`),
-    wantsLongScript,
   };
 }
 function parseScriptJson(rawText, product, hashtagsUsed, providerLabel) {
