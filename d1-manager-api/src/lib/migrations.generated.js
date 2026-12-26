@@ -115,5 +115,12 @@ export const SQL_MIGRATIONS = [
       "CREATE TABLE IF NOT EXISTS tavily_accounts (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  label TEXT NOT NULL,\n  search_depth TEXT NOT NULL DEFAULT 'basic',\n  key_encrypted TEXT NOT NULL,\n  key_hint TEXT NOT NULL,\n  priority INTEGER NOT NULL DEFAULT 10,\n  is_active INTEGER NOT NULL DEFAULT 1,\n  note TEXT NOT NULL DEFAULT '',\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
       "CREATE INDEX IF NOT EXISTS idx_tavily_accounts_active_priority\n  ON tavily_accounts(is_active, priority ASC, id ASC)"
     ]
+  },
+  {
+    "name": "0017_tavily_config.sql",
+    "statements": [
+      "CREATE TABLE IF NOT EXISTS tavily_config (\n  id INTEGER PRIMARY KEY,\n  enabled INTEGER NOT NULL DEFAULT 1,\n  query_template TEXT NOT NULL DEFAULT 'Mua {title} tại Việt Nam',\n  search_depth TEXT NOT NULL DEFAULT 'basic',\n  topic TEXT NOT NULL DEFAULT 'general',\n  max_results INTEGER NOT NULL DEFAULT 5,\n  top_urls_count INTEGER NOT NULL DEFAULT 3,\n  time_range TEXT NOT NULL DEFAULT '',\n  include_domains TEXT NOT NULL DEFAULT '',\n  exclude_domains TEXT NOT NULL DEFAULT '',\n  extract_depth TEXT NOT NULL DEFAULT 'basic',\n  include_images INTEGER NOT NULL DEFAULT 1,\n  max_images INTEGER NOT NULL DEFAULT 12,\n  include_answer INTEGER NOT NULL DEFAULT 0,\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "INSERT OR IGNORE INTO tavily_config (\n  id, enabled, query_template, search_depth, topic, max_results, top_urls_count,\n  time_range, include_domains, exclude_domains, extract_depth, include_images,\n  max_images, include_answer\n) VALUES (\n  1, 1, 'Mua {title} tại Việt Nam', 'basic', 'general', 5, 3,\n  '', '', '', 'basic', 1, 12, 0\n)"
+    ]
   }
 ];

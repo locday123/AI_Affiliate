@@ -16,6 +16,7 @@ import {
 import { handleGetVideoImages, handleSyncVideoImages } from "./routes/videoImages.js";
 import { handleGetAiUsageToday, handleLogAiUsage } from "./routes/aiUsage.js";
 import { handleGetAiConfig, handleInternalGetAiConfig, handleUpdateAiConfig } from "./routes/aiConfig.js";
+import { handleGetTavilyConfig, handleUpdateTavilyConfig } from "./routes/tavilyConfig.js";
 import {
   handleCreateLlmAccount,
   handleDeleteLlmAccount,
@@ -80,7 +81,7 @@ export default {
         return jsonOk({
           service: "ai-affiliate-server",
           database: "ai_affiliate",
-          version: "v30",
+          version: "v31",
         });
       }
 
@@ -172,6 +173,15 @@ export default {
         }
         if (request.method === "DELETE") {
           return handleDeleteLlmAccount(env, llmId);
+        }
+      }
+
+      // Cấu hình Tavily Search & Extract lưu trong D1: GET / PUT / PATCH /api/tavily-config
+      if (path === "/api/tavily-config") {
+        if (request.method === "GET") return handleGetTavilyConfig(env);
+        if (request.method === "PUT" || request.method === "PATCH") {
+          const body = await request.json();
+          return handleUpdateTavilyConfig(env, body);
         }
       }
 

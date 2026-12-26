@@ -39,3 +39,35 @@ export async function loadManagedTavilyAccounts(env) {
     };
   }
 }
+
+
+export const DEFAULT_TAVILY_CONFIG = {
+  enabled: 1,
+  query_template: "Mua {title} tại Việt Nam",
+  search_depth: "basic",
+  topic: "general",
+  max_results: 5,
+  top_urls_count: 3,
+  time_range: "",
+  include_domains: "",
+  exclude_domains: "",
+  extract_depth: "basic",
+  include_images: 1,
+  max_images: 12,
+  include_answer: 0,
+};
+
+export async function loadTavilyConfig(env) {
+  const baseUrl = String(env?.D1_API_BASE_URL || DEFAULT_D1_API_BASE_URL).replace(/\/+$/, "");
+  try {
+    const res = env?.D1_API?.fetch
+      ? await env.D1_API.fetch("https://d1-api.internal/api/tavily-config", { method: "GET" })
+      : await fetch(`${baseUrl}/api/tavily-config`, { method: "GET" });
+    if (!res.ok) return { ...DEFAULT_TAVILY_CONFIG };
+    const json = await res.json().catch(() => null);
+    if (!json?.success || !json?.data) return { ...DEFAULT_TAVILY_CONFIG };
+    return { ...DEFAULT_TAVILY_CONFIG, ...json.data };
+  } catch {
+    return { ...DEFAULT_TAVILY_CONFIG };
+  }
+}

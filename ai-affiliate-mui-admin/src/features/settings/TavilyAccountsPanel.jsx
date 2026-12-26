@@ -23,6 +23,7 @@ import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import VisibilityOffOutlinedIcon from "@mui/icons-material/VisibilityOffOutlined";
 import { aiApi } from "../../services/aiApi.js";
 import { d1Api } from "../../services/d1Api.js";
+import TavilyConfigSection from "./TavilyConfigSection.jsx";
 
 const SEARCH_DEPTHS = [
   { value: "basic", label: "basic (1 credit/search · khuyên dùng)" },
@@ -186,6 +187,8 @@ export default function TavilyAccountsPanel({ active, onNotify }) {
         Lưu nhiều tài khoản Tavily (mã hóa AES-GCM trong D1). Khi tự động tìm thông tin sản phẩm, Worker ưu tiên
         tài khoản có Priority nhỏ nhất và tự chuyển sang tài khoản kế tiếp khi hết quota hoặc lỗi key.
       </Typography>
+
+      <TavilyConfigSection active={active} onNotify={onNotify} />
 
       {error && (
         <Alert severity="error" variant="outlined">

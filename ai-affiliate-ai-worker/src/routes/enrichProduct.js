@@ -5,7 +5,7 @@ import {
 import { jsonError, jsonOk } from "../lib/response.js";
 import { loadAiConfig } from "../lib/aiConfig.js";
 import { loadManagedLlmAccounts } from "../lib/llmAccounts.js";
-import { loadManagedTavilyAccounts } from "../lib/tavilyAccounts.js";
+import { loadManagedTavilyAccounts, loadTavilyConfig } from "../lib/tavilyAccounts.js";
 
 const TAVILY_SEARCH_URL = "https://api.tavily.com/search";
 const TAVILY_EXTRACT_URL = "https://api.tavily.com/extract";
@@ -50,6 +50,13 @@ function extractJsonObject(rawText) {
     } catch {}
   }
   return null;
+}
+
+function parseDomainsArray(raw) {
+  return String(raw || "")
+    .split(/[\n,;]+/)
+    .map((s) => s.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "").toLowerCase())
+    .filter(Boolean);
 }
 
 function cleanImageUrls(rawUrls, limit = 12) {
@@ -137,10 +144,32 @@ async function getTavilyAccountPool(env) {
   };
 }
 
-async function callTavilySearch(query, acc) {
+async function callTavilySearch(query, acc, cfg) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
+    const depth =
+      cfg.search_depth && cfg.search_depth !== "account"
+        ? cfg.search_depth
+        : acc.search_depth === "advanced"
+        ? "advanced"
+        : "basic";
+
+    const payloadBody = {
+      query,
+      search_depth: depth,
+      topic: cfg.topic || "general",
+      max_results: Math.max(1, Math.min(20, Number(cfg.max_results || 5))),
+      include_answer: Number(cfg.include_answer) === 1,
+      include_images: Number(cfg.include_images) === 1,
+    };
+    if (cfg.time_range) payloadBody.time_range = cfg.time_range;
+
+    const includeDomains = parseDomainsArray(cfg.include_domains);
+    const excludeDomains = parseDomainsArray(cfg.exclude_domains);
+    if (includeDomains.length > 0) payloadBody.include_domains = includeDomains;
+    if (excludeDomains.length > 0) payloadBody.exclude_domains = excludeDomains;
+
     const res = await fetch(TAVILY_SEARCH_URL, {
       method: "POST",
       signal: controller.signal,
@@ -148,14 +177,7 @@ async function callTavilySearch(query, acc) {
         Authorization: `Bearer ${acc.api_key}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        query,
-        search_depth: acc.search_depth === "advanced" ? "advanced" : "basic",
-        max_results: 5,
-        include_answer: false,
-        include_images: true,
-        topic: "general",
-      }),
+      body: JSON.stringify(payloadBody),
     });
     const payload = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -174,7 +196,7 @@ async function callTavilySearch(query, acc) {
   }
 }
 
-async function callTavilyExtract(urls, acc) {
+async function callTavilyExtract(urls, acc, cfg) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
   try {
@@ -187,8 +209,8 @@ async function callTavilyExtract(urls, acc) {
       },
       body: JSON.stringify({
         urls,
-        extract_depth: "basic",
-        include_images: true,
+        extract_depth: cfg.extract_depth === "advanced" ? "advanced" : "basic",
+        include_images: Number(cfg.include_images) === 1,
       }),
     });
     const payload = await res.json().catch(() => ({}));
@@ -208,13 +230,20 @@ async function callTavilyExtract(urls, acc) {
   }
 }
 
-function buildEnrichPrompt(title, query, contextText, topUrls) {
+function buildSearchQuery(title, template) {
+  const tpl = String(template || "Mua {title} tại Việt Nam").trim();
+  if (tpl.includes("{title}")) return tpl.replace(/\{title\}/g, title).trim();
+  return `${tpl} ${title}`.trim();
+}
+
+function buildEnrichPrompt(title, query, contextText, topUrls, answerText = "") {
   return [
     `Tôi vừa thêm sản phẩm mới: "${title}".`,
-    `Từ kết quả tìm kiếm Tavily với từ khóa "${query}" và nội dung trích xuất (Tavily Extract) từ 3 website đầu tiên dưới đây, hãy tổng hợp thông tin chính xác bằng tiếng Việt để tự động điền vào bảng sản phẩm.`,
+    `Từ kết quả tìm kiếm Tavily với từ khóa "${query}" và nội dung trích xuất (Tavily Extract) từ ${topUrls.length} website đầu tiên dưới đây, hãy tổng hợp thông tin chính xác bằng tiếng Việt để tự động điền vào bảng sản phẩm.`,
     ``,
     `Các URL đã trích xuất:`,
     topUrls.map((u, i) => `${i + 1}. ${u}`).join("\n"),
+    ...(answerText ? [``, `Tóm tắt Tavily Answer: ${answerText}`] : []),
     ``,
     `--- DỮ LIỆU TỪ TAVILY ---`,
     contextText || "(Không có nội dung chi tiết)",
@@ -234,22 +263,27 @@ function buildEnrichPrompt(title, query, contextText, topUrls) {
     `  "original_price": 0,`,
     `  "rating": 0,`,
     `  "review_count": 0,`,
-    `  "source_url": "URL phù hợp nhất trong 3 URL trên",`,
+    `  "source_url": "URL phù hợp nhất trong các URL trên",`,
     `  "description": "Mô tả chi tiết & thông số chính sản phẩm"`,
     `}`,
   ].join("\n");
 }
 
-/**
- * Luồng tự động khi thêm sản phẩm mới:
- * 1) Tavily Search: "Mua [Tên sản phẩm] tại Việt Nam" -> lấy 3 URL đầu tiên
- * 2) Tavily Extract: đọc nội dung & ảnh của 3 URL đó
- * 3) LLM (từ pool llm_accounts / ai_config): bóc tách JSON vào đúng các cột bảng products
- */
 export async function handleEnrichProduct(env, body = {}) {
   const title = String(body?.title || body?.product || "").trim();
   if (!title) {
     return jsonError("Thiếu tên sản phẩm (title).", 400);
+  }
+
+  const cfg = await loadTavilyConfig(env);
+  if (Number(cfg.enabled) === 0 && body?.force !== true) {
+    return jsonOk({
+      skipped: true,
+      reason: "Tự động tìm kiếm Tavily đang tắt trong Cấu hình AI → Tavily (Đa TK).",
+      fields: {},
+      images: [],
+      sources: [],
+    });
   }
 
   const { accounts: tavilyPool, error: poolErr } = await getTavilyAccountPool(env);
@@ -257,15 +291,18 @@ export async function handleEnrichProduct(env, body = {}) {
     return jsonError(poolErr, 400);
   }
 
-  const searchQuery = `Mua ${title} tại Việt Nam`;
+  const searchQuery = buildSearchQuery(title, cfg.query_template);
+  const topUrlLimit = Math.max(1, Math.min(5, Number(cfg.top_urls_count || 3)));
+  const maxImages = Math.max(1, Math.min(20, Number(cfg.max_images || 12)));
+  const wantImages = Number(cfg.include_images) === 1;
 
-  // Bước 1: Tavily Search (có failover đa tài khoản theo priority)
+  // Bước 1: Tavily Search (failover đa tài khoản theo priority)
   let searchRes = null;
   let usedAcc = null;
   const searchErrors = [];
 
   for (const acc of tavilyPool) {
-    const r = await callTavilySearch(searchQuery, acc);
+    const r = await callTavilySearch(searchQuery, acc, cfg);
     if (r.ok) {
       searchRes = r.payload;
       usedAcc = acc;
@@ -292,16 +329,17 @@ export async function handleEnrichProduct(env, body = {}) {
     seenUrls.add(url);
     const sTitle = String(item?.title || url).trim();
     const sContent = String(item?.content || "").replace(/\s+/g, " ").trim().slice(0, 800);
-    if (topSources.length < 3) {
+    if (topSources.length < topUrlLimit) {
       topSources.push({ title: sTitle, url });
     }
     searchSnippets.push(`Nguồn: ${sTitle}\nURL: ${url}\nTóm tắt: ${sContent}`);
   }
 
   const topUrls = topSources.map((s) => s.url);
-  const searchImages = Array.isArray(searchRes?.images) ? searchRes.images : [];
+  const searchImages = wantImages && Array.isArray(searchRes?.images) ? searchRes.images : [];
+  const answerText = Number(cfg.include_answer) === 1 ? String(searchRes?.answer || "").trim() : "";
 
-  // Bước 2: Tavily Extract 3 URL đầu tiên (dùng lại TK vừa thành công, lỗi thì thử TK khác)
+  // Bước 2: Tavily Extract các URL đầu tiên
   let extractPayload = null;
   let extractOk = false;
   const extractImages = [];
@@ -310,7 +348,7 @@ export async function handleEnrichProduct(env, body = {}) {
   if (topUrls.length > 0) {
     const orderedPool = [usedAcc, ...tavilyPool.filter((a) => a.id !== usedAcc.id)];
     for (const acc of orderedPool) {
-      const ex = await callTavilyExtract(topUrls, acc);
+      const ex = await callTavilyExtract(topUrls, acc, cfg);
       if (ex.ok) {
         extractPayload = ex.payload;
         extractOk = true;
@@ -325,24 +363,24 @@ export async function handleEnrichProduct(env, body = {}) {
         if (raw) {
           extractChunks.push(`[URL: ${u}]\n${raw}`);
         }
-        if (Array.isArray(item?.images)) {
+        if (wantImages && Array.isArray(item?.images)) {
           extractImages.push(...item.images);
         }
       }
     }
   }
 
-  const combinedImages = cleanImageUrls([...extractImages, ...searchImages], 12);
+  const combinedImages = wantImages ? cleanImageUrls([...extractImages, ...searchImages], maxImages) : [];
   const contextText = (extractChunks.length > 0 ? extractChunks : searchSnippets)
     .join("\n\n")
     .slice(0, 12000);
 
-  // Bước 3: Dùng LLM sẵn có để parse JSON vào các cột bảng products
+  // Bước 3: LLM parse JSON vào các cột bảng products
   const llmAcc = await resolveOpenRouterAccount(env);
   let parsed = {};
   let llmModel = "";
 
-  if (llmAcc && contextText) {
+  if (llmAcc && (contextText || answerText)) {
     llmModel = llmAcc.model;
     const headers = {
       Authorization: `Bearer ${llmAcc.apiKey}`,
@@ -370,7 +408,7 @@ export async function handleEnrichProduct(env, body = {}) {
             },
             {
               role: "user",
-              content: buildEnrichPrompt(title, searchQuery, contextText, topUrls),
+              content: buildEnrichPrompt(title, searchQuery, contextText, topUrls, answerText),
             },
           ],
           max_tokens: 900,
@@ -383,7 +421,6 @@ export async function handleEnrichProduct(env, body = {}) {
         parsed = extractJsonObject(rawText) || {};
       }
     } catch {
-      // Nếu LLM lỗi vẫn trả về ảnh và URL nguồn cho người dùng
       parsed = {};
     } finally {
       clearTimeout(timer);
@@ -402,7 +439,17 @@ export async function handleEnrichProduct(env, body = {}) {
   };
 
   return jsonOk({
+    skipped: false,
     query: searchQuery,
+    config_used: {
+      search_depth: cfg.search_depth,
+      topic: cfg.topic,
+      max_results: cfg.max_results,
+      top_urls_count: topUrlLimit,
+      extract_depth: cfg.extract_depth,
+      include_images: wantImages,
+      max_images: maxImages,
+    },
     fields,
     images: combinedImages,
     sources: topSources,
