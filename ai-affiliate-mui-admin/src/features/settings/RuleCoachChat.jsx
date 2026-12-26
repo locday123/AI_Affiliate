@@ -99,6 +99,11 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
     setApplyingId(msg.id);
     setError("");
     try {
+      if ((pr.action === "update" || pr.action === "reject") && !pr.target_id) {
+        setError("Thiếu mã quy tắc (#id) cần cập nhật/bỏ qua nên đã chặn để tránh tạo trùng. Bạn vui lòng nhắn lại kèm #id.");
+        setApplyingId(null);
+        return;
+      }
       if (pr.action === "reject" && pr.target_id) {
         await d1Api.updateAiLearning(pr.target_id, {
           status: "rejected",
@@ -188,7 +193,7 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
       {/* Vùng hội thoại */}
       <Box
         sx={{
-          maxHeight: 340,
+          maxHeight: 440,
           overflowY: "auto",
           mb: 1.25,
           pr: 0.5,

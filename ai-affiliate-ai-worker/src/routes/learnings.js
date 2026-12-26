@@ -38,6 +38,13 @@ function extractJsonObject(rawText) {
   return null;
 }
 
+function parseRuleId(raw) {
+  if (raw == null) return 0;
+  if (typeof raw === "number") return Number.isFinite(raw) && raw > 0 ? Math.trunc(raw) : 0;
+  const m = String(raw).match(/\d+/);
+  return m ? Number(m[0]) : 0;
+}
+
 function normText(s) {
   return String(s || "")
     .toLowerCase()
@@ -213,7 +220,7 @@ export async function handleReflectLearnings(env, body = {}) {
   for (const r of rules) {
     const action = String(r?.action || "create").trim().toLowerCase();
     const ruleText = String(r?.rule_text || "").trim();
-    const targetId = Number(r?.target_id || 0);
+    const targetId = parseRuleId(r?.target_id);
 
     if (action === "skip") {
       skippedCount++;
@@ -789,7 +796,7 @@ export async function handleChatLearningCoach(env, body = {}) {
     `  ],`,
     `  "proposal": {`,
     `    "action": "create | update | reject",`,
-    `    "target_id": null,`,
+    `    "target_id": null (số nguyên thuần, VD: 32 — KHÔNG thêm dấu #),`,
     `    "scope": "enrich | script | voice | image | global",`,
     `    "scope_reason": "Lý do chọn module này (1 câu ngắn)",`,
     `    "rule_text": "Khối Living Prompt nhiều dòng dùng \\n",`,
@@ -844,14 +851,25 @@ export async function handleChatLearningCoach(env, body = {}) {
           .filter((o) => o.label)
       : [];
 
+  const validRuleIds = new Set(rules.map((r) => Number(r.id)));
+  const extractFallbackId = (text) => {
+    const m = String(text || "").match(/#\s*(\d+)/);
+    const id = m ? Number(m[1]) : 0;
+    return id > 0 && validRuleIds.has(id) ? id : 0;
+  };
+
   let proposal = null;
   if (mode === "proposal" && parsed.proposal && typeof parsed.proposal === "object") {
     const pr = parsed.proposal;
     const action = ["create", "update", "reject"].includes(pr.action) ? pr.action : "create";
-    const targetId = Number(pr.target_id || 0) || null;
+    let targetId = parseRuleId(pr.target_id);
+    if (action !== "create" && (!targetId || !validRuleIds.has(targetId))) {
+      const lastUserText = [...history].reverse().find((m) => m.role === "user")?.content || "";
+      targetId = extractFallbackId(parsed.reply) || extractFallbackId(lastUserText) || 0;
+    }
     proposal = {
       action,
-      target_id: action === "create" ? null : targetId,
+      target_id: action === "create" ? null : targetId || null,
       scope: normCoachScope(pr.scope),
       scope_reason: String(pr.scope_reason || "").trim(),
       rule_text: String(pr.rule_text || "").trim(),
