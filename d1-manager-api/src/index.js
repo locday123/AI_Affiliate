@@ -18,6 +18,13 @@ import { handleGetAiUsageToday, handleLogAiUsage } from "./routes/aiUsage.js";
 import { handleGetAiConfig, handleInternalGetAiConfig, handleUpdateAiConfig } from "./routes/aiConfig.js";
 import { handleGetTavilyConfig, handleUpdateTavilyConfig } from "./routes/tavilyConfig.js";
 import {
+  handleCreateAiLearning,
+  handleDeleteAiLearning,
+  handleListActiveAiLearnings,
+  handleListAiLearnings,
+  handleUpdateAiLearning,
+} from "./routes/aiLearnings.js";
+import {
   handleCreateLlmAccount,
   handleDeleteLlmAccount,
   handleInternalListLlmAccounts,
@@ -81,7 +88,7 @@ export default {
         return jsonOk({
           service: "ai-affiliate-server",
           database: "ai_affiliate",
-          version: "v33",
+          version: "v34",
         });
       }
 
@@ -173,6 +180,29 @@ export default {
         }
         if (request.method === "DELETE") {
           return handleDeleteLlmAccount(env, llmId);
+        }
+      }
+
+      // Bộ nhớ quy tắc tự học của AI (D1 ai_learnings)
+      if (path === "/api/ai-learnings/active" && request.method === "GET") {
+        return handleListActiveAiLearnings(env, url);
+      }
+      if (path === "/api/ai-learnings") {
+        if (request.method === "GET") return handleListAiLearnings(env, url);
+        if (request.method === "POST") {
+          const body = await request.json();
+          return handleCreateAiLearning(env, body);
+        }
+      }
+      const aiLearnMatch = path.match(/^\/api\/ai-learnings\/(\d+)$/);
+      if (aiLearnMatch) {
+        const lid = aiLearnMatch[1];
+        if (request.method === "PATCH" || request.method === "PUT") {
+          const body = await request.json();
+          return handleUpdateAiLearning(env, lid, body);
+        }
+        if (request.method === "DELETE") {
+          return handleDeleteAiLearning(env, lid);
         }
       }
 

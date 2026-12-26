@@ -151,6 +151,22 @@ export const d1Api = {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
+  // Bộ nhớ quy tắc tự học của AI (bảng ai_learnings trong D1)
+  listAiLearnings: () => request("/api/ai-learnings"),
+  createAiLearning: (payload) =>
+    request("/api/ai-learnings", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateAiLearning: (id, payload) =>
+    request(`/api/ai-learnings/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteAiLearning: (id) =>
+    request(`/api/ai-learnings/${id}`, {
+      method: "DELETE",
+    }),
   // Theo dõi quota Neurons Cloudflare Workers AI theo ngày UTC
   getAiUsageToday: (hasSecondary = true) =>
     request(`/api/ai-usage/today?has_secondary=${hasSecondary ? "1" : "0"}`),

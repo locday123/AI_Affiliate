@@ -134,5 +134,13 @@ export const SQL_MIGRATIONS = [
     "statements": [
       "UPDATE tavily_config\nSET query_template = '{title}', updated_at = datetime('now')\nWHERE id = 1 AND query_template = 'Mua {title} tại Việt Nam'"
     ]
+  },
+  {
+    "name": "0020_ai_learnings.sql",
+    "statements": [
+      "CREATE TABLE IF NOT EXISTS ai_learnings (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  scope TEXT NOT NULL DEFAULT 'global',\n  product_id INTEGER,\n  rule_text TEXT NOT NULL,\n  source TEXT NOT NULL DEFAULT 'manual',\n  status TEXT NOT NULL DEFAULT 'pending',\n  confidence TEXT NOT NULL DEFAULT 'medium',\n  note TEXT NOT NULL DEFAULT '',\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "CREATE INDEX IF NOT EXISTS idx_ai_learnings_status_scope\n  ON ai_learnings(status, scope, id DESC)",
+      "INSERT INTO prompts (prompt_key, name, model_name, version, system_prompt, user_template, is_active)\nSELECT\n  'product_enrich',\n  'Bóc tách thông tin sản phẩm (Tavily Enrich)',\n  'google/gemini-3.1-flash-lite',\n  1,\n  'Bạn là trợ lý trích xuất dữ liệu sản phẩm thương mại điện tử tại Việt Nam. Chỉ trả về đúng 1 JSON object hợp lệ dựa trên dữ liệu đã trích xuất. Không bịa số liệu nếu không có trong dữ liệu.',\n  'Tôi vừa thêm sản phẩm mới: \"{{title}}\".\nTừ kết quả tìm kiếm Tavily với từ khóa \"{{query}}\" và nội dung trích xuất từ các website sau:\n{{top_urls}}\n{{tavily_answer}}\n\n--- DỮ LIỆU TỪ TAVILY ---\n{{context}}\n--- HẾT ---\n\nYêu cầu:\n- Chỉ trả về duy nhất 1 JSON object hợp lệ (không thêm văn bản ngoài JSON).\n- Nếu không thấy số liệu thì để chuỗi rỗng \"\" hoặc 0.\n- \"price\" và \"original_price\" là số nguyên VNĐ (ví dụ 28990000).\n- \"description\" viết gọn gàng, thực tế, dễ đọc (khoảng 3-6 dòng): nêu tóm tắt điểm nổi bật, thông số chính, mức giá tham khảo tại VN và lưu ý nếu có.\n\nCấu trúc JSON:\n{\n  \"shop_name\": \"Tên cửa hàng/hãng/website chính\",\n  \"category\": \"Danh mục sản phẩm ngắn gọn\",\n  \"price\": 0,\n  \"original_price\": 0,\n  \"rating\": 0,\n  \"review_count\": 0,\n  \"source_url\": \"URL phù hợp nhất trong các URL trên\",\n  \"description\": \"Mô tả chi tiết & thông số chính sản phẩm\"\n}',\n  1\nWHERE NOT EXISTS (\n  SELECT 1 FROM prompts WHERE prompt_key = 'product_enrich'\n)"
+    ]
   }
 ];

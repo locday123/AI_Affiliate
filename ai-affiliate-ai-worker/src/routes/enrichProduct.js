@@ -6,6 +6,7 @@ import { jsonError, jsonOk } from "../lib/response.js";
 import { loadAiConfig } from "../lib/aiConfig.js";
 import { loadManagedLlmAccounts } from "../lib/llmAccounts.js";
 import { loadManagedTavilyAccounts, loadTavilyConfig } from "../lib/tavilyAccounts.js";
+import { formatLearningsBlock, loadActiveLearnings, loadActivePromptByKey } from "../lib/aiLearnings.js";
 
 const TAVILY_SEARCH_URL = "https://api.tavily.com/search";
 const TAVILY_EXTRACT_URL = "https://api.tavily.com/extract";
@@ -394,6 +395,26 @@ export async function handleEnrichProduct(env, body = {}) {
       headers["HTTP-Referer"] = String(env.OPENROUTER_SITE_URL).trim();
     }
 
+    const [dynamicPrompt, activeRules] = await Promise.all([
+      loadActivePromptByKey(env, "product_enrich"),
+      loadActiveLearnings(env, { scope: "enrich", productId: body?.product_id }),
+    ]);
+    const rulesBlock = formatLearningsBlock(activeRules);
+    const defaultSys =
+      "Bạn là trợ lý trích xuất dữ liệu sản phẩm thương mại điện tử tại Việt Nam. Chỉ trả về đúng 1 JSON object hợp lệ dựa trên dữ liệu đã trích xuất.";
+    const finalSys = [String(dynamicPrompt?.system_prompt || defaultSys).trim(), rulesBlock]
+      .filter(Boolean)
+      .join("\n\n");
+    let finalUser = buildEnrichPrompt(title, searchQuery, contextText, topUrls, answerText);
+    if (dynamicPrompt?.user_template && String(dynamicPrompt.user_template).trim()) {
+      finalUser = String(dynamicPrompt.user_template)
+        .replace(/\{\{title\}\}/g, title)
+        .replace(/\{\{query\}\}/g, searchQuery)
+        .replace(/\{\{top_urls\}\}/g, topUrls.map((u, i) => `${i + 1}. ${u}`).join("\n"))
+        .replace(/\{\{tavily_answer\}\}/g, answerText ? `Tóm tắt Tavily Answer: ${answerText}` : "")
+        .replace(/\{\{context\}\}/g, contextText || "(Không có nội dung chi tiết)");
+    }
+
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 25000);
     try {
@@ -402,16 +423,15 @@ export async function handleEnrichProduct(env, body = {}) {
         signal: controller.signal,
         headers,
         body: JSON.stringify({
-          model: llmAcc.model,
+          model: String(dynamicPrompt?.model_name || llmAcc.model).trim() || llmAcc.model,
           messages: [
             {
               role: "system",
-              content:
-                "Bạn là trợ lý trích xuất dữ liệu sản phẩm thương mại điện tử tại Việt Nam. Chỉ trả về đúng 1 JSON object hợp lệ dựa trên dữ liệu đã trích xuất.",
+              content: finalSys,
             },
             {
               role: "user",
-              content: buildEnrichPrompt(title, searchQuery, contextText, topUrls, answerText),
+              content: finalUser,
             },
           ],
           max_tokens: 900,

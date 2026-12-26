@@ -914,50 +914,6 @@ export default function ProductsTab({
                 <TextField
                   size="small"
                   type="number"
-                  inputProps={{ step: "0.1" }}
-                  label="Hoa hồng (%)"
-                  value={form.commission_rate}
-                  onChange={(e) => setForm({ ...form, commission_rate: e.target.value })}
-                />
-                <TextField
-                  size="small"
-                  type="number"
-                  label="Tồn kho"
-                  value={form.stock}
-                  onChange={(e) => setForm({ ...form, stock: e.target.value })}
-                />
-                <TextField
-                  size="small"
-                  type="number"
-                  inputProps={{ step: "0.1", min: 0, max: 5 }}
-                  label="Đánh giá (0–5)"
-                  value={form.rating}
-                  onChange={(e) => setForm({ ...form, rating: e.target.value })}
-                />
-                <TextField
-                  size="small"
-                  type="number"
-                  label="Bán 7 ngày"
-                  value={form.sales_7d}
-                  onChange={(e) => setForm({ ...form, sales_7d: e.target.value })}
-                />
-                <TextField
-                  size="small"
-                  type="number"
-                  label="Bán 30 ngày"
-                  value={form.sales_30d}
-                  onChange={(e) => setForm({ ...form, sales_30d: e.target.value })}
-                />
-                <TextField
-                  size="small"
-                  type="number"
-                  label="Tổng lượt bán"
-                  value={form.sales_count}
-                  onChange={(e) => setForm({ ...form, sales_count: e.target.value })}
-                />
-                <TextField
-                  size="small"
-                  type="number"
                   label="Lượt đánh giá"
                   value={form.review_count}
                   onChange={(e) => setForm({ ...form, review_count: e.target.value })}

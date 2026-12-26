@@ -21,6 +21,7 @@ import LlmAccountsPanel from "./LlmAccountsPanel.jsx";
 import ElevenLabsAccountsPanel from "./ElevenLabsAccountsPanel.jsx";
 import CfAccountsPanel from "./CfAccountsPanel.jsx";
 import TavilyAccountsPanel from "./TavilyAccountsPanel.jsx";
+import AiLearningsPanel from "./AiLearningsPanel.jsx";
 
 export default function AiConfigDialog({ open, onClose, onNotify }) {
   const theme = useTheme();
@@ -32,7 +33,7 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
       open={open}
       onClose={onClose}
       fullWidth
-      maxWidth="sm"
+      maxWidth="md"
       fullScreen={isMobile}
       PaperProps={{
         sx: {
@@ -73,6 +74,7 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
         <Tab label="Giọng nói (Đa TK)" sx={{ minHeight: 42, fontSize: "0.78rem", fontWeight: 600 }} />
         <Tab label="AI Image (Đa TK)" sx={{ minHeight: 42, fontSize: "0.78rem", fontWeight: 600 }} />
         <Tab label="Tavily (Đa TK)" sx={{ minHeight: 42, fontSize: "0.78rem", fontWeight: 600 }} />
+        <Tab label="Tự học (AI)" sx={{ minHeight: 42, fontSize: "0.78rem", fontWeight: 600 }} />
       </Tabs>
 
       <DialogContent sx={{ pt: 2.5 }}>
@@ -80,6 +82,7 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
         {tab === 1 && <ElevenLabsAccountsPanel active={open && tab === 1} onNotify={onNotify} />}
         {tab === 2 && <CfAccountsPanel active={open && tab === 2} onNotify={onNotify} />}
         {tab === 3 && <TavilyAccountsPanel active={open && tab === 3} onNotify={onNotify} />}
+        {tab === 4 && <AiLearningsPanel active={open && tab === 4} onNotify={onNotify} />}
       </DialogContent>
 
       <Divider />

@@ -240,6 +240,15 @@ export async function handleGenerateScript(env, body) {
     );
   }
 
+  const activeScriptRules = await loadActiveLearnings(env, { scope: "script", productId: product?.id });
+  const scriptRulesBlock = formatLearningsBlock(activeScriptRules);
+  const promptsWithLearnings = scriptRulesBlock
+    ? [
+        ...(Array.isArray(promptsList) ? promptsList : []),
+        { name: "Quy tắc tự học (D1)", prompt_key: "ai_learnings", system_prompt: scriptRulesBlock, user_template: "" },
+      ]
+    : promptsList;
+
   const errors = [];
   for (let i = 0; i < candidates.length; i++) {
     const acc = candidates[i];
@@ -248,7 +257,7 @@ export async function handleGenerateScript(env, body) {
       product,
       hashtagsUsed,
       promptConfig,
-      promptsList,
+      promptsWithLearnings,
       buildScriptPrompt,
       parseScriptJson,
       { apiKeyOverride: acc.apiKey, modelOverride: acc.model, baseUrlOverride: acc.baseUrl }
