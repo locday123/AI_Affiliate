@@ -15,6 +15,8 @@ import SendIcon from "@mui/icons-material/Send";
 import DeleteSweepOutlinedIcon from "@mui/icons-material/DeleteSweepOutlined";
 import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import SmartToyOutlinedIcon from "@mui/icons-material/SmartToyOutlined";
+import BuildOutlinedIcon from "@mui/icons-material/BuildOutlined";
+import DoneAllIcon from "@mui/icons-material/DoneAll";
 import { aiApi } from "../../services/aiApi.js";
 import { d1Api } from "../../services/d1Api.js";
 
@@ -27,16 +29,32 @@ const COACH_SCOPE_LABELS = {
 };
 
 const QUICK_STARTERS = [
-  "Hiện tại tôi có những quy tắc nào về Tavily?",
-  "Viết ngắn gọn hơn đi",
-  "Khi Tavily lấy review_count thì bỏ qua bài báo, chỉ lấy trang bán hàng",
+  "Kiểm tra toàn bộ quy tắc đang có và xem có cặp nào cùng phạm vi đá nhau không",
+  "Cập nhật #32 bổ sung ưu tiên lấy review từ người dùng thực tế",
+  "Biên dịch toàn bộ quy tắc active của Kịch bản AI thành prompt script_hook_cta mới",
 ];
+
+function proposalTitle(pr) {
+  if (pr.kind === "prompt") return `Xuất bản Prompt: ${pr.prompt_key}`;
+  if (pr.kind === "tavily_config") return "Cập nhật cấu hình Tavily";
+  if (pr.action === "update") return `Cập nhật #${pr.target_id || "?"}`;
+  if (pr.action === "reject") return `Bỏ qua #${pr.target_id || "?"}`;
+  return "Tạo quy tắc mới";
+}
+
+function proposalColor(pr) {
+  if (pr.kind === "prompt") return "secondary";
+  if (pr.kind === "tavily_config") return "warning";
+  if (pr.action === "update") return "info";
+  if (pr.action === "reject") return "warning";
+  return "success";
+}
 
 export default function RuleCoachChat({ onApplied, onNotify }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
-  const [applyingId, setApplyingId] = useState(null);
+  const [applyingKey, setApplyingKey] = useState(null);
   const [error, setError] = useState("");
   const bottomRef = useRef(null);
 
@@ -60,102 +78,135 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
         role: m.role,
         content: m.content,
       }));
-      const res = await aiApi.chatLearningCoach({ messages: apiMessages });
+      const res = await aiApi.orchestrate({ messages: apiMessages });
       const d = res?.data || {};
+      const proposals = Array.isArray(d.proposals)
+        ? d.proposals.map((pr, idx) => ({
+            ...pr,
+            _pid: `${Date.now()}-${idx}`,
+            kind: pr.kind || "rule",
+            status: "pending",
+          }))
+        : [];
       const assistantMsg = {
         id: `a-${Date.now()}`,
         role: "assistant",
         content: String(d.reply || "Mình đã kiểm tra xong."),
-        mode: d.mode || "answer",
-        options: Array.isArray(d.options) ? d.options : [],
-        proposal: d.proposal
-          ? {
-              ...d.proposal,
-              status: "pending",
-            }
-          : null,
+        tool_trace: Array.isArray(d.tool_trace) ? d.tool_trace : [],
+        clarify_options: Array.isArray(d.clarify_options) ? d.clarify_options : [],
+        proposals,
       };
       setMessages((prev) => [...prev, assistantMsg]);
     } catch (err) {
-      setError(err?.message || "Không gửi được tin nhắn tới Trợ lý Quy tắc.");
+      setError(err?.message || "Không gửi được yêu cầu tới AI Orchestrator.");
     } finally {
       setSending(false);
     }
   };
 
-  const updateProposalField = (msgId, field, value) => {
+  const updateProposalField = (msgId, pid, field, value) => {
     setMessages((prev) =>
-      prev.map((m) =>
-        m.id === msgId && m.proposal
-          ? { ...m, proposal: { ...m.proposal, [field]: value } }
-          : m
-      )
+      prev.map((m) => {
+        if (m.id !== msgId) return m;
+        return {
+          ...m,
+          proposals: (m.proposals || []).map((p) =>
+            p._pid === pid ? { ...p, [field]: value } : p
+          ),
+        };
+      })
     );
   };
 
-  const handleApplyProposal = async (msg) => {
-    const pr = msg?.proposal;
+  const setProposalStatus = (msgId, pid, status) => {
+    updateProposalField(msgId, pid, "status", status);
+  };
+
+  const executeSingleProposal = async (pr) => {
+    if (pr.kind === "prompt") {
+      const res = await aiApi.compileLearningsPrompt({
+        scope: pr.prompt_key === "product_enrich" ? "enrich" : "script",
+        prompt_key: pr.prompt_key,
+        name: pr.name || "",
+        compiled_system_prompt: String(pr.system_prompt || "").trim(),
+        save: true,
+      });
+      const ver = res?.data?.prompt?.version;
+      onNotify?.(`Đã xuất bản prompt "${pr.prompt_key}"${ver ? ` (v${ver})` : ""} vào D1!`, "success");
+      return;
+    }
+
+    if (pr.kind === "tavily_config") {
+      await d1Api.updateTavilyConfig(pr.patch || {});
+      onNotify?.("Đã cập nhật cấu hình Tavily trong D1!", "success");
+      return;
+    }
+
+    // Rule proposals
+    if ((pr.action === "update" || pr.action === "reject") && !pr.target_id) {
+      throw new Error("Thiếu mã quy tắc (#id) hợp lệ nên đã chặn để tránh tạo trùng.");
+    }
+    if (pr.action === "reject") {
+      await d1Api.updateAiLearning(pr.target_id, {
+        status: "rejected",
+        note: pr.note || "Bỏ qua qua AI Orchestrator",
+      });
+      onNotify?.(`Đã bỏ qua quy tắc #${pr.target_id}!`, "info");
+    } else if (pr.action === "update") {
+      await d1Api.updateAiLearning(pr.target_id, {
+        scope: pr.scope || "global",
+        rule_text: String(pr.rule_text || "").trim(),
+        note: pr.note || "Cập nhật qua AI Orchestrator",
+      });
+      onNotify?.(`Đã cập nhật quy tắc #${pr.target_id}!`, "success");
+    } else {
+      const res = await d1Api.createAiLearning({
+        scope: pr.scope || "global",
+        rule_text: String(pr.rule_text || "").trim(),
+        note: pr.note || "Tạo qua AI Orchestrator",
+        source: "auto",
+        status: "active",
+      });
+      onNotify?.(
+        res?.data?.merged
+          ? "Quy tắc trùng nội dung — đã gộp vào dòng cũ!"
+          : "Đã lưu quy tắc mới (Đang áp dụng) vào D1!",
+        "success"
+      );
+    }
+  };
+
+  const handleApplyProposal = async (msgId, pr) => {
     if (!pr || pr.status === "applied") return;
-    setApplyingId(msg.id);
+    setApplyingKey(`${msgId}:${pr._pid}`);
     setError("");
     try {
-      if ((pr.action === "update" || pr.action === "reject") && !pr.target_id) {
-        setError("Thiếu mã quy tắc (#id) cần cập nhật/bỏ qua nên đã chặn để tránh tạo trùng. Bạn vui lòng nhắn lại kèm #id.");
-        setApplyingId(null);
-        return;
-      }
-      if (pr.action === "reject" && pr.target_id) {
-        await d1Api.updateAiLearning(pr.target_id, {
-          status: "rejected",
-          note: pr.note || "Bỏ qua qua Chat Trợ lý Quy tắc",
-        });
-        onNotify?.(`Đã bỏ qua quy tắc #${pr.target_id}!`, "info");
-      } else if (pr.action === "update" && pr.target_id) {
-        await d1Api.updateAiLearning(pr.target_id, {
-          scope: pr.scope || "global",
-          rule_text: String(pr.rule_text || "").trim(),
-          note: pr.note || "Cập nhật qua Chat Trợ lý Quy tắc",
-        });
-        onNotify?.(`Đã cập nhật quy tắc #${pr.target_id}!`, "success");
-      } else {
-        const res = await d1Api.createAiLearning({
-          scope: pr.scope || "global",
-          rule_text: String(pr.rule_text || "").trim(),
-          note: pr.note || "Tạo qua Chat Trợ lý Quy tắc",
-          source: "auto",
-          status: "active",
-        });
-        onNotify?.(
-          res?.data?.merged
-            ? "Quy tắc trùng nội dung — đã gộp vào dòng cũ!"
-            : "Đã lưu quy tắc mới (Đang áp dụng) vào D1!",
-          "success"
-        );
-      }
-
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === msg.id && m.proposal
-            ? { ...m, proposal: { ...m.proposal, status: "applied" } }
-            : m
-        )
-      );
+      await executeSingleProposal(pr);
+      setProposalStatus(msgId, pr._pid, "applied");
       await onApplied?.();
     } catch (err) {
       setError(err?.message || "Áp dụng đề xuất vào D1 thất bại.");
     } finally {
-      setApplyingId(null);
+      setApplyingKey(null);
     }
   };
 
-  const handleDismissProposal = (msgId) => {
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === msgId && m.proposal
-          ? { ...m, proposal: { ...m.proposal, status: "dismissed" } }
-          : m
-      )
-    );
+  const handleApplyAll = async (msg) => {
+    const pending = (msg.proposals || []).filter((p) => p.status === "pending");
+    if (!pending.length) return;
+    setApplyingKey(`${msg.id}:ALL`);
+    setError("");
+    try {
+      for (const pr of pending) {
+        await executeSingleProposal(pr);
+        setProposalStatus(msg.id, pr._pid, "applied");
+      }
+      await onApplied?.();
+    } catch (err) {
+      setError(err?.message || "Một đề xuất không áp dụng được.");
+    } finally {
+      setApplyingKey(null);
+    }
   };
 
   return (
@@ -172,7 +223,7 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
         <Stack direction="row" spacing={0.75} alignItems="center">
           <SmartToyOutlinedIcon sx={{ fontSize: 18, color: "primary.main" }} />
           <Typography variant="caption" fontWeight={700}>
-            CHAT TRỢ LÝ QUY TẮC (HIỂU RÕ MODULE & HỎI LẠI KHI MƠ HỒ)
+            AI ORCHESTRATOR (TOOL CALLING — TỰ ĐỌC D1 & ĐIỀU PHỐI)
           </Typography>
         </Stack>
         {messages.length > 0 && (
@@ -190,24 +241,22 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
         </Typography>
       )}
 
-      {/* Vùng hội thoại */}
       <Box
         sx={{
-          maxHeight: 440,
+          maxHeight: 460,
           overflowY: "auto",
           mb: 1.25,
           pr: 0.5,
           display: "flex",
           flexDirection: "column",
-          gap: 1,
+          gap: 1.25,
         }}
       >
         {messages.length === 0 ? (
           <Box sx={{ py: 1 }}>
             <Typography variant="caption" color="text.secondary" display="block" mb={0.75}>
-              Nhắn tự nhiên bằng tiếng Việt — Trợ lý đọc trực tiếp sơ đồ module (`enrich`, `script`,
-              `voice`, `image`) và toàn bộ quy tắc trong D1. Nếu bạn nói mơ hồ, nó sẽ hỏi lại kèm
-              nút chọn nhanh.
+              Nói thẳng việc bạn muốn — AI tự gọi tool đọc quy tắc, prompt, sản phẩm, cấu hình
+              Tavily thật trong D1 rồi tạo bộ thẻ đề xuất đã qua kiểm tra schema để bạn bấm Áp dụng.
             </Typography>
             <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
               {QUICK_STARTERS.map((q) => (
@@ -223,204 +272,255 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
             </Stack>
           </Box>
         ) : (
-          messages.map((m) => (
-            <Box
-              key={m.id}
-              sx={{
-                alignSelf: m.role === "user" ? "flex-end" : "flex-start",
-                maxWidth: m.role === "user" ? "85%" : "100%",
-                width: m.proposal ? "100%" : "auto",
-              }}
-            >
+          messages.map((m) => {
+            const pendingCount = (m.proposals || []).filter((p) => p.status === "pending").length;
+            return (
               <Box
+                key={m.id}
                 sx={{
-                  px: 1.25,
-                  py: 0.9,
-                  borderRadius: 2,
-                  border: 1,
-                  borderColor: m.role === "user" ? "primary.main" : "divider",
-                  bgcolor: m.role === "user" ? "primary.main" : "background.paper",
-                  color: m.role === "user" ? "primary.contrastText" : "text.primary",
+                  alignSelf: m.role === "user" ? "flex-end" : "flex-start",
+                  maxWidth: m.role === "user" ? "85%" : "100%",
+                  width: m.proposals?.length ? "100%" : "auto",
                 }}
               >
-                <Typography variant="body2" sx={{ whiteSpace: "pre-line", fontSize: "0.82rem", lineHeight: 1.55 }}>
-                  {m.content}
-                </Typography>
-
-                {/* Nút chọn nhanh khi AI hỏi lại làm rõ module */}
-                {m.mode === "clarify" && Array.isArray(m.options) && m.options.length > 0 && (
-                  <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap mt={1}>
-                    {m.options.map((opt, idx) => (
-                      <Button
-                        key={`${opt.label}-${idx}`}
-                        size="small"
-                        variant="outlined"
-                        color="info"
-                        disabled={sending}
-                        onClick={() => sendMessage(opt.message || opt.label)}
-                        sx={{ fontSize: "0.7rem", py: 0.25, textTransform: "none" }}
-                      >
-                        {opt.label}
-                      </Button>
-                    ))}
-                  </Stack>
-                )}
-
-                {/* Thẻ đề xuất (Draft Card) chờ người dùng bấm Áp dụng */}
-                {m.proposal && (
-                  <Box
-                    sx={{
-                      mt: 1,
-                      p: 1.25,
-                      border: 1,
-                      borderColor:
-                        m.proposal.status === "applied"
-                          ? "success.main"
-                          : m.proposal.status === "dismissed"
-                          ? "divider"
-                          : "info.main",
-                      borderRadius: 1.5,
-                      bgcolor: "background.default",
-                    }}
-                  >
-                    <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" mb={0.75}>
-                      <Chip
-                        size="small"
-                        color={
-                          m.proposal.action === "update"
-                            ? "info"
-                            : m.proposal.action === "reject"
-                            ? "warning"
-                            : "success"
-                        }
-                        label={
-                          m.proposal.action === "update"
-                            ? `Cập nhật #${m.proposal.target_id || "?"}`
-                            : m.proposal.action === "reject"
-                            ? `Bỏ qua #${m.proposal.target_id || "?"}`
-                            : "Tạo quy tắc mới"
-                        }
-                        sx={{ height: 20, fontSize: "0.65rem" }}
-                      />
-                      {m.proposal.status === "applied" && (
+                <Box
+                  sx={{
+                    px: 1.25,
+                    py: 0.9,
+                    borderRadius: 2,
+                    border: 1,
+                    borderColor: m.role === "user" ? "primary.main" : "divider",
+                    bgcolor: m.role === "user" ? "primary.main" : "background.paper",
+                    color: m.role === "user" ? "primary.contrastText" : "text.primary",
+                  }}
+                >
+                  {/* Vết gọi tool (tool_trace) để minh bạch AI đã đọc gì từ D1 */}
+                  {m.role === "assistant" && m.tool_trace?.length > 0 && (
+                    <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap mb={0.75}>
+                      {m.tool_trace.map((tr, i) => (
                         <Chip
+                          key={`${tr.tool}-${i}`}
                           size="small"
-                          color="success"
-                          icon={<CheckCircleOutlineIcon sx={{ fontSize: 13 }} />}
-                          label="Đã áp dụng vào D1"
-                          sx={{ height: 20, fontSize: "0.65rem" }}
+                          variant="outlined"
+                          icon={<BuildOutlinedIcon sx={{ fontSize: 12 }} />}
+                          label={tr.summary || tr.tool}
+                          sx={{ height: 19, fontSize: "0.62rem", opacity: 0.85 }}
                         />
-                      )}
-                      {m.proposal.status === "dismissed" && (
-                        <Chip size="small" label="Đã bỏ qua" sx={{ height: 20, fontSize: "0.65rem" }} />
-                      )}
+                      ))}
                     </Stack>
+                  )}
 
-                    {m.proposal.scope_reason && (
-                      <Typography variant="caption" color="info.main" display="block" mb={0.75}>
-                        Lý do chọn module: {m.proposal.scope_reason}
-                      </Typography>
-                    )}
+                  <Typography variant="body2" sx={{ whiteSpace: "pre-line", fontSize: "0.82rem", lineHeight: 1.55 }}>
+                    {m.content}
+                  </Typography>
 
-                    {m.proposal.status === "pending" && m.proposal.action !== "reject" ? (
-                      <Stack spacing={1}>
-                        <TextField
-                          select
+                  {/* Nút chọn nhanh khi fallback hỏi lại */}
+                  {m.clarify_options?.length > 0 && (
+                    <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap mt={1}>
+                      {m.clarify_options.map((opt, idx) => (
+                        <Button
+                          key={`${opt.label}-${idx}`}
                           size="small"
-                          label="Module đích"
-                          value={m.proposal.scope || "global"}
-                          onChange={(e) => updateProposalField(m.id, "scope", e.target.value)}
-                          sx={{ maxWidth: 220 }}
+                          variant="outlined"
+                          color="info"
+                          disabled={sending}
+                          onClick={() => sendMessage(opt.message || opt.label)}
+                          sx={{ fontSize: "0.7rem", py: 0.25, textTransform: "none" }}
                         >
-                          {Object.entries(COACH_SCOPE_LABELS).map(([k, lbl]) => (
-                            <MenuItem key={k} value={k}>
-                              {lbl}
-                            </MenuItem>
-                          ))}
-                        </TextField>
-                        <TextField
-                          size="small"
-                          fullWidth
-                          multiline
-                          minRows={3}
-                          maxRows={10}
-                          label="Nội dung quy tắc (Living Prompt)"
-                          value={m.proposal.rule_text || ""}
-                          onChange={(e) => updateProposalField(m.id, "rule_text", e.target.value)}
-                        />
-                        <Stack direction="row" spacing={0.75} justifyContent="flex-end">
-                          <Button
-                            size="small"
-                            color="inherit"
-                            onClick={() => handleDismissProposal(m.id)}
-                            disabled={applyingId === m.id}
-                          >
-                            Bỏ qua
-                          </Button>
+                          {opt.label}
+                        </Button>
+                      ))}
+                    </Stack>
+                  )}
+
+                  {/* Danh sách Action Cards */}
+                  {m.proposals?.length > 0 && (
+                    <Stack spacing={1} mt={1}>
+                      {pendingCount >= 2 && (
+                        <Stack direction="row" justifyContent="flex-end">
                           <Button
                             size="small"
                             variant="contained"
                             color="success"
                             startIcon={
-                              applyingId === m.id ? (
+                              applyingKey === `${m.id}:ALL` ? (
                                 <CircularProgress size={13} color="inherit" />
                               ) : (
-                                <CheckCircleOutlineIcon sx={{ fontSize: 15 }} />
+                                <DoneAllIcon sx={{ fontSize: 15 }} />
                               )
                             }
-                            onClick={() => handleApplyProposal(m)}
-                            disabled={applyingId === m.id}
+                            onClick={() => handleApplyAll(m)}
+                            disabled={Boolean(applyingKey)}
+                            sx={{ fontSize: "0.68rem", py: 0.25 }}
                           >
-                            Áp dụng vào D1
+                            Áp dụng tất cả ({pendingCount})
                           </Button>
                         </Stack>
-                      </Stack>
-                    ) : (
-                      <Box>
-                        <Typography variant="caption" color="text.secondary" display="block" mb={0.25}>
-                          Module: <strong>{COACH_SCOPE_LABELS[m.proposal.scope] || m.proposal.scope}</strong>
-                        </Typography>
-                        {m.proposal.rule_text && (
-                          <Typography variant="caption" sx={{ whiteSpace: "pre-line", display: "block" }}>
-                            {m.proposal.rule_text}
-                          </Typography>
-                        )}
-                        {m.proposal.status === "pending" && m.proposal.action === "reject" && (
-                          <Stack direction="row" spacing={0.75} justifyContent="flex-end" mt={0.75}>
-                            <Button size="small" color="inherit" onClick={() => handleDismissProposal(m.id)}>
-                              Bỏ qua
-                            </Button>
-                            <Button
-                              size="small"
-                              variant="contained"
-                              color="warning"
-                              onClick={() => handleApplyProposal(m)}
-                              disabled={applyingId === m.id}
-                            >
-                              Xác nhận bỏ qua #{m.proposal.target_id}
-                            </Button>
-                          </Stack>
-                        )}
-                      </Box>
-                    )}
-                  </Box>
-                )}
+                      )}
+
+                      {m.proposals.map((pr) => {
+                        const busy = applyingKey === `${m.id}:${pr._pid}` || applyingKey === `${m.id}:ALL`;
+                        return (
+                          <Box
+                            key={pr._pid}
+                            sx={{
+                              p: 1.25,
+                              border: 1,
+                              borderColor:
+                                pr.status === "applied"
+                                  ? "success.main"
+                                  : pr.status === "dismissed"
+                                  ? "divider"
+                                  : "info.main",
+                              borderRadius: 1.5,
+                              bgcolor: "background.default",
+                            }}
+                          >
+                            <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" mb={0.75}>
+                              <Chip
+                                size="small"
+                                color={proposalColor(pr)}
+                                label={proposalTitle(pr)}
+                                sx={{ height: 20, fontSize: "0.65rem" }}
+                              />
+                              {pr.status === "applied" && (
+                                <Chip
+                                  size="small"
+                                  color="success"
+                                  icon={<CheckCircleOutlineIcon sx={{ fontSize: 13 }} />}
+                                  label="Đã áp dụng"
+                                  sx={{ height: 20, fontSize: "0.65rem" }}
+                                />
+                              )}
+                              {pr.status === "dismissed" && (
+                                <Chip size="small" label="Đã bỏ qua" sx={{ height: 20, fontSize: "0.65rem" }} />
+                              )}
+                            </Stack>
+
+                            {pr.scope_reason && (
+                              <Typography variant="caption" color="info.main" display="block" mb={0.75}>
+                                Lý do: {pr.scope_reason}
+                              </Typography>
+                            )}
+
+                            {pr.kind === "prompt" ? (
+                              <TextField
+                                size="small"
+                                fullWidth
+                                multiline
+                                minRows={4}
+                                maxRows={12}
+                                label={`System Prompt (${pr.prompt_key})`}
+                                value={pr.system_prompt || ""}
+                                disabled={pr.status !== "pending"}
+                                onChange={(e) =>
+                                  updateProposalField(m.id, pr._pid, "system_prompt", e.target.value)
+                                }
+                                InputProps={{ sx: { fontFamily: "monospace", fontSize: "0.76rem" } }}
+                              />
+                            ) : pr.kind === "tavily_config" ? (
+                              <Box
+                                sx={{
+                                  p: 1,
+                                  borderRadius: 1,
+                                  bgcolor: "background.paper",
+                                  fontFamily: "monospace",
+                                  fontSize: "0.74rem",
+                                  whiteSpace: "pre-wrap",
+                                }}
+                              >
+                                {JSON.stringify(pr.patch || {}, null, 2)}
+                              </Box>
+                            ) : pr.action === "reject" ? (
+                              <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "pre-line", display: "block" }}>
+                                {pr.rule_text}
+                              </Typography>
+                            ) : pr.status === "pending" ? (
+                              <Stack spacing={1}>
+                                <TextField
+                                  select
+                                  size="small"
+                                  label="Module đích"
+                                  value={pr.scope || "global"}
+                                  onChange={(e) =>
+                                    updateProposalField(m.id, pr._pid, "scope", e.target.value)
+                                  }
+                                  sx={{ maxWidth: 220 }}
+                                >
+                                  {Object.entries(COACH_SCOPE_LABELS).map(([k, lbl]) => (
+                                    <MenuItem key={k} value={k}>
+                                      {lbl}
+                                    </MenuItem>
+                                  ))}
+                                </TextField>
+                                <TextField
+                                  size="small"
+                                  fullWidth
+                                  multiline
+                                  minRows={3}
+                                  maxRows={10}
+                                  label="Nội dung quy tắc (Living Prompt)"
+                                  value={pr.rule_text || ""}
+                                  onChange={(e) =>
+                                    updateProposalField(m.id, pr._pid, "rule_text", e.target.value)
+                                  }
+                                />
+                              </Stack>
+                            ) : (
+                              <Typography variant="caption" sx={{ whiteSpace: "pre-line", display: "block" }}>
+                                {pr.rule_text}
+                              </Typography>
+                            )}
+
+                            {pr.status === "pending" && (
+                              <Stack direction="row" spacing={0.75} justifyContent="flex-end" mt={1}>
+                                <Button
+                                  size="small"
+                                  color="inherit"
+                                  disabled={busy}
+                                  onClick={() => setProposalStatus(m.id, pr._pid, "dismissed")}
+                                >
+                                  Bỏ qua
+                                </Button>
+                                <Button
+                                  size="small"
+                                  variant="contained"
+                                  color={pr.action === "reject" ? "warning" : "success"}
+                                  startIcon={
+                                    busy ? (
+                                      <CircularProgress size={13} color="inherit" />
+                                    ) : (
+                                      <CheckCircleOutlineIcon sx={{ fontSize: 15 }} />
+                                    )
+                                  }
+                                  onClick={() => handleApplyProposal(m.id, pr)}
+                                  disabled={busy}
+                                >
+                                  Áp dụng vào D1
+                                </Button>
+                              </Stack>
+                            )}
+                          </Box>
+                        );
+                      })}
+                    </Stack>
+                  )}
+                </Box>
               </Box>
-            </Box>
-          ))
+            );
+          })
         )}
         {sending && (
           <Stack direction="row" spacing={1} alignItems="center" sx={{ px: 1 }}>
             <CircularProgress size={14} />
             <Typography variant="caption" color="text.secondary">
-              Trợ lý đang đọc quy tắc D1 & kiểm tra module...
+              Orchestrator đang gọi tool đọc D1 & chuẩn bị đề xuất...
             </Typography>
           </Stack>
         )}
         <div ref={bottomRef} />
       </Box>
 
-      {/* Ô nhập tin nhắn */}
       <Stack direction="row" spacing={1} alignItems="flex-end">
         <TextField
           size="small"
@@ -435,7 +535,7 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
               sendMessage();
             }
           }}
-          placeholder="Nhắn với Trợ lý: VD 'Thêm ý vào #14: hạn chế từ sáo rỗng' hoặc 'ngắn gọn hơn đi'..."
+          placeholder="Yêu cầu bất kỳ: cập nhật #32, gộp quy tắc trùng, quét mâu thuẫn, sửa tavily_config, xuất bản prompt mới..."
           disabled={sending}
         />
         <Button

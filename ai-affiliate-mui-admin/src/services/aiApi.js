@@ -56,6 +56,11 @@ export const aiApi = {
       method: "POST",
       body: JSON.stringify(payload || {}),
     }),
+  orchestrate: (payload) =>
+    aiRequest("/api/ai/orchestrate", {
+      method: "POST",
+      body: JSON.stringify(payload || {}),
+    }),
   generateScript: (payload) =>
     aiRequest("/api/ai/generate-script", {
       method: "POST",
