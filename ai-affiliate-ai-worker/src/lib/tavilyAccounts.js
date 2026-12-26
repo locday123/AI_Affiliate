@@ -43,9 +43,10 @@ export async function loadManagedTavilyAccounts(env) {
 
 export const DEFAULT_TAVILY_CONFIG = {
   enabled: 1,
-  query_template: "Mua {title} tại Việt Nam",
+  query_template: "{title}",
   search_depth: "basic",
   topic: "general",
+  country: "vietnam",
   max_results: 5,
   top_urls_count: 3,
   time_range: "",

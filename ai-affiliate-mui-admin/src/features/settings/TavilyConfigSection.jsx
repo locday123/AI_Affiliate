@@ -21,9 +21,10 @@ import { d1Api } from "../../services/d1Api.js";
 
 const DEFAULT_CFG = {
   enabled: 1,
-  query_template: "Mua {title} tại Việt Nam",
+  query_template: "{title}",
   search_depth: "basic",
   topic: "general",
+  country: "vietnam",
   max_results: 5,
   top_urls_count: 3,
   time_range: "",
@@ -172,7 +173,7 @@ export default function TavilyConfigSection({ active, onNotify }) {
               fullWidth
               value={cfg.query_template}
               onChange={(e) => setCfg((c) => ({ ...c, query_template: e.target.value }))}
-              helperText="Dùng {title} để tự chèn tên sản phẩm. Mặc định: Mua {title} tại Việt Nam"
+              helperText="Dùng {title} để tự chèn tên sản phẩm. Mặc định: {title}"
             />
 
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25}>
@@ -205,6 +206,16 @@ export default function TavilyConfigSection({ active, onNotify }) {
                   </MenuItem>
                 ))}
               </TextField>
+
+              <TextField
+                label="Quốc gia (country)"
+                size="small"
+                fullWidth
+                value={cfg.country}
+                onChange={(e) => setCfg((c) => ({ ...c, country: e.target.value }))}
+                placeholder="vietnam"
+                helperText="Áp dụng khi topic = general"
+              />
             </Stack>
 
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25}>
@@ -218,7 +229,7 @@ export default function TavilyConfigSection({ active, onNotify }) {
                 onChange={(e) => setCfg((c) => ({ ...c, max_results: e.target.value }))}
               />
               <TextField
-                label="Số URL đưa vào Extract"
+                label="Top URL score cao (Extract)"
                 size="small"
                 type="number"
                 inputProps={{ min: 1, max: 5 }}

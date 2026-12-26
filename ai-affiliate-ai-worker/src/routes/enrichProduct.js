@@ -164,6 +164,8 @@ async function callTavilySearch(query, acc, cfg) {
       include_images: Number(cfg.include_images) === 1,
     };
     if (cfg.time_range) payloadBody.time_range = cfg.time_range;
+    const country = String(cfg.country || "").trim().toLowerCase();
+    if (country && (payloadBody.topic === "general")) payloadBody.country = country;
 
     const includeDomains = parseDomainsArray(cfg.include_domains);
     const excludeDomains = parseDomainsArray(cfg.exclude_domains);
@@ -231,7 +233,7 @@ async function callTavilyExtract(urls, acc, cfg) {
 }
 
 function buildSearchQuery(title, template) {
-  const tpl = String(template || "Mua {title} tại Việt Nam").trim();
+  const tpl = String(template || "{title}").trim();
   if (tpl.includes("{title}")) return tpl.replace(/\{title\}/g, title).trim();
   return `${tpl} ${title}`.trim();
 }
@@ -318,7 +320,8 @@ export async function handleEnrichProduct(env, body = {}) {
     );
   }
 
-  const rawResults = Array.isArray(searchRes?.results) ? searchRes.results : [];
+  const rawResults = (Array.isArray(searchRes?.results) ? [...searchRes.results] : [])
+    .sort((a, b) => Number(b?.score || 0) - Number(a?.score || 0));
   const topSources = [];
   const seenUrls = new Set();
   const searchSnippets = [];
@@ -328,11 +331,12 @@ export async function handleEnrichProduct(env, body = {}) {
     if (!url || !/^https?:\/\//i.test(url) || seenUrls.has(url)) continue;
     seenUrls.add(url);
     const sTitle = String(item?.title || url).trim();
+    const sScore = Number.isFinite(Number(item?.score)) ? Number(Number(item.score).toFixed(4)) : 0;
     const sContent = String(item?.content || "").replace(/\s+/g, " ").trim().slice(0, 800);
     if (topSources.length < topUrlLimit) {
-      topSources.push({ title: sTitle, url });
+      topSources.push({ title: sTitle, url, score: sScore });
     }
-    searchSnippets.push(`Nguồn: ${sTitle}\nURL: ${url}\nTóm tắt: ${sContent}`);
+    searchSnippets.push(`Nguồn: ${sTitle} (score: ${sScore})\nURL: ${url}\nTóm tắt: ${sContent}`);
   }
 
   const topUrls = topSources.map((s) => s.url);
@@ -444,6 +448,7 @@ export async function handleEnrichProduct(env, body = {}) {
     config_used: {
       search_depth: cfg.search_depth,
       topic: cfg.topic,
+      country: String(cfg.country || "").trim().toLowerCase(),
       max_results: cfg.max_results,
       top_urls_count: topUrlLimit,
       extract_depth: cfg.extract_depth,

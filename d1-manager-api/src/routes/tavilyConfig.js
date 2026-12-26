@@ -3,9 +3,10 @@ import { jsonError, jsonOk } from "../lib/response.js";
 export const DEFAULT_TAVILY_CONFIG = {
   id: 1,
   enabled: 1,
-  query_template: "Mua {title} tại Việt Nam",
+  query_template: "{title}",
   search_depth: "basic",
   topic: "general",
+  country: "vietnam",
   max_results: 5,
   top_urls_count: 3,
   time_range: "",
@@ -46,9 +47,10 @@ export async function ensureTavilyConfigTable(env) {
     `CREATE TABLE IF NOT EXISTS tavily_config (
       id INTEGER PRIMARY KEY,
       enabled INTEGER NOT NULL DEFAULT 1,
-      query_template TEXT NOT NULL DEFAULT 'Mua {title} tại Việt Nam',
+      query_template TEXT NOT NULL DEFAULT '{title}',
       search_depth TEXT NOT NULL DEFAULT 'basic',
       topic TEXT NOT NULL DEFAULT 'general',
+      country TEXT NOT NULL DEFAULT 'vietnam',
       max_results INTEGER NOT NULL DEFAULT 5,
       top_urls_count INTEGER NOT NULL DEFAULT 3,
       time_range TEXT NOT NULL DEFAULT '',
@@ -62,12 +64,22 @@ export async function ensureTavilyConfigTable(env) {
     )`
   ).run();
 
+  try {
+    const { results } = await env.DB.prepare("PRAGMA table_info(tavily_config)").all();
+    const cols = new Set((results || []).map((c) => c.name));
+    if (!cols.has("country")) {
+      await env.DB.prepare("ALTER TABLE tavily_config ADD COLUMN country TEXT NOT NULL DEFAULT 'vietnam'").run();
+    }
+  } catch {
+    // Bỏ qua nếu cột vừa được tạo đồng thời
+  }
+
   await env.DB.prepare(
     `INSERT OR IGNORE INTO tavily_config (
-      id, enabled, query_template, search_depth, topic, max_results, top_urls_count,
+      id, enabled, query_template, search_depth, topic, country, max_results, top_urls_count,
       time_range, include_domains, exclude_domains, extract_depth, include_images,
       max_images, include_answer
-    ) VALUES (1, 1, 'Mua {title} tại Việt Nam', 'basic', 'general', 5, 3, '', '', '', 'basic', 1, 12, 0)`
+    ) VALUES (1, 1, '{title}', 'basic', 'general', 5, 3, '', '', '', 'basic', 1, 12, 0)`
   ).run();
 }
 
@@ -83,6 +95,7 @@ function sanitizeConfig(row) {
     topic: ALLOWED_TOPICS.has(String(src.topic || "").toLowerCase())
       ? String(src.topic).toLowerCase()
       : "general",
+    country: String(src.country ?? "vietnam").trim().toLowerCase(),
     max_results: clampInt(src.max_results, 1, 20, 5),
     top_urls_count: clampInt(src.top_urls_count, 1, 5, 3),
     time_range: ALLOWED_TIME_RANGES.has(String(src.time_range || "").toLowerCase())
@@ -117,6 +130,7 @@ export async function handleUpdateTavilyConfig(env, body = {}) {
     query_template: body.query_template !== undefined ? body.query_template : current.query_template,
     search_depth: body.search_depth !== undefined ? body.search_depth : current.search_depth,
     topic: body.topic !== undefined ? body.topic : current.topic,
+    country: body.country !== undefined ? body.country : current.country,
     max_results: body.max_results !== undefined ? body.max_results : current.max_results,
     top_urls_count: body.top_urls_count !== undefined ? body.top_urls_count : current.top_urls_count,
     time_range: body.time_range !== undefined ? body.time_range : current.time_range,
@@ -137,12 +151,13 @@ export async function handleUpdateTavilyConfig(env, body = {}) {
       id, enabled, query_template, search_depth, topic, max_results, top_urls_count,
       time_range, include_domains, exclude_domains, extract_depth, include_images,
       max_images, include_answer, updated_at
-    ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+    ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
     ON CONFLICT(id) DO UPDATE SET
       enabled = excluded.enabled,
       query_template = excluded.query_template,
       search_depth = excluded.search_depth,
       topic = excluded.topic,
+      country = excluded.country,
       max_results = excluded.max_results,
       top_urls_count = excluded.top_urls_count,
       time_range = excluded.time_range,
@@ -159,6 +174,7 @@ export async function handleUpdateTavilyConfig(env, body = {}) {
       next.query_template,
       next.search_depth,
       next.topic,
+      next.country,
       next.max_results,
       next.top_urls_count,
       next.time_range,
