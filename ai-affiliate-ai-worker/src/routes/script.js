@@ -2,6 +2,7 @@ import { jsonOk, jsonError } from "../lib/response.js";
 import { DEFAULT_OPENROUTER_BASE_URL, DEFAULT_FREEMODEL_BASE_URL } from "../config.js";
 import { loadAiConfig } from "../lib/aiConfig.js";
 import { loadManagedLlmAccounts } from "../lib/llmAccounts.js";
+import { formatLearningsBlock, loadActiveLearnings } from "../lib/aiLearnings.js";
 import { callOpenRouterScript } from "../providers/openrouter.js";
 
 function buildFallbackScript(product, hashtagsUsed, extra = {}) {
