@@ -144,6 +144,13 @@ export const d1Api = {
     request(`/api/tavily-accounts/${id}`, {
       method: "DELETE",
     }),
+  // Cấu hình Tavily Search & Extract lưu trong D1
+  getTavilyConfig: () => request("/api/tavily-config"),
+  updateTavilyConfig: (payload) =>
+    request("/api/tavily-config", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
   // Theo dõi quota Neurons Cloudflare Workers AI theo ngày UTC
   getAiUsageToday: (hasSecondary = true) =>
     request(`/api/ai-usage/today?has_secondary=${hasSecondary ? "1" : "0"}`),

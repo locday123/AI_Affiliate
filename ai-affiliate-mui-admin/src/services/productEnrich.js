@@ -3,9 +3,10 @@ import { d1Api } from "./d1Api.js";
 
 /**
  * Tự động chạy sau khi thêm sản phẩm mới:
- * 1) Gọi /api/ai/enrich-product (Tavily Search "Mua [Tên] tại Việt Nam" -> Extract 3 URL -> LLM parse)
- * 2) Chỉ điền vào các cột còn trống / bằng 0 (không ghi đè dữ liệu người dùng tự nhập)
- * 3) Gộp URL ảnh trích xuất được vào product_images (Image Raw) và đặt ảnh bìa nếu chưa có
+ * 1) Gọi /api/ai/enrich-product (áp dụng cấu hình trong tavily_config)
+ * 2) Nếu cấu hình đang tắt thì bỏ qua nhẹ nhàng
+ * 3) Chỉ điền vào các cột còn trống / bằng 0 (không ghi đè dữ liệu user tự nhập)
+ * 4) Gộp URL ảnh trích xuất được vào product_images (Image Raw) và đặt ảnh bìa nếu chưa có
  */
 export async function autoEnrichProductAfterCreate({
   productId,
@@ -22,10 +23,16 @@ export async function autoEnrichProductAfterCreate({
   try {
     const res = await aiApi.enrichProduct({ title, product_id: productId });
     const data = res?.data || {};
+    if (data.skipped) {
+      onNotify?.(`Đã thêm "${title}" (tự động Tavily đang tắt trong cấu hình).`, "success");
+      return;
+    }
+
     const fields = data.fields || {};
     const foundImages = Array.isArray(data.images) ? data.images.filter(Boolean) : [];
+    const maxImgs = Math.max(1, Math.min(20, Number(data?.config_used?.max_images || 12)));
 
-    // Gộp ảnh: giữ ảnh user upload trước, nối thêm ảnh từ Tavily (loại trùng, tối đa 12)
+    // Gộp ảnh: giữ ảnh user upload trước, nối thêm ảnh từ Tavily (loại trùng, tối đa maxImgs)
     const mergedImages = [];
     const seen = new Set();
     for (const url of [...existingImages, ...foundImages]) {
@@ -33,10 +40,9 @@ export async function autoEnrichProductAfterCreate({
       if (!clean || seen.has(clean)) continue;
       seen.add(clean);
       mergedImages.push(clean);
-      if (mergedImages.length >= 12) break;
+      if (mergedImages.length >= maxImgs) break;
     }
 
-    // Chỉ cập nhật các cột còn trống hoặc = 0 để không ghi đè dữ liệu user tự điền
     const patch = {};
     if (!String(productPayload?.shop_name || "").trim() && fields.shop_name) {
       patch.shop_name = fields.shop_name;
