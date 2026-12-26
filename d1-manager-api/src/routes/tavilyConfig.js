@@ -79,7 +79,7 @@ export async function ensureTavilyConfigTable(env) {
       id, enabled, query_template, search_depth, topic, country, max_results, top_urls_count,
       time_range, include_domains, exclude_domains, extract_depth, include_images,
       max_images, include_answer
-    ) VALUES (1, 1, '{title}', 'basic', 'general', 5, 3, '', '', '', 'basic', 1, 12, 0)`
+    ) VALUES (1, 1, '{title}', 'basic', 'general', 'vietnam', 5, 3, '', '', '', 'basic', 1, 12, 0)`
   ).run();
 }
 
@@ -148,7 +148,7 @@ export async function handleUpdateTavilyConfig(env, body = {}) {
 
   await env.DB.prepare(
     `INSERT INTO tavily_config (
-      id, enabled, query_template, search_depth, topic, max_results, top_urls_count,
+      id, enabled, query_template, search_depth, topic, country, max_results, top_urls_count,
       time_range, include_domains, exclude_domains, extract_depth, include_images,
       max_images, include_answer, updated_at
     ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
