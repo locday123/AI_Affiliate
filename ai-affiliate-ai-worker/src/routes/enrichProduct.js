@@ -161,7 +161,7 @@ async function callTavilySearch(query, acc, cfg) {
       topic: cfg.topic || "general",
       max_results: Math.max(1, Math.min(20, Number(cfg.max_results || 5))),
       include_answer: Number(cfg.include_answer) === 1,
-      include_images: Number(cfg.include_images) === 1,
+      include_images: false, // Chỉ lấy ảnh từ đúng Top URL ở bước Extract
     };
     if (cfg.time_range) payloadBody.time_range = cfg.time_range;
     const country = String(cfg.country || "").trim().toLowerCase();
@@ -340,7 +340,6 @@ export async function handleEnrichProduct(env, body = {}) {
   }
 
   const topUrls = topSources.map((s) => s.url);
-  const searchImages = wantImages && Array.isArray(searchRes?.images) ? searchRes.images : [];
   const answerText = Number(cfg.include_answer) === 1 ? String(searchRes?.answer || "").trim() : "";
 
   // Bước 2: Tavily Extract các URL đầu tiên
@@ -374,7 +373,7 @@ export async function handleEnrichProduct(env, body = {}) {
     }
   }
 
-  const combinedImages = wantImages ? cleanImageUrls([...extractImages, ...searchImages], maxImages) : [];
+  const combinedImages = wantImages ? cleanImageUrls(extractImages, maxImages) : [];
   const contextText = (extractChunks.length > 0 ? extractChunks : searchSnippets)
     .join("\n\n")
     .slice(0, 12000);
