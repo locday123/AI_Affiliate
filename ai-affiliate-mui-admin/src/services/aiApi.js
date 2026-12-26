@@ -46,6 +46,11 @@ export const aiApi = {
       method: "POST",
       body: JSON.stringify({}),
     }),
+  compileLearningsPrompt: (payload) =>
+    aiRequest("/api/ai/compile-learnings-prompt", {
+      method: "POST",
+      body: JSON.stringify(payload || {}),
+    }),
   generateScript: (payload) =>
     aiRequest("/api/ai/generate-script", {
       method: "POST",

@@ -6,6 +6,7 @@ import {
 import { jsonError, jsonOk } from "../lib/response.js";
 import { loadAiConfig } from "../lib/aiConfig.js";
 import { loadManagedLlmAccounts } from "../lib/llmAccounts.js";
+import { loadActiveLearnings, loadActivePromptByKey } from "../lib/aiLearnings.js";
 
 function d1Fetch(env, path, options = {}) {
   const baseUrl = String(env?.D1_API_BASE_URL || DEFAULT_D1_API_BASE_URL).replace(/\/+$/, "");
@@ -147,8 +148,14 @@ export async function handleReflectLearnings(env, body = {}) {
     ``,
     `Quy tắc bắt buộc:`,
     `1. NẾU ý mới đã trùng với một quy tắc đã có → trả về "action": "skip", "target_id": <id>.`,
-    `2. NẾU ý mới bổ sung, mở rộng hoặc làm rõ hơn cho một quy tắc đã có → BẮT BUỘC trả về "action": "update", "target_id": <id>, viết lại "rule_text" gộp gọn cả ý cũ lẫn ý mới thành 1 câu súc tích.`,
+    `2. NẾU ý mới bổ sung, mở rộng hoặc làm rõ hơn cho một quy tắc đã có → BẮT BUỘC trả về "action": "update", "target_id": <id>.`,
+    `   QUY TẮC CỘNG DỒN (QUAN TRỌNG): KHÔNG ĐƯỢC ép thành 1 câu, KHÔNG ĐƯỢC xóa/cắt bớt bất kỳ ý, con số, điều kiện hay định dạng nào đã có trong quy tắc cũ. Chỉ THÊM gạch đầu dòng mới hoặc sửa đúng dòng bị mâu thuẫn.`,
     `3. CHỈ trả về "action": "create" khi quy tắc đó HOÀN TOÀN MỚI, không thể gộp vào bất kỳ quy tắc nào đã có.`,
+    `4. Định dạng "rule_text" theo kiểu khối Prompt nhiều dòng (Living Prompt, tối đa ~8-12 ý gọn):`,
+    `   ### Tiêu đề ngắn của nhóm`,
+    `   - BẮT BUỘC: ...`,
+    `   - ƯU TIÊN: ...`,
+    `   - TRÁNH: ...`,
     `- "scope": "enrich" (bóc tách thông tin Tavily), "script" (viết kịch bản/hook), hoặc "global" (chung).`,
     ``,
     summaryLines.slice(0, 11000),
@@ -160,7 +167,7 @@ export async function handleReflectLearnings(env, body = {}) {
     `      "action": "create | update | skip",`,
     `      "target_id": null,`,
     `      "scope": "script | enrich | global",`,
-    `      "rule_text": "1 câu ngắn gọn, cụ thể (đã gộp gọn nếu update)",`,
+    `      "rule_text": "Khối prompt nhiều dòng dùng \\n (giữ nguyên mọi ý cũ nếu update)",`,
     `      "confidence": "high | medium | low",`,
     `      "note": "Lý do rút ra / gộp (ngắn gọn)"`,
     `    }`,
@@ -185,7 +192,7 @@ export async function handleReflectLearnings(env, body = {}) {
         },
         { role: "user", content: prompt },
       ],
-      max_tokens: 900,
+      max_tokens: 2000,
       response_format: { type: "json_object" },
     }),
   });
@@ -483,6 +490,156 @@ export async function handleCheckLearningConflicts(env) {
     scanned_count: rules.length,
     filtered_cross_scope_count: filteredCrossScopeCount,
     summary,
+    model: llm.model,
+  });
+}
+
+
+/**
+ * POST /api/ai/compile-learnings-prompt
+ * Biên dịch toàn bộ ai_learnings đang active của 1 scope (script | enrich) + global
+ * hợp nhất vào system_prompt gốc trong bảng prompts (lưu thành version mới khi save=true).
+ */
+export async function handleCompileLearningsPrompt(env, body = {}) {
+  const scope = normScope(body?.scope || "script") === "enrich" ? "enrich" : "script";
+  const defaultKey = scope === "enrich" ? "product_enrich" : "script_hook_cta";
+  const targetKey = String(body?.prompt_key || defaultKey).trim() || defaultKey;
+  const save = Boolean(body?.save);
+  const directCompiled = String(body?.compiled_system_prompt || "").trim();
+
+  const [basePrompt, activeRules] = await Promise.all([
+    loadActivePromptByKey(env, targetKey),
+    loadActiveLearnings(env, { scope }),
+  ]);
+
+  // Chế độ lưu trực tiếp bản preview người dùng vừa chỉnh sửa (không tốn thêm LLM call)
+  if (save && directCompiled) {
+    const promptName =
+      String(body?.name || "").trim() ||
+      (basePrompt?.name
+        ? `${basePrompt.name} (AI Compiled)`
+        : scope === "enrich"
+        ? "Bóc tách thông tin sản phẩm (AI Compiled)"
+        : "Kịch bản AI (AI Compiled)");
+
+    const savePayload = {
+      prompt_key: targetKey,
+      name: promptName,
+      model_name: String(body?.model_name || basePrompt?.model_name || DEFAULT_OPENROUTER_MODEL).trim(),
+      version: Number(basePrompt?.version || 0) + 1,
+      system_prompt: directCompiled,
+      user_template: String(body?.user_template ?? basePrompt?.user_template ?? ""),
+      is_active: 1,
+    };
+
+    const saveRes = await d1Fetch(env, "/api/prompts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(savePayload),
+    })
+      .then((r) => r.json())
+      .catch(() => null);
+
+    if (!saveRes?.success) {
+      return jsonError(saveRes?.error || "Không thể lưu phiên bản prompt mới vào D1.", 500);
+    }
+
+    return jsonOk({
+      saved: true,
+      prompt: saveRes.data || savePayload,
+      scope,
+      prompt_key: targetKey,
+      base_version: Number(basePrompt?.version || 0),
+      compiled_rules_count: activeRules.length,
+    });
+  }
+
+  if (!activeRules.length) {
+    return jsonError(
+      `Chưa có quy tắc nào đang áp dụng (active) cho phạm vi "${scope}" (hoặc "global") để biên dịch.`,
+      400
+    );
+  }
+
+  const llm = await resolveLlm(env);
+  if (!llm) {
+    return jsonError("Chưa có tài khoản LLM khả dụng trong Cấu hình AI.", 400);
+  }
+
+  const rulesBlock = activeRules
+    .map((r, i) => `### Quy tắc #${r.id} [${normScope(r.scope)}]\n${String(r.rule_text || "").trim()}`)
+    .join("\n\n");
+
+  const baseSystem = String(basePrompt?.system_prompt || "").trim();
+
+  const compilePrompt = [
+    `Hãy BIÊN DỊCH (compile) System Prompt gốc và toàn bộ các khối Quy tắc tự học (active) dưới đây thành MỘT System Prompt hoàn chỉnh, rõ ràng, có cấu trúc Markdown chuyên nghiệp.`,
+    ``,
+    `YÊU CẦU BẮT BUỘC:`,
+    `1. GIỮ NGUYÊN 100% mục tiêu, định dạng đầu ra (JSON keys nếu có), ràng buộc kỹ thuật và mọi quy tắc quan trọng trong System Prompt gốc.`,
+    `2. TÍCH HỢP ĐẦY ĐỦ 100% ý, con số, điều kiện, định dạng và mục BẮT BUỘC / ƯU TIÊN / TRÁNH từ các Quy tắc tự học — KHÔNG ĐƯỢC cắt bỏ hay làm mờ chi tiết.`,
+    `3. Gộp các ý trùng lặp một cách mạch lạc dưới các đề mục rõ ràng (Vai trò, Cấu trúc & Định dạng, Ràng buộc bắt buộc, Ưu tiên, Tránh).`,
+    `4. Không bịa thêm quy tắc mới ngoài dữ liệu được cung cấp.`,
+    ``,
+    `SYSTEM PROMPT GỐC (${targetKey} v${Number(basePrompt?.version || 0)}):`,
+    baseSystem || "(Chưa có prompt gốc — hãy tổng hợp trực tiếp từ các quy tắc tự học bên dưới)",
+    ``,
+    `CÁC QUY TẮC TỰ HỌC ĐANG ÁP DỤNG (${activeRules.length}):`,
+    rulesBlock,
+    ``,
+    `Chỉ trả về duy nhất 1 JSON object:`,
+    `{`,
+    `  "compiled_system_prompt": "Toàn bộ nội dung System Prompt hoàn chỉnh dạng Markdown (dùng \\n để xuống dòng)",`,
+    `  "summary": "1 câu ngắn tóm tắt đã gộp những gì"`,
+    `}`,
+  ].join("\n");
+
+  const res = await fetch(`${llm.baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${llm.apiKey}`,
+      "Content-Type": "application/json",
+      "X-Title": "AI Affiliate Compile Learnings Prompt",
+    },
+    body: JSON.stringify({
+      model: llm.model,
+      messages: [
+        {
+          role: "system",
+          content:
+            "Bạn là kỹ sư Prompt chuyên nghiệp. Nhiệm vụ là biên dịch System Prompt gốc và các quy tắc tự học thành 1 System Prompt hoàn chỉnh, giữ nguyên mọi chi tiết. Chỉ trả về JSON hợp lệ.",
+        },
+        { role: "user", content: compilePrompt },
+      ],
+      max_tokens: 2400,
+      response_format: { type: "json_object" },
+    }),
+  });
+
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return jsonError(`Lỗi LLM (${res.status}): ${payload?.error?.message || "Không rõ"}`, 502);
+  }
+
+  const rawText = String(payload?.choices?.[0]?.message?.content || "").trim();
+  const parsed = extractJsonObject(rawText) || {};
+  const compiled = String(parsed?.compiled_system_prompt || "").trim();
+  if (!compiled) {
+    return jsonError("LLM không trả về nội dung prompt đã biên dịch.", 502);
+  }
+
+  return jsonOk({
+    saved: false,
+    scope,
+    prompt_key: targetKey,
+    base_name: basePrompt?.name || "",
+    base_version: Number(basePrompt?.version || 0),
+    base_model_name: basePrompt?.model_name || llm.model,
+    base_user_template: basePrompt?.user_template || "",
+    compiled_rules_count: activeRules.length,
+    compiled_rule_ids: activeRules.map((r) => r.id),
+    compiled_system_prompt: compiled,
+    summary: String(parsed?.summary || "").trim(),
     model: llm.model,
   });
 }

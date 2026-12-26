@@ -11,7 +11,7 @@ import { handleGenerateVoice } from "./routes/voice.js";
 import { handleGetCfUsage, handleGetElevenLabsUsage, handleGetTavilyUsage, handleTestTavilyAccount } from "./routes/usage.js";
 import { handleLookupReleaseDate } from "./routes/releaseDate.js";
 import { handleEnrichProduct } from "./routes/enrichProduct.js";
-import { handleReflectLearnings, handleCheckLearningConflicts } from "./routes/learnings.js";
+import { handleReflectLearnings, handleCheckLearningConflicts, handleCompileLearningsPrompt } from "./routes/learnings.js";
 
 function detectActiveProvider(env, aiConfig) {
   const hasOr = Boolean(aiConfig?.openrouter_api_key || aiConfig?.has_openrouter_key || env?.OPENROUTER_API_KEY);
@@ -101,6 +101,9 @@ export default {
       }
       if (path === "/api/ai/check-learning-conflicts") {
         return await handleCheckLearningConflicts(env);
+      }
+      if (path === "/api/ai/compile-learnings-prompt") {
+        return await handleCompileLearningsPrompt(env, body);
       }
       return jsonError(`Không tìm thấy endpoint AI: ${path}`, 404);
     } catch (err) {
