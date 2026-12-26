@@ -8,6 +8,8 @@ const DEFAULT_AI_CONFIG = {
   default_model: "google/gemini-3.1-flash-lite",
   image_enhance_model: "google/gemini-3.1-flash-lite",
   image_model: "@cf/black-forest-labs/flux-1-schnell",
+  script_model: "",
+  smart_model: "",
 };
 
 const ALLOWED_PROVIDERS = new Set(["openrouter"]);
@@ -17,6 +19,8 @@ const EXTRA_KEY_COLUMNS = [
   { name: "requesty_key_hint", def: "TEXT" },
   { name: "openrouter_key_encrypted", def: "TEXT" },
   { name: "openrouter_key_hint", def: "TEXT" },
+  { name: "script_model", def: "TEXT NOT NULL DEFAULT ''" },
+  { name: "smart_model", def: "TEXT NOT NULL DEFAULT ''" },
 ];
 
 export async function ensureAiConfigTable(env) {
@@ -74,6 +78,8 @@ function sanitizePublicRow(row) {
     default_model: src.default_model || DEFAULT_AI_CONFIG.default_model,
     image_enhance_model: src.image_enhance_model || DEFAULT_AI_CONFIG.image_enhance_model,
     image_model: src.image_model || DEFAULT_AI_CONFIG.image_model,
+    script_model: String(src.script_model || "").trim(),
+    smart_model: String(src.smart_model || "").trim(),
     has_openrouter_key: Boolean(src.openrouter_key_encrypted),
     openrouter_key_hint: src.openrouter_key_hint || null,
     updated_at: src.updated_at || null,
@@ -83,7 +89,7 @@ function sanitizePublicRow(row) {
 export async function handleGetAiConfig(env) {
   await ensureAiConfigTable(env);
   const row = await env.DB.prepare(
-    `SELECT id, provider, base_url, default_model, image_enhance_model, image_model,
+    `SELECT id, provider, base_url, default_model, image_enhance_model, image_model, script_model, smart_model,
             requesty_key_encrypted, requesty_key_hint,
             openrouter_key_encrypted, openrouter_key_hint,
             updated_at
@@ -103,7 +109,7 @@ export async function handleInternalGetAiConfig(request, env) {
 
   await ensureAiConfigTable(env);
   const row = await env.DB.prepare(
-    `SELECT id, provider, base_url, default_model, image_enhance_model, image_model,
+    `SELECT id, provider, base_url, default_model, image_enhance_model, image_model, script_model, smart_model,
             requesty_key_encrypted, requesty_key_hint,
             openrouter_key_encrypted, openrouter_key_hint,
             updated_at
@@ -133,7 +139,7 @@ export async function handleUpdateAiConfig(env, body = {}) {
 
   const current =
     (await env.DB.prepare(
-      `SELECT id, provider, base_url, default_model, image_enhance_model, image_model,
+      `SELECT id, provider, base_url, default_model, image_enhance_model, image_model, script_model, smart_model,
               requesty_key_encrypted, requesty_key_hint,
               openrouter_key_encrypted, openrouter_key_hint
        FROM ai_config
@@ -164,6 +170,16 @@ export async function handleUpdateAiConfig(env, body = {}) {
       ? String(body.image_model).trim() || DEFAULT_AI_CONFIG.image_model
       : current.image_model;
 
+  const script_model =
+    body.script_model !== undefined
+      ? String(body.script_model || "").trim()
+      : String(current.script_model || "").trim();
+
+  const smart_model =
+    body.smart_model !== undefined
+      ? String(body.smart_model || "").trim()
+      : String(current.smart_model || "").trim();
+
   const requesty_key_encrypted = null;
   const requesty_key_hint = null;
 
@@ -181,16 +197,19 @@ export async function handleUpdateAiConfig(env, body = {}) {
   await env.DB.prepare(
     `INSERT INTO ai_config (
        id, provider, base_url, default_model, image_enhance_model, image_model,
+       script_model, smart_model,
        requesty_key_encrypted, requesty_key_hint,
        openrouter_key_encrypted, openrouter_key_hint,
        updated_at
-     ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+     ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
      ON CONFLICT(id) DO UPDATE SET
        provider = excluded.provider,
        base_url = excluded.base_url,
        default_model = excluded.default_model,
        image_enhance_model = excluded.image_enhance_model,
        image_model = excluded.image_model,
+       script_model = excluded.script_model,
+       smart_model = excluded.smart_model,
        requesty_key_encrypted = excluded.requesty_key_encrypted,
        requesty_key_hint = excluded.requesty_key_hint,
        openrouter_key_encrypted = excluded.openrouter_key_encrypted,
@@ -203,6 +222,8 @@ export async function handleUpdateAiConfig(env, body = {}) {
       default_model,
       image_enhance_model,
       image_model,
+      script_model,
+      smart_model,
       requesty_key_encrypted,
       requesty_key_hint,
       openrouter_key_encrypted,
@@ -211,7 +232,7 @@ export async function handleUpdateAiConfig(env, body = {}) {
     .run();
 
   const updated = await env.DB.prepare(
-    `SELECT id, provider, base_url, default_model, image_enhance_model, image_model,
+    `SELECT id, provider, base_url, default_model, image_enhance_model, image_model, script_model, smart_model,
             requesty_key_encrypted, requesty_key_hint,
             openrouter_key_encrypted, openrouter_key_hint,
             updated_at

@@ -198,7 +198,8 @@ export async function handleGenerateScript(env, body) {
     loadManagedLlmAccounts(env),
   ]);
 
-  const requestedModel = String(body?.model_name || promptConfig?.model_name || aiConfig.default_model || "").trim();
+  const routedScriptModel = String(aiConfig.script_model || "").trim();
+  const requestedModel = String(body?.model_name || promptConfig?.model_name || routedScriptModel || aiConfig.default_model || "").trim();
   const preferredProvider = String(aiConfig.provider || "openrouter").trim().toLowerCase();
 
   // Xây danh sách candidate theo thứ tự ưu tiên (chỉ OpenRouter / FreeModel, đã gỡ Requesty):
@@ -214,7 +215,7 @@ export async function handleGenerateScript(env, body) {
           ? DEFAULT_FREEMODEL_BASE_URL
           : DEFAULT_OPENROUTER_BASE_URL),
       apiKey: acc.api_key,
-      model: String(acc.default_model || requestedModel || "").trim(),
+      model: String(body?.model_name || routedScriptModel || acc.default_model || requestedModel || "").trim(),
     }));
 
   // 2) Fallback về key đơn OpenRouter trong ai_config hoặc env secret nếu llm_accounts chưa có TK nào

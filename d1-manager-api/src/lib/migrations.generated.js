@@ -149,5 +149,12 @@ export const SQL_MIGRATIONS = [
       "ALTER TABLE ai_learnings ADD COLUMN update_count INTEGER NOT NULL DEFAULT 0",
       "ALTER TABLE ai_learnings ADD COLUMN history_json TEXT NOT NULL DEFAULT '[]'"
     ]
+  },
+  {
+    "name": "0022_ai_config_model_routing.sql",
+    "statements": [
+      "ALTER TABLE ai_config ADD COLUMN script_model TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE ai_config ADD COLUMN smart_model TEXT NOT NULL DEFAULT ''"
+    ]
   }
 ];

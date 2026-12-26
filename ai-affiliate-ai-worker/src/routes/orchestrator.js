@@ -68,7 +68,7 @@ async function resolveLlm(env) {
     return {
       apiKey: acc.api_key,
       baseUrl: String(acc.base_url || DEFAULT_OPENROUTER_BASE_URL).trim().replace(/\/+$/, ""),
-      model: String(acc.default_model || aiConfig?.default_model || DEFAULT_OPENROUTER_MODEL).trim(),
+      model: String(aiConfig?.smart_model || acc.default_model || aiConfig?.default_model || DEFAULT_OPENROUTER_MODEL).trim(),
     };
   }
   const fallbackKey = String(aiConfig?.openrouter_api_key || env?.OPENROUTER_API_KEY || "").trim();
@@ -76,7 +76,7 @@ async function resolveLlm(env) {
     return {
       apiKey: fallbackKey,
       baseUrl: String(aiConfig?.base_url || DEFAULT_OPENROUTER_BASE_URL).trim().replace(/\/+$/, ""),
-      model: String(aiConfig?.default_model || DEFAULT_OPENROUTER_MODEL).trim(),
+      model: String(aiConfig?.smart_model || aiConfig?.default_model || DEFAULT_OPENROUTER_MODEL).trim(),
     };
   }
   return null;

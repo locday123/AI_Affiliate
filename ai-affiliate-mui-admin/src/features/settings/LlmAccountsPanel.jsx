@@ -43,13 +43,24 @@ export default function LlmAccountsPanel({ active, onNotify }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [showKey, setShowKey] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [routing, setRouting] = useState({ script_model: "", smart_model: "" });
+  const [savingRouting, setSavingRouting] = useState(false);
 
   const loadAccounts = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const res = await d1Api.listLlmAccounts();
+      const [res, cfgRes] = await Promise.all([
+        d1Api.listLlmAccounts(),
+        d1Api.getAiConfig().catch(() => null),
+      ]);
       setAccounts(Array.isArray(res?.data) ? res.data : []);
+      if (cfgRes?.data) {
+        setRouting({
+          script_model: String(cfgRes.data.script_model || ""),
+          smart_model: String(cfgRes.data.smart_model || ""),
+        });
+      }
     } catch (err) {
       setError(err?.message || "Không tải được danh sách tài khoản LLM.");
     } finally {
@@ -115,6 +126,22 @@ export default function LlmAccountsPanel({ active, onNotify }) {
       await loadAccounts();
     } catch (err) {
       setError(err?.message || "Cập nhật trạng thái thất bại.");
+    }
+  };
+
+  const handleSaveRouting = async () => {
+    setSavingRouting(true);
+    setError("");
+    try {
+      await d1Api.updateAiConfig({
+        script_model: routing.script_model.trim(),
+        smart_model: routing.smart_model.trim(),
+      });
+      onNotify?.("Đã lưu định tuyến model 2 tầng vào D1!", "success");
+    } catch (err) {
+      setError(err?.message || "Lưu định tuyến model thất bại.");
+    } finally {
+      setSavingRouting(false);
     }
   };
 
@@ -349,6 +376,55 @@ export default function LlmAccountsPanel({ active, onNotify }) {
               disabled={saving}
             >
               {editing ? "Cập nhật TK" : "Thêm tài khoản"}
+            </Button>
+          </Stack>
+        </Stack>
+      </Box>
+
+      {/* Định tuyến model 2 tầng */}
+      <Box
+        sx={{
+          p: 1.75,
+          border: 1,
+          borderColor: "divider",
+          borderRadius: 2,
+          bgcolor: "background.default",
+        }}
+      >
+        <Typography variant="caption" fontWeight={700} display="block" mb={0.5}>
+          ĐỊNH TUYẾN MODEL (2 TẦNG — TỐI ƯU CHẤT LƯỢNG & CHI PHÍ)
+        </Typography>
+        <Typography variant="caption" color="text.secondary" display="block" mb={1.25}>
+          Tavily Enrich vẫn chạy model mặc định (nhanh & rẻ). Điền 2 ô dưới nếu muốn ưu tiên model mạnh hơn
+          riêng cho Viết kịch bản và AI Orchestrator / Tự học (để trống = dùng model mặc định của tài khoản).
+        </Typography>
+        <Stack spacing={1.25}>
+          <TextField
+            label="Model viết kịch bản (script_model)"
+            size="small"
+            fullWidth
+            value={routing.script_model}
+            onChange={(e) => setRouting((r) => ({ ...r, script_model: e.target.value }))}
+            placeholder="Để trống = dùng mặc định | VD: google/gemini-2.5-flash hoặc anthropic/claude-3.5-sonnet"
+          />
+          <TextField
+            label="Model Orchestrator & Tự học (smart_model)"
+            size="small"
+            fullWidth
+            value={routing.smart_model}
+            onChange={(e) => setRouting((r) => ({ ...r, smart_model: e.target.value }))}
+            placeholder="Để trống = dùng mặc định | VD: google/gemini-2.5-pro hoặc openai/gpt-4o"
+          />
+          <Stack direction="row" justifyContent="flex-end">
+            <Button
+              size="small"
+              variant="outlined"
+              color="info"
+              startIcon={savingRouting ? <CircularProgress size={14} color="inherit" /> : null}
+              onClick={handleSaveRouting}
+              disabled={savingRouting}
+            >
+              {savingRouting ? "Đang lưu..." : "Lưu định tuyến model"}
             </Button>
           </Stack>
         </Stack>
