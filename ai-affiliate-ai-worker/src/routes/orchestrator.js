@@ -695,7 +695,8 @@ async function runOrchestrateCore(env, body, emit = () => {}) {
 
   const permsMap = await loadAiPermissionsMap(env);
   let finalReply = "";
-  let useIncludeReasoning = true;
+  const isCfGateway = String(llm.baseUrl || "").includes("gateway.ai.cloudflare.com");
+  let useIncludeReasoning = !isCfGateway;
 
   for (let round = 0; round < 8; round++) {
     emit("status", {
@@ -712,31 +713,34 @@ async function runOrchestrateCore(env, body, emit = () => {}) {
       ...(withReasoning ? { include_reasoning: true } : {}),
     });
 
+    const llmHeaders = {
+      Authorization: `Bearer ${llm.apiKey}`,
+      "Content-Type": "application/json",
+      "X-Title": "AI Affiliate Orchestrator",
+      ...(isCfGateway
+        ? { "cf-aig-authorization": `Bearer ${String(env?.CF_AIG_TOKEN || llm.apiKey || "").trim()}` }
+        : {}),
+    };
+
     let res = await fetch(`${llm.baseUrl}/chat/completions`, {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${llm.apiKey}`,
-        "Content-Type": "application/json",
-        "X-Title": "AI Affiliate Orchestrator",
-        ...(String(llm.baseUrl || "").includes("gateway.ai.cloudflare.com")
-          ? { "cf-aig-authorization": `Bearer ${String(env?.CF_AIG_TOKEN || llm.apiKey || "").trim()}` }
-          : {}),
-      },
+      headers: llmHeaders,
       body: JSON.stringify(buildBody(useIncludeReasoning)),
     });
 
     let payload = await res.json().catch(() => ({}));
 
     // Nếu provider không chấp nhận include_reasoning thì thử lại ngay không kèm cờ này
-    if (!res.ok && useIncludeReasoning && res.status === 400 && /reasoning/i.test(String(payload?.error?.message || ""))) {
+    const retryErrText = String(
+      payload?.error?.message ||
+      (Array.isArray(payload) ? payload?.[0]?.error?.message || payload?.[0]?.message : "") ||
+      ""
+    );
+    if (!res.ok && useIncludeReasoning && res.status === 400 && /reasoning/i.test(retryErrText)) {
       useIncludeReasoning = false;
       res = await fetch(`${llm.baseUrl}/chat/completions`, {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${llm.apiKey}`,
-          "Content-Type": "application/json",
-          "X-Title": "AI Affiliate Orchestrator",
-        },
+        headers: llmHeaders,
         body: JSON.stringify(buildBody(false)),
       });
       payload = await res.json().catch(() => ({}));
