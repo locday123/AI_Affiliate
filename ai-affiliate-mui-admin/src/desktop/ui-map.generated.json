@@ -1,0 +1,132 @@
+{
+  "generated_at": "2026-12-27T19:30:56.968Z",
+  "shell": "DesktopApp (Desktop OS UI)",
+  "tabs": [
+    {
+      "name": "DashboardTab",
+      "path": "src/features/dashboard/DashboardTab.jsx"
+    },
+    {
+      "name": "HashtagsTab",
+      "path": "src/features/hashtags/HashtagsTab.jsx"
+    },
+    {
+      "name": "LogsTab",
+      "path": "src/features/logs/LogsTab.jsx"
+    },
+    {
+      "name": "ProductsTab",
+      "path": "src/features/products/ProductsTab.jsx"
+    },
+    {
+      "name": "PromptsTab",
+      "path": "src/features/prompts/PromptsTab.jsx"
+    },
+    {
+      "name": "VideosTab",
+      "path": "src/features/videos/VideosTab.jsx"
+    }
+  ],
+  "settings_panels": [
+    {
+      "name": "AiConfigDialog",
+      "path": "src/features/settings/AiConfigDialog.jsx"
+    },
+    {
+      "name": "AiLearningsPanel",
+      "path": "src/features/settings/AiLearningsPanel.jsx"
+    },
+    {
+      "name": "AiPermissionsPanel",
+      "path": "src/features/settings/AiPermissionsPanel.jsx"
+    },
+    {
+      "name": "CfAccountsPanel",
+      "path": "src/features/settings/CfAccountsPanel.jsx"
+    },
+    {
+      "name": "ElevenLabsAccountsPanel",
+      "path": "src/features/settings/ElevenLabsAccountsPanel.jsx"
+    },
+    {
+      "name": "LlmAccountsPanel",
+      "path": "src/features/settings/LlmAccountsPanel.jsx"
+    },
+    {
+      "name": "RuleCoachChat",
+      "path": "src/features/settings/RuleCoachChat.jsx"
+    },
+    {
+      "name": "TavilyAccountsPanel",
+      "path": "src/features/settings/TavilyAccountsPanel.jsx"
+    },
+    {
+      "name": "TavilyConfigSection",
+      "path": "src/features/settings/TavilyConfigSection.jsx"
+    },
+    {
+      "name": "VersionsButton",
+      "path": "src/features/settings/VersionsButton.jsx"
+    }
+  ],
+  "desktop_modules": [
+    {
+      "name": "DesktopApp",
+      "path": "src/desktop/DesktopApp.jsx"
+    },
+    {
+      "name": "AiStudioWindow",
+      "path": "src/desktop/components/AiStudioWindow.jsx"
+    },
+    {
+      "name": "ExplorerIcons",
+      "path": "src/desktop/components/ExplorerIcons.jsx"
+    },
+    {
+      "name": "ExplorerWindow",
+      "path": "src/desktop/components/ExplorerWindow.jsx"
+    },
+    {
+      "name": "FloatingWindows",
+      "path": "src/desktop/components/FloatingWindows.jsx"
+    },
+    {
+      "name": "Overlays",
+      "path": "src/desktop/components/Overlays.jsx"
+    },
+    {
+      "name": "Taskbar",
+      "path": "src/desktop/components/Taskbar.jsx"
+    },
+    {
+      "name": "constants",
+      "path": "src/desktop/constants.js"
+    },
+    {
+      "name": "FileViewerModal",
+      "path": "src/desktop/modals/FileViewerModal.jsx"
+    },
+    {
+      "name": "PromptPickerModal",
+      "path": "src/desktop/modals/PromptPickerModal.jsx"
+    },
+    {
+      "name": "ScheduleScriptModal",
+      "path": "src/desktop/modals/ScheduleScriptModal.jsx"
+    },
+    {
+      "name": "buildFileSystem",
+      "path": "src/desktop/utils/buildFileSystem.js"
+    },
+    {
+      "name": "desktopHelpers",
+      "path": "src/desktop/utils/desktopHelpers.js"
+    }
+  ],
+  "services": [
+    "src/services/aiApi.js",
+    "src/services/config.js",
+    "src/services/d1Api.js",
+    "src/services/productEnrich.js"
+  ]
+}

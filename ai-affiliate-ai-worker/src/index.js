@@ -24,7 +24,7 @@ function detectActiveProvider(env, aiConfig, llmCount = 0) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: applyCorsHeaders() });
     }
@@ -122,7 +122,7 @@ export default {
         return await handleChatLearningCoach(env, body);
       }
       if (path === "/api/ai/orchestrate") {
-        return await handleOrchestrate(env, body);
+        return await handleOrchestrate(env, body, ctx);
       }
       if (path === "/api/ai/qa-video") {
         return await handleQaVideo(env, body);

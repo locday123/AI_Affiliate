@@ -1,6 +1,6 @@
 import { jsonError, jsonOk } from "../lib/response.js";
 
-const ALLOWED_SCOPES = new Set(["global", "script", "enrich", "image", "voice"]);
+const ALLOWED_SCOPES = new Set(["global", "orchestrator", "script", "enrich", "image", "voice"]);
 const ALLOWED_STATUSES = new Set(["pending", "active", "rejected"]);
 const ALLOWED_SOURCES = new Set(["manual", "auto"]);
 const ALLOWED_CONF = new Set(["high", "medium", "low"]);

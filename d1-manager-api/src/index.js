@@ -18,6 +18,7 @@ import { handleGetAiUsageToday, handleLogAiUsage } from "./routes/aiUsage.js";
 import { handleGetAiConfig, handleInternalGetAiConfig, handleUpdateAiConfig } from "./routes/aiConfig.js";
 import { handleGetTavilyConfig, handleUpdateTavilyConfig } from "./routes/tavilyConfig.js";
 import { handleCreateDecisionLog, handleListDecisionLogs } from "./routes/decisionLogs.js";
+import { handleGetSystemMap, handleSaveUiSystemMap } from "./routes/systemMap.js";
 import { handleBulkUpdateAiPermissions, handleListAiPermissions, handleUpdateAiPermission } from "./routes/aiPermissions.js";
 import {
   handleCreateAiLearning,
@@ -303,6 +304,15 @@ export default {
       if (aiPermMatch && (request.method === "PUT" || request.method === "PATCH")) {
         const body = await request.json();
         return handleUpdateAiPermission(env, aiPermMatch[1], body);
+      }
+
+      // Bản đồ hệ thống động (auto-scan D1 schema, prompts, permissions, UI map)
+      if (path === "/api/system-map" && request.method === "GET") {
+        return handleGetSystemMap(env);
+      }
+      if (path === "/api/system-map/ui" && request.method === "POST") {
+        const body = await request.json();
+        return handleSaveUiSystemMap(env, body);
       }
 
       // Nhật ký quyết định chung (AI & Người dùng): GET / POST /api/ai-decision-logs

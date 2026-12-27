@@ -450,6 +450,19 @@ const ORCHESTRATOR_TOOLS = [
   {
     type: "function",
     function: {
+      name: "get_system_map",
+      description: "Quét trực tiếp bản đồ toàn hệ thống từ D1 (tất cả bảng, cột, số dòng, prompts active, ai_permissions, cấu hình LLM an toàn và cấu trúc web/UI). Đặt refresh=true để quét mới bỏ cache.",
+      parameters: {
+        type: "object",
+        properties: {
+          refresh: { type: "boolean", description: "true để quét lại mới hoàn toàn từ D1" },
+        },
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "get_decision_logs",
       description: "Đọc nhật ký quyết định chung (AI & Người dùng) gần đây từ D1 ai_decision_logs.",
       parameters: {
@@ -613,7 +626,7 @@ NGUYÊN TẮC BẮT BUỘC:
 4d. Phân biệt Cập nhật tại chỗ vs Tạo phiên bản mới: khi người dùng nói "không tạo thêm", "chỉ cập nhật", "ghi đè bản cũ" -> gọi \`update_prompt_inplace\` để sửa thẳng vào bản ID đang active (không tăng v2/v3). Chỉ gọi \`propose_publish_prompt\` khi người dùng muốn lưu thêm phiên bản lịch sử mới.
 4c. TỰ ĐỘNG DÙNG LẠI Prompt & Quy tắc có sẵn (KHÔNG tạo mới trùng lặp): trước khi tạo/sửa bất kỳ prompt hay quy tắc nào, BẮT BUỘC gọi \`list_prompts\` (cho prompt) hoặc \`list_rules\` (cho quy tắc). Nếu đã có prompt_key cùng mục đích (VD: \`script_hook_cta\`, \`image_product_studio\`, \`product_enrich\`), phải dùng đúng key đó. Nếu đã có quy tắc cùng scope/chủ đề, phải gọi \`propose_update_rule\` vào đúng ID cũ thay vì \`propose_create_rule\`. Chỉ tạo mới khi trong kho thật sự chưa có mục nào phù hợp.
 4b. Tôn trọng điều khiển lai (Hybrid Control): nếu sản phẩm có \`locked_by_user = 1\` hoặc video có \`manual_override = 1\`, đó là mục người dùng đang tự quản lý bằng tay — KHÔNG đề xuất tự ý ghi đè.
-5. Bảng \`ai_learnings\` là quy tắc cũ (legacy): chỉ gọi \`list_rules\` / \`propose_*_rule\` khi người dùng nói rõ về quy tắc cũ / mã #id.
+5. Bảng \`ai_learnings\` là **bộ nhớ dài hạn đang sống** của bạn (tự động nạp vào system prompt trước mỗi lệnh và tự đúc kết sau mỗi lệnh). Luôn tuân thủ các bài học trong phần BỘ NHỚ TỰ HỌC bên dưới; chủ động gọi \`list_rules\` / \`propose_*_rule\` khi người dùng sửa lưng hoặc dặn quy tắc mới dài hạn.
 6. Thực thi đúng theo bảng quyền \`ai_permissions\`: tool ở chế độ \`auto\` sẽ chạy thẳng vào D1, tool ở chế độ \`propose\` sẽ tạo Thẻ đề xuất chờ người dùng duyệt. Trả lời bằng tiếng Việt ngắn gọn, rõ ràng, thực tế.`;
 
 async function fetchGroupedPrompts(env) {
@@ -644,6 +657,229 @@ async function fetchAllRules(env) {
   return Array.isArray(res?.data) ? res.data : [];
 }
 
+const CONF_RANK = { high: 3, medium: 2, low: 1 };
+
+let _systemMapCache = null;
+let _systemMapCacheAt = 0;
+
+async function loadSystemMap(env, forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && _systemMapCache && now - _systemMapCacheAt < 60000) {
+    return _systemMapCache;
+  }
+  const res = await d1Fetch(env, "/api/system-map").then((r) => r.json()).catch(() => null);
+  const data = res?.data || null;
+  if (data) {
+    _systemMapCache = data;
+    _systemMapCacheAt = now;
+  }
+  return data;
+}
+
+function formatSystemMapForPrompt(map) {
+  if (!map || !Array.isArray(map.tables)) return "";
+  const lines = [];
+  const tblLines = map.tables.map(
+    (t) => `  - ${t.name} (${t.rows} dòng): ${(t.columns || []).slice(0, 18).join(", ")}`
+  );
+  lines.push("BẢNG D1 (quét trực tiếp từ database):\n" + tblLines.join("\n"));
+
+  if (Array.isArray(map.active_prompts) && map.active_prompts.length > 0) {
+    lines.push(
+      "PROMPTS ACTIVE: " +
+        map.active_prompts.map((p) => `${p.prompt_key}(v${p.version || 1})`).join(", ")
+    );
+  }
+  if (map.ai_config) {
+    lines.push(
+      `CHẾ ĐỘ HIỆN TẠI: autopilot=${map.ai_config.autopilot_mode || "hybrid"}, default_model=${map.ai_config.default_model || "(trống)"}`
+    );
+  }
+  if (Array.isArray(map.ui_map?.tabs) && map.ui_map.tabs.length > 0) {
+    lines.push(
+      "CẤU TRÚC WEB/UI: " +
+        map.ui_map.tabs.map((t) => t.name).join(", ") +
+        (Array.isArray(map.ui_map.settings_panels)
+          ? " | Cài đặt: " + map.ui_map.settings_panels.map((p) => p.name).join(", ")
+          : "")
+    );
+  }
+  return "BẢN ĐỒ HỆ THỐNG SỐNG (tự động cập nhật, không cần nhớ cứng):\n" + lines.join("\n");
+}
+
+async function buildMemoryBlock(env, getRulesFn) {
+  const [rules, logsRes, sysMap] = await Promise.all([
+    getRulesFn().catch(() => []),
+    d1Fetch(env, "/api/ai-decision-logs?limit=8").then((r) => r.json()).catch(() => ({ data: [] })),
+    loadSystemMap(env, false).catch(() => null),
+  ]);
+
+  const activeRules = (Array.isArray(rules) ? rules : [])
+    .filter((r) => String(r?.status || "") === "active" && String(r?.rule_text || "").trim())
+    .sort((a, b) => {
+      const ca = CONF_RANK[String(a?.confidence || "medium")] || 1;
+      const cb = CONF_RANK[String(b?.confidence || "medium")] || 1;
+      if (cb !== ca) return cb - ca;
+      const ua = Number(a?.update_count || 0);
+      const ub = Number(b?.update_count || 0);
+      if (ub !== ua) return ub - ua;
+      return Number(b?.id || 0) - Number(a?.id || 0);
+    })
+    .slice(0, 20);
+
+  const recentLogs = Array.isArray(logsRes?.data) ? logsRes.data.slice(0, 8) : [];
+
+  const parts = [];
+  const sysText = formatSystemMapForPrompt(sysMap);
+  if (sysText) parts.push(sysText);
+  if (activeRules.length > 0) {
+    const lines = activeRules.map(
+      (r) => `- [#${r.id} | ${r.scope || "global"} | ${r.confidence || "medium"}] ${String(r.rule_text).trim()}`
+    );
+    parts.push("BỘ NHỚ TỰ HỌC (các quy tắc/sở thích đã học từ lệnh trước — bắt buộc áp dụng):\n" + lines.join("\n"));
+  }
+  if (recentLogs.length > 0) {
+    const logLines = recentLogs.map(
+      (l) => `- [${l.actor || "system"} | ${l.action || ""}${l.status && l.status !== "ok" ? ` | ${l.status}` : ""}] ${String(l.summary || l.detail || "").slice(0, 140)}`
+    );
+    parts.push("HOẠT ĐỘNG GẦN ĐÂY (ai_decision_logs — tránh lặp lại lỗi cũ):\n" + logLines.join("\n"));
+  }
+  return parts.length > 0 ? "\n\n" + parts.join("\n\n") : "";
+}
+
+async function autoLearnAfterTurn(env, llm, { userMsg, finalReply, toolTrace, activeRules }) {
+  try {
+    const cleanUser = String(userMsg || "").trim();
+    if (cleanUser.length < 8) return;
+    if (!llm?.apiKey || !llm?.baseUrl || !llm?.model) return;
+
+    const toolSummary = (Array.isArray(toolTrace) ? toolTrace : [])
+      .slice(-8)
+      .map((t) => `${t?.name || "tool"}:${t?.ok === false ? "ERR(" + String(t?.error || "").slice(0, 80) + ")" : "ok"}`)
+      .join(", ");
+
+    const existingList = (Array.isArray(activeRules) ? activeRules : [])
+      .filter((r) => String(r?.status || "") === "active")
+      .slice(0, 20)
+      .map((r) => `#${r.id} [${r.scope}]: ${String(r.rule_text || "").slice(0, 120)}`)
+      .join("\n");
+
+    const reflectPrompt = `Bạn là bộ lọc trí nhớ tự học cho AI Orchestrator. Hãy xem lượt hội thoại vừa xong và CHỈ rút ra quy tắc/sở thích/bài học THẬT SỰ MỚI, tái sử dụng được cho các lệnh sau (tối đa 2 mục).
+KHÔNG lưu: lời chào, câu hỏi thông thường, dữ liệu tạm thời của 1 lần tra cứu, hoặc điều đã có sẵn trong danh sách bên dưới.
+Chỉ trả về đúng 1 JSON object hợp lệ dạng:
+{"learnings":[{"scope":"orchestrator|global|script|enrich|image|voice","rule_text":"Câu quy tắc ngắn gọn, cụ thể, tiếng Việt","confidence":"low|medium|high","reason":"Vì sao đáng nhớ"}]}
+Nếu không có bài học mới, trả về {"learnings":[]}.
+
+CÁC QUY TẮC ĐÃ CÓ:
+${existingList || "(chưa có)"}
+
+LƯỢT VỪA XONG:
+- Người dùng: ${cleanUser.slice(0, 600)}
+- Tool đã chạy: ${toolSummary || "(không có)"}
+- AI trả lời: ${String(finalReply || "").slice(0, 500)}`;
+
+    const isCfGateway = String(llm.baseUrl || "").includes("gateway.ai.cloudflare.com");
+    const headers = {
+      Authorization: `Bearer ${llm.apiKey}`,
+      "Content-Type": "application/json",
+      "X-Title": "AI Affiliate Auto-Learn",
+      ...(isCfGateway
+        ? { "cf-aig-authorization": `Bearer ${String(env?.CF_AIG_TOKEN || llm.apiKey || "").trim()}` }
+        : {}),
+    };
+
+    const res = await fetch(`${llm.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model: llm.model,
+        messages: [{ role: "user", content: reflectPrompt }],
+        temperature: 0.1,
+        max_tokens: 450,
+      }),
+    });
+    if (!res.ok) return;
+    const data = await res.json().catch(() => ({}));
+    const raw = String(data?.choices?.[0]?.message?.content || "").trim();
+    const jsonMatch = raw.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) return;
+    const parsed = JSON.parse(jsonMatch[0]);
+    const items = Array.isArray(parsed?.learnings) ? parsed.learnings.slice(0, 2) : [];
+    if (!items.length) return;
+
+    const allowedScopes = new Set(["global", "orchestrator", "script", "enrich", "image", "voice"]);
+    const allowedConf = new Set(["low", "medium", "high"]);
+    const pool = Array.isArray(activeRules) ? activeRules.filter((r) => String(r?.status || "") === "active") : [];
+
+    for (const item of items) {
+      const ruleText = String(item?.rule_text || "").trim();
+      if (ruleText.length < 10) continue;
+      const scope = allowedScopes.has(String(item?.scope || "").toLowerCase())
+        ? String(item.scope).toLowerCase()
+        : "orchestrator";
+      const confidence = allowedConf.has(String(item?.confidence || "").toLowerCase())
+        ? String(item.confidence).toLowerCase()
+        : "medium";
+      const reason = String(item?.reason || "Tự học từ lệnh Orchestrator").trim();
+
+      const dup = pool.find((r) => computeWordOverlap(r.rule_text || "", ruleText) >= 0.55);
+      if (dup) {
+        const nextConf = dup.confidence === "low" ? "medium" : "high";
+        await d1Fetch(env, `/api/ai-learnings/${dup.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            confidence: nextConf,
+            note: `Củng cố tự động: ${reason}`,
+            bump_update_count: true,
+          }),
+        }).catch(() => {});
+        await d1Fetch(env, "/api/ai-decision-logs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            actor: "ai_auto_learn",
+            action: "merge_learning",
+            entity_type: "ai_learning",
+            entity_id: String(dup.id),
+            status: "ok",
+            summary: `Củng cố bài học #${dup.id} → ${nextConf}: ${String(dup.rule_text || "").slice(0, 100)}`,
+          }),
+        }).catch(() => {});
+      } else {
+        const created = await d1Fetch(env, "/api/ai-learnings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            scope,
+            rule_text: ruleText,
+            source: "auto",
+            status: "active",
+            confidence,
+            note: reason,
+          }),
+        }).then((r) => r.json()).catch(() => null);
+        const newId = created?.data?.id;
+        pool.push({ id: newId || 0, scope, rule_text: ruleText, status: "active", confidence });
+        await d1Fetch(env, "/api/ai-decision-logs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            actor: "ai_auto_learn",
+            action: "create_learning",
+            entity_type: "ai_learning",
+            entity_id: newId ? String(newId) : "",
+            status: "ok",
+            summary: `Tự học mới [${scope}]: ${ruleText.slice(0, 120)}`,
+          }),
+        }).catch(() => {});
+      }
+    }
+  } catch {
+    // Im lặng để không ảnh hưởng trải nghiệm chat chính
+  }
+}
+
 /**
  * POST /api/ai/orchestrate
  * AI Orchestrator hợp nhất dùng Tool Calling (max 4 vòng lặp đọc + tạo danh sách đề xuất đã validate).
@@ -662,7 +898,7 @@ function extractReasoningText(msg) {
   return "";
 }
 
-async function runOrchestrateCore(env, body, emit = () => {}) {
+async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
   const startedAt = Date.now();
   const llm = await resolveLlm(env);
   if (!llm) {
@@ -682,7 +918,6 @@ async function runOrchestrateCore(env, body, emit = () => {}) {
     throw Object.assign(new Error("Vui lòng nhập nội dung yêu cầu."), { status: 400 });
   }
 
-  const messages = [{ role: "system", content: SYSTEM_PROMPT }, ...history];
   const toolTrace = [];
   const reasoningLog = [];
   const proposals = [];
@@ -692,6 +927,9 @@ async function runOrchestrateCore(env, body, emit = () => {}) {
     if (!cachedRules) cachedRules = await fetchAllRules(env);
     return cachedRules;
   };
+
+  const memoryBlock = await buildMemoryBlock(env, getRules);
+  const messages = [{ role: "system", content: SYSTEM_PROMPT + memoryBlock }, ...history];
 
   const permsMap = await loadAiPermissionsMap(env);
   let finalReply = "";
@@ -1168,6 +1406,15 @@ async function runOrchestrateCore(env, body, emit = () => {}) {
             traceSummary = `Đã cập nhật trực tiếp Prompt #${pid} (${Object.keys(patch).join(", ")})`;
             toolOutput = { ok: true, executed_mode: "auto", updated };
           }
+        }
+      }
+      else if (fnName === "get_system_map") {
+        const refresh = Boolean(args?.refresh);
+        const sysMap = await loadSystemMap(env, refresh);
+        if (!sysMap) {
+          toolResult = { ok: false, error: "Không thể quét system map (kiểm tra đã deploy d1-manager-api mới chưa)." };
+        } else {
+          toolResult = { ok: true, ...sysMap };
         }
       }
       else if (fnName === "get_decision_logs") {
@@ -1655,12 +1902,32 @@ async function runOrchestrateCore(env, body, emit = () => {}) {
     }
   }
 
+  const resolvedReply =
+    finalReply ||
+    (proposals.length > 0
+      ? `Mình đã kiểm tra dữ liệu thật và chuẩn bị ${proposals.length} đề xuất bên dưới để bạn duyệt áp dụng.`
+      : "Mình đã kiểm tra xong.");
+
+  // Tự học ngầm sau mỗi lệnh (không làm chậm phản hồi chat)
+  const lastUserMsg = [...history].reverse().find((m) => m.role === "user")?.content || "";
+  if (lastUserMsg) {
+    const learnPromise = getRules()
+      .then((allRules) =>
+        autoLearnAfterTurn(env, llm, {
+          userMsg: lastUserMsg,
+          finalReply: resolvedReply,
+          toolTrace,
+          activeRules: allRules,
+        })
+      )
+      .catch(() => {});
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(learnPromise);
+    }
+  }
+
   return {
-    reply:
-      finalReply ||
-      (proposals.length > 0
-        ? `Mình đã kiểm tra dữ liệu thật và chuẩn bị ${proposals.length} đề xuất bên dưới để bạn duyệt áp dụng.`
-        : "Mình đã kiểm tra xong."),
+    reply: resolvedReply,
     proposals,
     clarify_options: [],
     tool_trace: toolTrace,
@@ -1675,10 +1942,10 @@ async function runOrchestrateCore(env, body, emit = () => {}) {
  * - stream: true → SSE realtime (status, reasoning, tool_start, tool_done, done, error)
  * - mặc định → JSON thường tương thích ngược
  */
-export async function handleOrchestrate(env, body = {}) {
+export async function handleOrchestrate(env, body = {}, ctx = null) {
   if (!body?.stream) {
     try {
-      const result = await runOrchestrateCore(env, body);
+      const result = await runOrchestrateCore(env, body, () => {}, ctx);
       return jsonOk(result);
     } catch (err) {
       return jsonError(err?.message || "Lỗi xử lý AI Orchestrator", err?.status || 500);
@@ -1694,7 +1961,7 @@ export async function handleOrchestrate(env, body = {}) {
         } catch {}
       };
       try {
-        const result = await runOrchestrateCore(env, body, send);
+        const result = await runOrchestrateCore(env, body, send, ctx);
         send("done", result);
       } catch (err) {
         send("error", { error: err?.message || "Lỗi xử lý AI Orchestrator" });
