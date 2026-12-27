@@ -952,6 +952,7 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
 
   const permsMap = await loadAiPermissionsMap(env);
   let finalReply = "";
+  let emptyPromiseNudges = 0;
   const isCfGateway = String(llm.baseUrl || "").includes("gateway.ai.cloudflare.com");
   let useIncludeReasoning = !isCfGateway;
 
@@ -1043,7 +1044,22 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
     const toolCalls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
 
     if (!toolCalls.length) {
-      finalReply = String(msg.content || "").trim();
+      const candidate = String(msg.content || "").trim();
+      const isEmptyPromise =
+        emptyPromiseNudges < 2 &&
+        round < 6 &&
+        /(vui lòng chờ|chờ một chút|đợi một chút|đang thực hiện|sẽ thực hiện|sẽ gọi|sẽ truy vấn|sẽ kiểm tra|không phản hồi cho đến khi|blocking call)/i.test(candidate);
+      if (isEmptyPromise) {
+        emptyPromiseNudges += 1;
+        emit("status", { text: "Phát hiện AI chưa gọi tool thật — đang ép gọi tool trực tiếp...", round });
+        messages.push({ role: "assistant", content: candidate });
+        messages.push({
+          role: "user",
+          content: "HỆ THỐNG: Bạn CHƯA gọi bất kỳ tool nào trong lượt vừa rồi (chỉ viết văn bản). Hãy PHÁT tool_calls thật ngay bây giờ để thực hiện các bước bạn vừa nói, TUYỆT ĐỐI không viết 'vui lòng chờ' hay mô tả trước.",
+        });
+        continue;
+      }
+      finalReply = candidate;
       break;
     }
 
@@ -1343,25 +1359,32 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
                 }
               }
 
-              // Bước 4: gắn URL ảnh bền vững vào D1 (product_images / video_images)
+              // Bước 4: LUÔN lưu ảnh AI vào product_images (source='ai') để nằm đúng dưới sản phẩm
+              // (và nếu có video_id thì gắn thêm vào video_images mà không ghi đè cảnh cũ)
               let savedToTable = "";
               if (uploadedUrl) {
+                await callD1(env, `/api/products/${pid}/images`, {
+                  method: "POST",
+                  body: JSON.stringify({ image_url: uploadedUrl, source: "ai" }),
+                }).catch(() => {});
+                savedToTable = "product_images(source=ai)";
+
                 if (vid) {
                   await callD1(env, `/api/videos/${vid}`, {
                     method: "PATCH",
                     body: JSON.stringify({ image_status: "done" }),
                   }).catch(() => {});
-                  await callD1(env, "/api/video_images", {
-                    method: "POST",
-                    body: JSON.stringify({ video_id: vid, image_url: uploadedUrl }),
-                  }).catch(() => {});
-                  savedToTable = "video_images";
-                } else {
-                  await callD1(env, "/api/product_images", {
-                    method: "POST",
-                    body: JSON.stringify({ product_id: pid, image_url: uploadedUrl }),
-                  }).catch(() => {});
-                  savedToTable = "product_images";
+                  const existingVimgs = await callD1(env, `/api/videos/${vid}/images`).catch(() => []);
+                  const existingUrls = (Array.isArray(existingVimgs) ? existingVimgs : [])
+                    .map((x) => (typeof x === "string" ? x : x?.image_url || x?.url))
+                    .filter(Boolean);
+                  if (!existingUrls.includes(uploadedUrl)) {
+                    await callD1(env, `/api/videos/${vid}/images`, {
+                      method: "PUT",
+                      body: JSON.stringify({ images: [...existingUrls, uploadedUrl] }),
+                    }).catch(() => {});
+                  }
+                  savedToTable = "product_images(source=ai) + video_images";
                 }
               } else if (vid) {
                 await callD1(env, `/api/videos/${vid}`, {
