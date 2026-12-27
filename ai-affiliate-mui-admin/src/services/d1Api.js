@@ -151,6 +151,17 @@ export const d1Api = {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
+  // Quản lý phiên bản động cho bảng prompts (Single Source of Truth)
+  listPromptsGrouped: () => request("/api/prompts/grouped"),
+  publishPromptVersion: (payload) =>
+    request("/api/prompts/publish", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  activatePromptVersion: (id) =>
+    request(`/api/prompts/activate/${id}`, {
+      method: "POST",
+    }),
   // Bộ nhớ quy tắc tự học của AI (bảng ai_learnings trong D1)
   listAiLearnings: () => request("/api/ai-learnings"),
   createAiLearning: (payload) =>

@@ -53,7 +53,12 @@ import {
   handleListCfAccounts,
   handleUpdateCfAccount,
 } from "./routes/cfAccounts.js";
-import { handleActivePromptByKey } from "./routes/prompts.js";
+import {
+  handleActivePromptByKey,
+  handleActivatePromptVersion,
+  handleListPromptsGrouped,
+  handlePublishPromptVersion,
+} from "./routes/prompts.js";
 import { handleUploadAudioFromUrl, handleUploadImageFromUrl, handleUploadProductImage } from "./routes/upload.js";
 import {
   handleCreateSchedule,
@@ -88,7 +93,7 @@ export default {
         return jsonOk({
           service: "ai-affiliate-server",
           database: "ai_affiliate",
-          version: "v38",
+          version: "v39",
         });
       }
 
@@ -312,6 +317,19 @@ export default {
       if (path === "/api/crawler/products" && request.method === "POST") {
         const body = await request.json();
         return handleCrawlerUpsertProduct(env, body);
+      }
+
+      // Quản lý phiên bản động cho bảng prompts (Single Source of Truth)
+      if (path === "/api/prompts/grouped" && request.method === "GET") {
+        return handleListPromptsGrouped(env);
+      }
+      if (path === "/api/prompts/publish" && request.method === "POST") {
+        const body = await request.json();
+        return handlePublishPromptVersion(env, body);
+      }
+      const activatePromptMatch = path.match(/^\/api\/prompts\/activate\/(\d+)$/);
+      if (activatePromptMatch && request.method === "POST") {
+        return handleActivatePromptVersion(env, activatePromptMatch[1]);
       }
 
       // Lấy prompt đang active theo key

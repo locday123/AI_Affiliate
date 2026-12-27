@@ -2,7 +2,7 @@ import { jsonOk, jsonError } from "../lib/response.js";
 import { DEFAULT_OPENROUTER_BASE_URL, DEFAULT_FREEMODEL_BASE_URL } from "../config.js";
 import { loadAiConfig } from "../lib/aiConfig.js";
 import { loadManagedLlmAccounts } from "../lib/llmAccounts.js";
-import { formatLearningsBlock, loadActiveLearnings } from "../lib/aiLearnings.js";
+import { formatLearningsBlock, loadActiveLearnings, loadActivePromptByKey } from "../lib/aiLearnings.js";
 import { callOpenRouterScript } from "../providers/openrouter.js";
 
 function buildFallbackScript(product, hashtagsUsed, extra = {}) {
@@ -188,8 +188,12 @@ export async function handleGenerateScript(env, body) {
   }
 
   const hashtagsUsed = String(body?.hashtags_used || product?.hashtags_used || "").trim();
-  const promptConfig = body?.prompt && typeof body.prompt === "object" ? body.prompt : null;
+  let promptConfig = body?.prompt && typeof body.prompt === "object" ? body.prompt : null;
   const promptsList = Array.isArray(body?.prompts) ? body.prompts : [];
+  // 1 Action = 1 Prompt: nếu client không truyền prompt cụ thể, tự lấy bản script_hook_cta đang active trong D1
+  if (!promptConfig && promptsList.length === 0) {
+    promptConfig = await loadActivePromptByKey(env, "script_hook_cta");
+  }
   const builtPrompt = buildScriptPrompt(product, hashtagsUsed, promptConfig, promptsList);
 
   // Đọc cấu hình chung & danh sách tài khoản LLM đa TK từ D1

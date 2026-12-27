@@ -85,6 +85,11 @@ const DEFAULT_IMAGE_SYSTEM =
 const DEFAULT_IMAGE_TEMPLATE =
   "Place {{title}} ({{category}}) on a warm minimalist surface with natural morning light. Highlight: {{highlights}}. Vertical 9:16 composition suitable for TikTok affiliate cover.";
 
+function isEnrichPrompt(row) {
+  const key = String(row?.prompt_key || "").toLowerCase();
+  return key.includes("enrich") || key.includes("tavily");
+}
+
 function isImagePrompt(row) {
   const key = String(row?.prompt_key || "").toLowerCase();
   const model = String(row?.model_name || "").toLowerCase();
@@ -458,6 +463,7 @@ export default function PromptsTab({
           {[
             { id: "all", label: "Tất cả" },
             { id: "script", label: "Kịch bản" },
+            { id: "enrich", label: "Tavily Enrich" },
             { id: "image", label: "Tạo ảnh AI" },
           ].map((pill) => (
             <Chip
@@ -566,8 +572,8 @@ export default function PromptsTab({
                           <AutoAwesomeOutlinedIcon sx={{ fontSize: "14px !important" }} />
                         )
                       }
-                      label={imgType ? "Tạo ảnh AI" : "Kịch bản"}
-                      color={imgType ? "secondary" : "primary"}
+                      label={imgType ? "Tạo ảnh AI" : isEnrichPrompt(row) ? "Tavily Enrich" : "Kịch bản"}
+                      color={imgType ? "secondary" : isEnrichPrompt(row) ? "warning" : "primary"}
                       variant="outlined"
                       sx={{ height: 22, fontSize: "0.7rem" }}
                     />

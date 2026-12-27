@@ -32,13 +32,19 @@ const COACH_SCOPE_LABELS = {
 };
 
 const QUICK_STARTERS = [
-  "Kiểm tra toàn bộ quy tắc đang có và xem có cặp nào cùng phạm vi đá nhau không",
-  "Cập nhật #32 bổ sung ưu tiên lấy review từ người dùng thực tế",
-  "Biên dịch toàn bộ quy tắc active của Kịch bản AI thành prompt script_hook_cta mới",
+  "Xem tất cả prompt đang active hiện tại trong D1",
+  "Cập nhật prompt script_hook_cta: viết ngắn gọn dưới 150 từ, Hook 3 giây đầu thật cuốn",
+  "Cập nhật prompt product_enrich: ưu tiên giá VNĐ và review từ người dùng thật",
 ];
 
 function proposalTitle(pr) {
-  if (pr.kind === "prompt") return `Xuất bản Prompt: ${pr.prompt_key}`;
+  if (pr.kind === "prompt") {
+    const verTxt = pr.next_version ? ` (v${pr.next_version})` : "";
+    return `Xuất bản Prompt: ${pr.prompt_key}${verTxt}`;
+  }
+  if (pr.kind === "prompt_activate") {
+    return `Rollback ${pr.prompt_key} → v${pr.version || 1}`;
+  }
   if (pr.kind === "tavily_config") return "Cập nhật cấu hình Tavily";
   if (pr.action === "update") return `Cập nhật #${pr.target_id || "?"}`;
   if (pr.action === "reject") return `Bỏ qua #${pr.target_id || "?"}`;
@@ -47,6 +53,7 @@ function proposalTitle(pr) {
 
 function proposalColor(pr) {
   if (pr.kind === "prompt") return "secondary";
+  if (pr.kind === "prompt_activate") return "info";
   if (pr.kind === "tavily_config") return "warning";
   if (pr.action === "update") return "info";
   if (pr.action === "reject") return "warning";
@@ -293,15 +300,21 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
 
   const executeSingleProposal = async (pr) => {
     if (pr.kind === "prompt") {
-      const res = await aiApi.compileLearningsPrompt({
-        scope: pr.prompt_key === "product_enrich" ? "enrich" : "script",
+      const res = await d1Api.publishPromptVersion({
         prompt_key: pr.prompt_key,
-        name: pr.name || "",
-        compiled_system_prompt: String(pr.system_prompt || "").trim(),
-        save: true,
+        name: pr.name || pr.prompt_key,
+        system_prompt: String(pr.system_prompt || "").trim(),
+        ...(pr.user_template !== undefined ? { user_template: pr.user_template } : {}),
       });
-      const ver = res?.data?.prompt?.version;
-      onNotify?.(`Đã xuất bản prompt "${pr.prompt_key}"${ver ? ` (v${ver})` : ""} vào D1!`, "success");
+      const ver = res?.data?.version || res?.data?.prompt?.version || pr.next_version;
+      onNotify?.(`Đã xuất bản prompt "${pr.prompt_key}"${ver ? ` (v${ver})` : ""} và tự kích hoạt trong D1!`, "success");
+      return;
+    }
+
+    if (pr.kind === "prompt_activate") {
+      if (!pr.target_id) throw new Error("Thiếu ID phiên bản prompt để rollback.");
+      await d1Api.activatePromptVersion(pr.target_id);
+      onNotify?.(`Đã rollback "${pr.prompt_key}" về v${pr.version || 1}!`, "success");
       return;
     }
 
@@ -567,7 +580,11 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
                               </Typography>
                             )}
 
-                            {pr.kind === "prompt" ? (
+                            {pr.kind === "prompt_activate" ? (
+                              <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "pre-line", display: "block", fontFamily: "monospace" }}>
+                                {String(pr.system_prompt || "").slice(0, 420)}{String(pr.system_prompt || "").length > 420 ? "..." : ""}
+                              </Typography>
+                            ) : pr.kind === "prompt" ? (
                               <TextField
                                 size="small"
                                 fullWidth
@@ -700,7 +717,7 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
               sendMessage();
             }
           }}
-          placeholder="Yêu cầu bất kỳ: cập nhật #32, gộp quy tắc trùng, quét mâu thuẫn, sửa tavily_config, xuất bản prompt mới..."
+          placeholder="Nhắn để AI tự đọc D1 & sửa prompt (VD: sửa prompt script_hook_cta ngắn gọn hơn, xem lịch sử product_enrich...)"
           disabled={sending}
         />
         <Button

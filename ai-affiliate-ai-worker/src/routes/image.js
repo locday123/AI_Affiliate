@@ -2,6 +2,7 @@ import { DEFAULT_CF_IMAGE_MODEL } from "../config.js";
 import { jsonOk, jsonError, jsonErrorWithMeta, arrayBufferToBase64 } from "../lib/response.js";
 import { aspectRatioToDimensions, fetchImageAsBlob, fetchImageAsDataUrl } from "../lib/media.js";
 import { loadAiConfig } from "../lib/aiConfig.js";
+import { formatLearningsBlock, loadActiveLearnings, loadActivePromptByKey } from "../lib/aiLearnings.js";
 import { loadManagedLlmAccounts } from "../lib/llmAccounts.js";
 import { loadManagedCfAccounts } from "../lib/cfAccounts.js";
 import { isFlux2Model, runCfWorkersAiRest, estimateCfNeurons, isCfQuotaError } from "../providers/workersAi.js";
@@ -70,14 +71,21 @@ export async function handleGenerateImage(env, body) {
 
   const product = body?.product && typeof body.product === "object" ? body.product : {};
   const script = body?.script && typeof body.script === "object" ? body.script : {};
-  const promptConfig = body?.prompt && typeof body.prompt === "object" ? body.prompt : null;
+  let promptConfig = body?.prompt && typeof body.prompt === "object" ? body.prompt : null;
+  // 1 Action = 1 Prompt: nếu client không truyền prompt cụ thể, tự lấy bản image_product_studio đang active trong D1
+  if (!promptConfig) {
+    promptConfig = await loadActivePromptByKey(env, "image_product_studio");
+  }
   const extraPrompt = String(body?.custom_prompt || "").trim();
   const referenceImageUrl = String(body?.reference_image_url || "").trim();
   const allowedRatios = new Set(["1:1", "4:5", "3:4", "4:3", "16:9", "9:16"]);
   const requestedRatio = String(body?.aspect_ratio || "9:16").trim();
   const aspectRatio = allowedRatios.has(requestedRatio) ? requestedRatio : "9:16";
 
-  const rawImagePrompt = buildFinalImagePrompt(product, script, promptConfig, extraPrompt);
+  const activeImageRules = await loadActiveLearnings(env, { scope: "image", productId: product?.id });
+  const imageRulesBlock = formatLearningsBlock(activeImageRules, "Style & rule constraints:");
+  const baseImagePrompt = buildFinalImagePrompt(product, script, promptConfig, extraPrompt);
+  const rawImagePrompt = imageRulesBlock ? `${baseImagePrompt}\n${imageRulesBlock}` : baseImagePrompt;
   const rawModeForEnhance = String(body?.account_mode || "auto").trim().toLowerCase();
   const shouldEnhancePrompt = body?.enhance_prompt !== false;
   const aiConfig = await loadAiConfig(env);

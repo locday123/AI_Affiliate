@@ -12,7 +12,7 @@ import PromptsTab from "../features/prompts/PromptsTab.jsx";
 import VideosTab from "../features/videos/VideosTab.jsx";
 import LogsTab from "../features/logs/LogsTab.jsx";
 import AiConfigDialog from "../features/settings/AiConfigDialog.jsx";
-import AiLearningsPanel from "../features/settings/AiLearningsPanel.jsx";
+import AiStudioWindow from "./components/AiStudioWindow.jsx";
 
 import {
   LS_OS_STYLE,
@@ -551,7 +551,18 @@ export default function DesktopApp() {
 
   const renderTabContent = (key) => {
     if (key === "dashboard") return <DashboardTab stats={dashboardStats} />;
-    if (key === "ai_studio") return <div style={{ padding: 16 }}><AiLearningsPanel active onNotify={notify} /></div>;
+    if (key === "ai_studio") {
+      return (
+        <AiStudioWindow
+          prompts={prompts}
+          onNotify={notify}
+          onRefreshData={loadAllData}
+          onCreatePrompt={async (payload) => { await d1Api.create("prompts", payload); notify("Đã thêm Prompt mới cho AI!"); await loadAllData(); }}
+          onUpdatePrompt={async (id, payload) => { await d1Api.update("prompts", id, payload); notify(`Đã cập nhật Prompt #${id}`); await loadAllData(); }}
+          onDeletePrompt={async (id) => { await d1Api.remove("prompts", id); notify(`Đã xóa Prompt #${id}`); await loadAllData(); }}
+        />
+      );
+    }
     if (key === "products") {
       return (
         <ProductsTab
