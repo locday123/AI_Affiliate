@@ -224,6 +224,21 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
         role: m.role,
         content: m.content,
       }));
+      const AUTO_WRITE_TOOLS = new Set([
+        "create_product",
+        "update_product",
+        "delete_product",
+        "toggle_product_ai",
+        "enrich_product",
+        "generate_script",
+        "generate_image",
+        "generate_voice",
+        "run_video_qa",
+        "delete_video",
+        "set_autopilot_mode",
+        "db_write_record",
+      ]);
+      let didAutoMutateDb = false;
       let finalData = null;
       await aiApi.orchestrateStream({ messages: apiMessages }, (evt) => {
         if (!evt || !evt.type) return;
@@ -241,6 +256,9 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
             steps: [...prev.steps, { tool: data?.tool || "tool", summary: data?.summary || data?.tool, done: false }],
           }));
         } else if (type === "tool_done") {
+          if (AUTO_WRITE_TOOLS.has(String(data?.tool || ""))) {
+            didAutoMutateDb = true;
+          }
           setLiveThinking((prev) => {
             const next = [...prev.steps];
             const idx = [...next].reverse().findIndex((s) => s.tool === data?.tool && !s.done);
@@ -259,6 +277,9 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
         }
       });
 
+      if (didAutoMutateDb) {
+        Promise.resolve(onApplied?.()).catch(() => {});
+      }
       if (finalData) {
         const d = finalData;
         const proposals = Array.isArray(d.proposals)
