@@ -18,6 +18,19 @@ function d1Fetch(env, path, options = {}) {
   return fetch(`${baseUrl}${path}`, options);
 }
 
+async function callD1(env, path, options = {}) {
+  const headers = {
+    ...(options.body ? { "Content-Type": "application/json" } : {}),
+    ...(options.headers || {}),
+  };
+  const res = await d1Fetch(env, path, { ...options, headers });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || (json && json.success === false)) {
+    throw new Error(json?.error || `D1 API lỗi HTTP ${res.status} (${path})`);
+  }
+  return json?.data ?? json;
+}
+
 const VALID_SCOPES = new Set(["global", "enrich", "script", "voice", "image"]);
 const ALLOWED_TAVILY_KEYS = new Set([
   "enabled",
@@ -263,6 +276,58 @@ const ORCHESTRATOR_TOOLS = [
           reason: { type: "string" },
         },
         required: ["id"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "get_decision_logs",
+      description: "Đọc nhật ký quyết định chung (AI & Người dùng) gần đây từ D1 ai_decision_logs.",
+      parameters: {
+        type: "object",
+        properties: {
+          limit: { type: "number", description: "Số dòng tối đa (mặc định 20)" },
+        },
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "create_product",
+      description: "Thêm sản phẩm mới vào bảng products trong D1 (tự chạy nếu ai_permissions.create_product='auto', hoặc tạo thẻ chờ duyệt nếu 'propose').",
+      parameters: {
+        type: "object",
+        properties: {
+          title: { type: "string", description: "Tên sản phẩm (bắt buộc)" },
+          category: { type: "string", description: "Ngành hàng (VD: Gia dụng, Công nghệ, Mỹ phẩm)" },
+          price: { type: "number", description: "Giá bán VNĐ" },
+          original_price: { type: "number", description: "Giá gốc VNĐ" },
+          source: { type: "string", description: "Nguồn (shopee | tiktok | manual)" },
+          source_url: { type: "string", description: "Link sản phẩm gốc" },
+          description: { type: "string", description: "Mô tả ngắn / điểm nổi bật" },
+          commission_rate: { type: "number", description: "Tỷ lệ hoa hồng (%)" },
+          stock: { type: "number", description: "Số lượng tồn kho" },
+          ai_enabled: { type: "number", description: "1 = bật tự động AI, 0 = tắt" },
+        },
+        required: ["title"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "toggle_product_ai",
+      description: "Bật hoặc tắt cờ ai_enabled cho 1 sản phẩm theo ID (bỏ qua nếu sản phẩm đang locked_by_user = 1).",
+      parameters: {
+        type: "object",
+        properties: {
+          product_id: { type: "number", description: "ID sản phẩm trong bảng products" },
+          ai_enabled: { type: "number", description: "1 = bật, 0 = tắt" },
+          reason: { type: "string", description: "Lý do bật/tắt" },
+        },
+        required: ["product_id", "ai_enabled"],
       },
     },
   },
@@ -610,6 +675,112 @@ async function runOrchestrateCore(env, body, emit = () => {}) {
             title_caption: String(v.title_caption || "").slice(0, 120),
           })),
         };
+      }
+      else if (fnName === "get_decision_logs") {
+        const limit = Math.min(100, Math.max(1, Number(args.limit || 20)));
+        const logs = await callD1(env, `/api/ai-decision-logs?limit=${limit}`);
+        const rows = Array.isArray(logs) ? logs : [];
+        traceSummary = `Đọc ${rows.length} dòng nhật ký quyết định`;
+        toolOutput = { count: rows.length, logs: rows };
+      } else if (fnName === "create_product") {
+        const title = String(args.title || "").trim();
+        if (!title) {
+          traceSummary = "Chặn thêm SP (thiếu title)";
+          toolOutput = { ok: false, error: "Thiếu tên sản phẩm (title)." };
+        } else {
+          const payload = {
+            title,
+            category: String(args.category || "Chung").trim(),
+            price: Number(args.price || 0),
+            original_price: Number(args.original_price || 0),
+            source: String(args.source || "manual").trim().toLowerCase(),
+            source_url: String(args.source_url || "").trim() || null,
+            description: String(args.description || "").trim() || null,
+            commission_rate: Number(args.commission_rate || 0),
+            stock: args.stock !== undefined ? Number(args.stock) : 100,
+            ai_enabled: args.ai_enabled !== undefined ? (Number(args.ai_enabled) ? 1 : 0) : 1,
+            status: "new",
+          };
+          const permMode = String(permsMap.get("create_product")?.mode || "propose").toLowerCase();
+          if (permMode === "auto") {
+            const created = await callD1(env, "/api/products", {
+              method: "POST",
+              body: JSON.stringify(payload),
+            });
+            await callD1(env, "/api/ai-decision-logs", {
+              method: "POST",
+              body: JSON.stringify({
+                actor: "ai",
+                action: "create_product",
+                target_type: "product",
+                target_id: created?.id ?? null,
+                reason: `AI tự thêm sản phẩm "${title}" (quyền auto)`,
+                meta: payload,
+              }),
+            }).catch(() => {});
+            traceSummary = `Đã tự thêm SP "${title}" (#${created?.id || "?"})`;
+            toolOutput = { ok: true, executed_mode: "auto", product: created };
+          } else {
+            proposals.push({
+              kind: "product_create",
+              action: "create",
+              payload,
+              note: `Thêm sản phẩm mới: ${title}`,
+            });
+            traceSummary = `Đề xuất thêm SP "${title}" (chờ duyệt)`;
+            toolOutput = { ok: true, queued_for_user_approval: true, executed_mode: "propose", payload };
+          }
+        }
+      } else if (fnName === "toggle_product_ai") {
+        const pid = Number(args.product_id || 0);
+        const enabled = Number(args.ai_enabled) ? 1 : 0;
+        const reason = String(args.reason || "Điều chỉnh qua AI Orchestrator").trim();
+        if (!pid) {
+          traceSummary = "Chặn bật/tắt SP (thiếu product_id)";
+          toolOutput = { ok: false, error: "Thiếu product_id hợp lệ." };
+        } else {
+          const products = await callD1(env, "/api/products");
+          const found = Array.isArray(products) ? products.find((x) => Number(x.id) === pid) : null;
+          if (!found) {
+            traceSummary = `Không tìm thấy SP #${pid}`;
+            toolOutput = { ok: false, error: `Sản phẩm #${pid} không tồn tại.` };
+          } else if (Number(found.locked_by_user || 0) === 1) {
+            traceSummary = `Bỏ qua SP #${pid} (đang khóa tay locked_by_user)`;
+            toolOutput = { ok: false, error: `Sản phẩm #${pid} đang bị người dùng khóa tay (locked_by_user = 1).` };
+          } else {
+            const permMode = String(permsMap.get("toggle_product_ai")?.mode || "propose").toLowerCase();
+            if (permMode === "auto") {
+              await callD1(env, `/api/products/${pid}`, {
+                method: "PATCH",
+                body: JSON.stringify({ ai_enabled: enabled }),
+              });
+              await callD1(env, "/api/ai-decision-logs", {
+                method: "POST",
+                body: JSON.stringify({
+                  actor: "ai",
+                  action: "toggle_product_ai",
+                  target_type: "product",
+                  target_id: pid,
+                  reason,
+                  meta: { ai_enabled: enabled },
+                }),
+              }).catch(() => {});
+              traceSummary = `Đã ${enabled ? "bật" : "tắt"} AI cho SP #${pid}`;
+              toolOutput = { ok: true, executed_mode: "auto", product_id: pid, ai_enabled: enabled };
+            } else {
+              proposals.push({
+                kind: "product_toggle_ai",
+                action: "update",
+                target_id: pid,
+                product_title: found.title,
+                ai_enabled: enabled,
+                note: reason,
+              });
+              traceSummary = `Đề xuất ${enabled ? "bật" : "tắt"} AI cho SP #${pid}`;
+              toolOutput = { ok: true, queued_for_user_approval: true, executed_mode: "propose", product_id: pid, ai_enabled: enabled };
+            }
+          }
+        }
       }
       // ---- VALIDATED WRITE PROPOSAL TOOLS ----
       else if (fnName === "propose_create_rule") {

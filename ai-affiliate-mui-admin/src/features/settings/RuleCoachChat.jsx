@@ -45,6 +45,8 @@ function proposalTitle(pr) {
   if (pr.kind === "prompt_activate") {
     return `Rollback ${pr.prompt_key} → v${pr.version || 1}`;
   }
+  if (pr.kind === "product_create") return `Thêm sản phẩm: ${pr.payload?.title || "Mới"}`;
+  if (pr.kind === "product_toggle_ai") return `${pr.ai_enabled ? "Bật" : "Tắt"} AI cho SP #${pr.target_id}`; 
   if (pr.kind === "tavily_config") return "Cập nhật cấu hình Tavily";
   if (pr.action === "update") return `Cập nhật #${pr.target_id || "?"}`;
   if (pr.action === "reject") return `Bỏ qua #${pr.target_id || "?"}`;
@@ -54,6 +56,8 @@ function proposalTitle(pr) {
 function proposalColor(pr) {
   if (pr.kind === "prompt") return "secondary";
   if (pr.kind === "prompt_activate") return "info";
+  if (pr.kind === "product_create") return "success";
+  if (pr.kind === "product_toggle_ai") return "info";
   if (pr.kind === "tavily_config") return "warning";
   if (pr.action === "update") return "info";
   if (pr.action === "reject") return "warning";
@@ -315,6 +319,38 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
       if (!pr.target_id) throw new Error("Thiếu ID phiên bản prompt để rollback.");
       await d1Api.activatePromptVersion(pr.target_id);
       onNotify?.(`Đã rollback "${pr.prompt_key}" về v${pr.version || 1}!`, "success");
+      return;
+    }
+
+    if (pr.kind === "product_create") {
+      const created = await d1Api.create("products", pr.payload || {});
+      d1Api
+        .createDecisionLog({
+          actor: "ai",
+          action: "create_product",
+          target_type: "product",
+          target_id: created?.data?.id ?? null,
+          reason: `Người dùng đã duyệt đề xuất thêm SP "${pr.payload?.title || ""}" từ khung chat AI`,
+          meta: pr.payload || {},
+        })
+        .catch(() => {});
+      onNotify?.(`Đã thêm sản phẩm "${pr.payload?.title || ""}" vào D1!`, "success");
+      return;
+    }
+
+    if (pr.kind === "product_toggle_ai") {
+      await d1Api.update("products", pr.target_id, { ai_enabled: pr.ai_enabled ? 1 : 0 });
+      d1Api
+        .createDecisionLog({
+          actor: "ai",
+          action: "toggle_product_ai",
+          target_type: "product",
+          target_id: pr.target_id,
+          reason: pr.note || "Người dùng đã duyệt đề xuất bật/tắt AI",
+          meta: { ai_enabled: pr.ai_enabled ? 1 : 0 },
+        })
+        .catch(() => {});
+      onNotify?.(`Đã ${pr.ai_enabled ? "bật" : "tắt"} AI cho sản phẩm #${pr.target_id}!`, "success");
       return;
     }
 
