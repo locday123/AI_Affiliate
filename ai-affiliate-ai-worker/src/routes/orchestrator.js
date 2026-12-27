@@ -5,6 +5,7 @@ import {
 } from "../config.js";
 import { applyCorsHeaders, jsonError, jsonOk } from "../lib/response.js";
 import { loadAiConfig } from "../lib/aiConfig.js";
+import { loadAiPermissionsMap, mapOrchestratorToolToPermissionKey } from "../lib/aiPermissions.js";
 import { loadManagedLlmAccounts } from "../lib/llmAccounts.js";
 import { loadActivePromptByKey } from "../lib/aiLearnings.js";
 import { handleChatLearningCoach } from "./learnings.js";
@@ -375,6 +376,7 @@ async function runOrchestrateCore(env, body, emit = () => {}) {
     return cachedRules;
   };
 
+  const permsMap = await loadAiPermissionsMap(env);
   let finalReply = "";
   let useIncludeReasoning = true;
 
@@ -387,7 +389,7 @@ async function runOrchestrateCore(env, body, emit = () => {}) {
     const buildBody = (withReasoning) => ({
       model: llm.model,
       messages,
-      tools: ORCHESTRATOR_TOOLS,
+      tools: ORCHESTRATOR_TOOLS.filter((t) => { const perm = permsMap.get(mapOrchestratorToolToPermissionKey(t?.function?.name)); return !perm || perm.mode !== "off"; }),
       tool_choice: "auto",
       max_tokens: 2200,
       ...(withReasoning ? { include_reasoning: true } : {}),

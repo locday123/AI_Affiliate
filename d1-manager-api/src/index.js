@@ -18,6 +18,7 @@ import { handleGetAiUsageToday, handleLogAiUsage } from "./routes/aiUsage.js";
 import { handleGetAiConfig, handleInternalGetAiConfig, handleUpdateAiConfig } from "./routes/aiConfig.js";
 import { handleGetTavilyConfig, handleUpdateTavilyConfig } from "./routes/tavilyConfig.js";
 import { handleCreateDecisionLog, handleListDecisionLogs } from "./routes/decisionLogs.js";
+import { handleBulkUpdateAiPermissions, handleListAiPermissions, handleUpdateAiPermission } from "./routes/aiPermissions.js";
 import {
   handleCreateAiLearning,
   handleDeleteAiLearning,
@@ -288,6 +289,20 @@ export default {
         if (request.method === "DELETE") {
           return handleDeleteCfAccount(env, accId);
         }
+      }
+
+      // Phân quyền động cho trợ lý AI: GET / PUT /api/ai-permissions | PATCH / PUT /api/ai-permissions/:tool_name
+      if (path === "/api/ai-permissions") {
+        if (request.method === "GET") return handleListAiPermissions(env);
+        if (request.method === "PUT" || request.method === "PATCH") {
+          const body = await request.json();
+          return handleBulkUpdateAiPermissions(env, body);
+        }
+      }
+      const aiPermMatch = path.match(/^\/api\/ai-permissions\/([a-z0-9_]+)$/i);
+      if (aiPermMatch && (request.method === "PUT" || request.method === "PATCH")) {
+        const body = await request.json();
+        return handleUpdateAiPermission(env, aiPermMatch[1], body);
       }
 
       // Nhật ký quyết định chung (AI & Người dùng): GET / POST /api/ai-decision-logs

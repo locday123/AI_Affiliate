@@ -226,6 +226,14 @@ export const d1Api = {
         ...(options || {}),
       }),
     }),
+  // Phân quyền động cho trợ lý AI (D1: ai_permissions)
+  listAiPermissions: () => request("/api/ai-permissions"),
+  updateAiPermission: (toolName, payload) =>
+    request(`/api/ai-permissions/${encodeURIComponent(toolName)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload || {}),
+    }),
+
   // Nhật ký quyết định chung (AI & Người dùng)
   listDecisionLogs: (params = {}) => {
     const qs = new URLSearchParams();
