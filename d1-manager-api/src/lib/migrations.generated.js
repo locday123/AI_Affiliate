@@ -189,5 +189,11 @@ export const SQL_MIGRATIONS = [
     "statements": [
       "UPDATE ai_permissions\nSET mode = 'auto',\n    max_per_day = NULL,\n    updated_at = datetime('now')"
     ]
+  },
+  {
+    "name": "0026_product_images_source.sql",
+    "statements": [
+      "ALTER TABLE product_images ADD COLUMN source TEXT NOT NULL DEFAULT 'raw'"
+    ]
   }
 ];

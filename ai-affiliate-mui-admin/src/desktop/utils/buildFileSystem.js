@@ -77,9 +77,14 @@ export function buildFileSystem({
       pRawImages.push({ id, name, url: clean, rawDate });
     };
     pushRaw(p.thumbnail_url || p.image_url, `praw-main-${p.id}`, "Ảnh gốc chính", p.updated_at || p.created_at);
+    const prodAiImages = [];
     (productImagesMap[p.id] || []).forEach((img, idx) => {
       const url = typeof img === "string" ? img : img?.image_url || img?.url;
-      pushRaw(url, `praw-${p.id}-${idx}`, `Ảnh gốc #${idx + 1}`, img?.created_at || p.updated_at || p.created_at);
+      if (typeof img === "object" && String(img?.source || "").toLowerCase() === "ai") {
+        prodAiImages.push({ url, idx, created_at: img?.created_at });
+      } else {
+        pushRaw(url, `praw-${p.id}-${idx}`, `Ảnh gốc #${idx + 1}`, img?.created_at || p.updated_at || p.created_at);
+      }
     });
 
     const aiUrlSet = new Set();
@@ -90,6 +95,9 @@ export function buildFileSystem({
       aiUrlSet.add(clean);
       pAiImages.push({ id, name, url: clean, rawDate });
     };
+    prodAiImages.forEach(({ url, idx, created_at }) => {
+      pushAi(url, `pai-${p.id}-${idx}`, `Ảnh AI sản phẩm #${idx + 1}`, created_at || p.updated_at || p.created_at);
+    });
     pVideos.forEach((v) => {
       const vLabel = getVideoLabel(v);
       (videoImagesMap[v.id] || []).forEach((img, idx) => {

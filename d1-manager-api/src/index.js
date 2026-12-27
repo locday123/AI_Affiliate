@@ -7,6 +7,7 @@ import {
 } from "./lib/crud.js";
 import { handleOptions, jsonError, jsonOk } from "./lib/response.js";
 import {
+  handleAppendProductImage,
   handleCrawlerUpsertProduct,
   handleGetProductHashtags,
   handleGetProductImages,
@@ -403,13 +404,22 @@ export default {
         }
       }
 
+      if (path === "/api/product_images" && request.method === "POST") {
+        const body = await request.json();
+        return handleAppendProductImage(env, body?.product_id, body);
+      }
       const productImagesMatch = path.match(/^\/api\/products\/(\d+)\/images$/);
       if (productImagesMatch) {
         const productId = productImagesMatch[1];
         if (request.method === "GET") {
           return handleGetProductImages(env, productId);
         }
-        if (request.method === "PUT" || request.method === "POST") {
+        if (request.method === "POST") {
+          const body = await request.json();
+          if (Array.isArray(body?.images)) return handleSyncProductImages(env, productId, body);
+          return handleAppendProductImage(env, productId, body);
+        }
+        if (request.method === "PUT") {
           const body = await request.json();
           return handleSyncProductImages(env, productId, body);
         }

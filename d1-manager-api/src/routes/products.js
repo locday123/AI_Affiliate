@@ -246,6 +246,7 @@ async function createProductImagesTable(env) {
       product_id INTEGER NOT NULL,
       image_url TEXT NOT NULL,
       sort_order INTEGER NOT NULL DEFAULT 0,
+      source TEXT NOT NULL DEFAULT 'raw',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
     )`
@@ -311,7 +312,7 @@ export async function handleSyncProductImages(env, productId, body) {
   const coverUrl = urls.length > 0 ? urls[0] : null;
   const runSync = async () => {
     const statements = [
-      env.DB.prepare("DELETE FROM product_images WHERE product_id = ?").bind(pid),
+      env.DB.prepare("DELETE FROM product_images WHERE product_id = ? AND COALESCE(source, 'raw') != 'ai'").bind(pid),
       ...urls.map((url, idx) =>
         env.DB.prepare(
           "INSERT INTO product_images (product_id, image_url, sort_order) VALUES (?, ?, ?)"
@@ -336,4 +337,57 @@ export async function handleSyncProductImages(env, productId, body) {
   }
 
   return handleGetProductImages(env, pid);
+}
+
+async function ensureProductImagesSourceCol(env) {
+  try {
+    const { results } = await env.DB.prepare("PRAGMA table_info(product_images)").all();
+    const hasSource = (results || []).some((c) => c?.name === "source");
+    if (!hasSource) {
+      await env.DB.prepare("ALTER TABLE product_images ADD COLUMN source TEXT NOT NULL DEFAULT 'raw'").run();
+    }
+  } catch {}
+}
+
+/**
+ * Thêm 1 ảnh mới vào gallery sản phẩm mà không xóa ảnh cũ.
+ * Body: { image_url: "https://...", source: "ai" | "raw" }
+ */
+export async function handleAppendProductImage(env, productId, body = {}) {
+  const pid = Number(productId || body?.product_id || 0);
+  const imageUrl = String(body?.image_url || body?.url || "").trim();
+  const source = String(body?.source || "ai").trim().toLowerCase() === "raw" ? "raw" : "ai";
+  if (!pid) return jsonError("Thiếu product_id hợp lệ.", 400);
+  if (!imageUrl) return jsonError("Thiếu image_url hợp lệ.", 400);
+
+  const product = await env.DB.prepare("SELECT id FROM products WHERE id = ?").bind(pid).first();
+  if (!product) return jsonError(`Không tìm thấy sản phẩm #${pid}`, 404);
+
+  const runInsert = async () => {
+    await ensureProductImagesSourceCol(env);
+    const row = await env.DB.prepare(
+      "SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM product_images WHERE product_id = ?"
+    ).bind(pid).first();
+    const nextOrder = Number(row?.next_order || 0);
+    const res = await env.DB.prepare(
+      "INSERT INTO product_images (product_id, image_url, sort_order, source) VALUES (?, ?, ?, ?)"
+    ).bind(pid, imageUrl, nextOrder, source).run();
+    return jsonOk({
+      id: res?.meta?.last_row_id || null,
+      product_id: pid,
+      image_url: imageUrl,
+      sort_order: nextOrder,
+      source,
+    }, 201);
+  };
+
+  try {
+    return await runInsert();
+  } catch (err) {
+    if (isMissingTableError(err)) {
+      await createProductImagesTable(env);
+      return await runInsert();
+    }
+    throw err;
+  }
 }
