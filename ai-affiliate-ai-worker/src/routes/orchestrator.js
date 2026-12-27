@@ -432,6 +432,24 @@ const ORCHESTRATOR_TOOLS = [
   {
     type: "function",
     function: {
+      name: "update_prompt_inplace",
+      description: "Cập nhật THẲNG vào 1 bản ghi prompt đã có trong D1 theo ID (KHÔNG tạo dòng mới, KHÔNG tăng version v2/v3). Dùng khi người dùng muốn ghi đè/cập nhật tại chỗ.",
+      parameters: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "ID bản ghi prompt cần cập nhật (lấy từ list_prompts)" },
+          system_prompt: { type: "string", description: "System prompt mới (giữ nguyên nếu không truyền)" },
+          user_template: { type: "string", description: "User template mới (giữ nguyên nếu không truyền)" },
+          model_name: { type: "string", description: "Model mới (tùy chọn)" },
+          reason: { type: "string", description: "Lý do cập nhật" },
+        },
+        required: ["id"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "get_decision_logs",
       description: "Đọc nhật ký quyết định chung (AI & Người dùng) gần đây từ D1 ai_decision_logs.",
       parameters: {
@@ -592,6 +610,7 @@ NGUYÊN TẮC BẮT BUỘC:
 2. Khi cần sửa 1 prompt: gọi \`get_active_prompt(prompt_key)\` để đọc toàn bộ bản đang active, sau đó gọi \`propose_publish_prompt\` để đề xuất phiên bản mới **v(N+1)** — GIỮ NGUYÊN các điều kiện/con số/định dạng cũ còn cần dùng, chỉ sửa/bổ sung đúng phần người dùng yêu cầu.
 3. Khi người dùng muốn quay lại phiên bản cũ: gọi \`get_prompt_versions(prompt_key)\` rồi gọi \`propose_activate_prompt(id)\`.
 4. Nếu yêu cầu MƠ HỒ không rõ áp dụng cho prompt nào (VD: "ngắn gọn hơn đi", "viết tự nhiên hơn"): KHÔNG gọi tool ghi — hãy hỏi lại đúng 1 câu ngắn và liệt kê các \`prompt_key\` phù hợp đang có trong D1.
+4d. Phân biệt Cập nhật tại chỗ vs Tạo phiên bản mới: khi người dùng nói "không tạo thêm", "chỉ cập nhật", "ghi đè bản cũ" -> gọi \`update_prompt_inplace\` để sửa thẳng vào bản ID đang active (không tăng v2/v3). Chỉ gọi \`propose_publish_prompt\` khi người dùng muốn lưu thêm phiên bản lịch sử mới.
 4c. TỰ ĐỘNG DÙNG LẠI Prompt & Quy tắc có sẵn (KHÔNG tạo mới trùng lặp): trước khi tạo/sửa bất kỳ prompt hay quy tắc nào, BẮT BUỘC gọi \`list_prompts\` (cho prompt) hoặc \`list_rules\` (cho quy tắc). Nếu đã có prompt_key cùng mục đích (VD: \`script_hook_cta\`, \`image_product_studio\`, \`product_enrich\`), phải dùng đúng key đó. Nếu đã có quy tắc cùng scope/chủ đề, phải gọi \`propose_update_rule\` vào đúng ID cũ thay vì \`propose_create_rule\`. Chỉ tạo mới khi trong kho thật sự chưa có mục nào phù hợp.
 4b. Tôn trọng điều khiển lai (Hybrid Control): nếu sản phẩm có \`locked_by_user = 1\` hoặc video có \`manual_override = 1\`, đó là mục người dùng đang tự quản lý bằng tay — KHÔNG đề xuất tự ý ghi đè.
 5. Bảng \`ai_learnings\` là quy tắc cũ (legacy): chỉ gọi \`list_rules\` / \`propose_*_rule\` khi người dùng nói rõ về quy tắc cũ / mã #id.
@@ -1101,6 +1120,40 @@ async function runOrchestrateCore(env, body, emit = () => {}) {
           }).catch(() => {});
           traceSummary = `Đã chuyển chế độ điều hành → ${nextMode}`;
           toolOutput = { ok: true, autopilot_mode: nextMode };
+        }
+      }
+      else if (fnName === "update_prompt_inplace") {
+        const pid = Number(args.id || 0);
+        if (!pid) {
+          traceSummary = "Chặn cập nhật prompt (thiếu id)";
+          toolOutput = { ok: false, error: "Thiếu ID prompt hợp lệ." };
+        } else {
+          const patch = {};
+          if (args.system_prompt !== undefined && String(args.system_prompt).trim()) patch.system_prompt = String(args.system_prompt).trim();
+          if (args.user_template !== undefined && String(args.user_template).trim()) patch.user_template = String(args.user_template).trim();
+          if (args.model_name !== undefined && String(args.model_name).trim()) patch.model_name = String(args.model_name).trim();
+          if (Object.keys(patch).length === 0) {
+            traceSummary = "Chặn cập nhật prompt (không có trường nào thay đổi)";
+            toolOutput = { ok: false, error: "Cần truyền ít nhất 1 trong system_prompt, user_template, model_name." };
+          } else {
+            const updated = await callD1(env, `/api/prompts/${pid}`, {
+              method: "PATCH",
+              body: JSON.stringify(patch),
+            });
+            await callD1(env, "/api/ai-decision-logs", {
+              method: "POST",
+              body: JSON.stringify({
+                actor: "ai",
+                action: "update_prompt_inplace",
+                target_type: "prompt",
+                target_id: pid,
+                reason: String(args.reason || `Cập nhật trực tiếp Prompt #${pid} (không tạo version mới)`).trim(),
+                meta: { updated_fields: Object.keys(patch) },
+              }),
+            }).catch(() => {});
+            traceSummary = `Đã cập nhật trực tiếp Prompt #${pid} (${Object.keys(patch).join(", ")})`;
+            toolOutput = { ok: true, executed_mode: "auto", updated };
+          }
         }
       }
       else if (fnName === "get_decision_logs") {

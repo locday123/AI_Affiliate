@@ -237,6 +237,7 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
         "delete_video",
         "set_autopilot_mode",
         "db_write_record",
+        "update_prompt_inplace",
       ]);
       let didAutoMutateDb = false;
       let finalData = null;
@@ -743,6 +744,7 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
                                 {String(pr.system_prompt || "").slice(0, 420)}{String(pr.system_prompt || "").length > 420 ? "..." : ""}
                               </Typography>
                             ) : pr.kind === "prompt" ? (
+                              <Box>
                               <TextField
                                 size="small"
                                 fullWidth
@@ -757,6 +759,24 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
                                 }
                                 InputProps={{ sx: { fontFamily: "monospace", fontSize: "0.76rem" } }}
                               />
+                              {pr.user_template ? (
+                                <TextField
+                                  size="small"
+                                  fullWidth
+                                  multiline
+                                  minRows={3}
+                                  maxRows={12}
+                                  label={`User Template (${pr.prompt_key})`}
+                                  value={pr.user_template || ""}
+                                  disabled={pr.status !== "pending"}
+                                  onChange={(e) =>
+                                    updateProposalField(m.id, pr._pid, "user_template", e.target.value)
+                                  }
+                                  sx={{ mt: 1 }}
+                                  InputProps={{ sx: { fontFamily: "monospace", fontSize: "0.74rem" } }}
+                                />
+                              ) : null}
+                            </Box>
                             ) : pr.kind === "tavily_config" ? (
                               <Box
                                 sx={{
