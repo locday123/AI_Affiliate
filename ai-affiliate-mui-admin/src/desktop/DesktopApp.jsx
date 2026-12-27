@@ -63,37 +63,6 @@ export default function DesktopApp() {
       active = false;
     };
   }, []);
-
-  const handleChangeAutopilotMode = useCallback(
-    async (nextMode) => {
-      if (!["full_auto", "hybrid", "manual_only"].includes(nextMode) || nextMode === autopilotMode) return;
-      const prevMode = autopilotMode;
-      setAutopilotMode(nextMode);
-      try {
-        await d1Api.updateAiConfig({ autopilot_mode: nextMode });
-        d1Api
-          .createDecisionLog({
-            actor: "user",
-            action: "switch_autopilot_mode",
-            target_type: "system",
-            reason: `Chuyển chế độ điều hành từ ${prevMode} → ${nextMode}`,
-            meta: { from: prevMode, to: nextMode },
-          })
-          .catch(() => {});
-        const label =
-          nextMode === "full_auto"
-            ? "Auto (AI tự chạy)"
-            : nextMode === "manual_only"
-            ? "Manual (Chỉ chạy tay)"
-            : "Hybrid (AI + Tay)";
-        notify?.(`Đã chuyển sang chế độ ${label}`, "success");
-      } catch (err) {
-        setAutopilotMode(prevMode);
-        notify?.(`Không đổi được chế độ: ${err?.message || err}`, "error");
-      }
-    },
-    [autopilotMode, notify]
-  );
   const [viewerItem, setViewerItem] = useState(null);
   const [creatingScript, setCreatingScript] = useState(false);
   const [prodPromptsMap, setProdPromptsMap] = useState(readSavedProdPrompts);
@@ -172,6 +141,37 @@ export default function DesktopApp() {
   const notify = useCallback((message, severity = "success") => {
     setToast({ open: true, message, severity });
   }, []);
+
+  const handleChangeAutopilotMode = useCallback(
+    async (nextMode) => {
+      if (!["full_auto", "hybrid", "manual_only"].includes(nextMode) || nextMode === autopilotMode) return;
+      const prevMode = autopilotMode;
+      setAutopilotMode(nextMode);
+      try {
+        await d1Api.updateAiConfig({ autopilot_mode: nextMode });
+        d1Api
+          .createDecisionLog({
+            actor: "user",
+            action: "switch_autopilot_mode",
+            target_type: "system",
+            reason: `Chuyển chế độ điều hành từ ${prevMode} → ${nextMode}`,
+            meta: { from: prevMode, to: nextMode },
+          })
+          .catch(() => {});
+        const label =
+          nextMode === "full_auto"
+            ? "Auto (AI tự chạy)"
+            : nextMode === "manual_only"
+            ? "Manual (Chỉ chạy tay)"
+            : "Hybrid (AI + Tay)";
+        notify?.(`Đã chuyển sang chế độ ${label}`, "success");
+      } catch (err) {
+        setAutopilotMode(prevMode);
+        notify?.(`Không đổi được chế độ: ${err?.message || err}`, "error");
+      }
+    },
+    [autopilotMode, notify]
+  );
 
   const toggleColorMode = useCallback(() => {
     setColorMode((prev) => {
