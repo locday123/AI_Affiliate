@@ -614,7 +614,7 @@ NGUYÊN TẮC BẮT BUỘC:
 4c. TỰ ĐỘNG DÙNG LẠI Prompt & Quy tắc có sẵn (KHÔNG tạo mới trùng lặp): trước khi tạo/sửa bất kỳ prompt hay quy tắc nào, BẮT BUỘC gọi \`list_prompts\` (cho prompt) hoặc \`list_rules\` (cho quy tắc). Nếu đã có prompt_key cùng mục đích (VD: \`script_hook_cta\`, \`image_product_studio\`, \`product_enrich\`), phải dùng đúng key đó. Nếu đã có quy tắc cùng scope/chủ đề, phải gọi \`propose_update_rule\` vào đúng ID cũ thay vì \`propose_create_rule\`. Chỉ tạo mới khi trong kho thật sự chưa có mục nào phù hợp.
 4b. Tôn trọng điều khiển lai (Hybrid Control): nếu sản phẩm có \`locked_by_user = 1\` hoặc video có \`manual_override = 1\`, đó là mục người dùng đang tự quản lý bằng tay — KHÔNG đề xuất tự ý ghi đè.
 5. Bảng \`ai_learnings\` là quy tắc cũ (legacy): chỉ gọi \`list_rules\` / \`propose_*_rule\` khi người dùng nói rõ về quy tắc cũ / mã #id.
-6. Mọi thao tác ghi đều chỉ tạo Thẻ đề xuất để người dùng bấm **Áp dụng vào D1**. Trả lời bằng tiếng Việt ngắn gọn, rõ ràng, thực tế.`;
+6. Thực thi đúng theo bảng quyền \`ai_permissions\`: tool ở chế độ \`auto\` sẽ chạy thẳng vào D1, tool ở chế độ \`propose\` sẽ tạo Thẻ đề xuất chờ người dùng duyệt. Trả lời bằng tiếng Việt ngắn gọn, rõ ràng, thực tế.`;
 
 async function fetchGroupedPrompts(env) {
   const res = await d1Fetch(env, "/api/prompts/grouped").then((r) => r.json()).catch(() => null);
@@ -697,7 +697,7 @@ async function runOrchestrateCore(env, body, emit = () => {}) {
   let finalReply = "";
   let useIncludeReasoning = true;
 
-  for (let round = 0; round < 4; round++) {
+  for (let round = 0; round < 8; round++) {
     emit("status", {
       text: round === 0 ? "Đang phân tích yêu cầu & chọn tool phù hợp..." : "Đang tổng hợp dữ liệu từ D1...",
       round,
@@ -718,6 +718,9 @@ async function runOrchestrateCore(env, body, emit = () => {}) {
         Authorization: `Bearer ${llm.apiKey}`,
         "Content-Type": "application/json",
         "X-Title": "AI Affiliate Orchestrator",
+        ...(String(llm.baseUrl || "").includes("gateway.ai.cloudflare.com") && env?.CF_AIG_TOKEN
+          ? { "cf-aig-authorization": `Bearer ${String(env.CF_AIG_TOKEN).trim()}` }
+          : {}),
       },
       body: JSON.stringify(buildBody(useIncludeReasoning)),
     });

@@ -27,6 +27,9 @@ export async function callOpenRouterScript(env, product, hashtagsUsed, promptCon
   if (env?.OPENROUTER_SITE_URL) {
     headers["HTTP-Referer"] = String(env.OPENROUTER_SITE_URL).trim();
   }
+  if (String(baseUrl || "").includes("gateway.ai.cloudflare.com") && env?.CF_AIG_TOKEN) {
+    headers["cf-aig-authorization"] = `Bearer ${String(env.CF_AIG_TOKEN).trim()}`;
+  }
 
   const res = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",

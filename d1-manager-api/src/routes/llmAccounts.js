@@ -1,10 +1,11 @@
 import { decryptSecret, encryptSecret, maskToken } from "../lib/crypto.js";
 import { jsonError, jsonOk } from "../lib/response.js";
 
-const ALLOWED_PROVIDERS = new Set(["openrouter", "freemodel"]);
+const ALLOWED_PROVIDERS = new Set(["openrouter", "freemodel", "cf_gateway"]);
 
 function defaultBaseUrl(provider) {
   if (provider === "freemodel") return "https://freemodel.in/v1";
+  if (provider === "cf_gateway") return "https://gateway.ai.cloudflare.com/v1";
   return "https://openrouter.ai/api/v1";
 }
 

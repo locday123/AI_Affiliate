@@ -23,6 +23,7 @@ import { d1Api } from "../../services/d1Api.js";
 const DEFAULT_URLS = {
   openrouter: "https://openrouter.ai/api/v1",
   freemodel: "https://freemodel.in/v1",
+  cf_gateway: "https://gateway.ai.cloudflare.com/v1/<ACCOUNT_ID>/<GATEWAY_ID>/compat",
 };
 
 const EMPTY_FORM = {
@@ -313,6 +314,7 @@ export default function LlmAccountsPanel({ active, onNotify }) {
           >
             <MenuItem value="openrouter">OpenRouter</MenuItem>
             <MenuItem value="freemodel">FreeModel (freemodel.in · 1M Free/tháng)</MenuItem>
+            <MenuItem value="cf_gateway">Cloudflare AI Gateway (/compat)</MenuItem>
           </TextField>
 
           <TextField
