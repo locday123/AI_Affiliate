@@ -9,6 +9,7 @@ import { loadAiPermissionsMap, mapOrchestratorToolToPermissionKey } from "../lib
 import { loadManagedLlmAccounts } from "../lib/llmAccounts.js";
 import { loadActivePromptByKey } from "../lib/aiLearnings.js";
 import { handleChatLearningCoach } from "./learnings.js";
+import { handleEnrichProduct } from "./enrichProduct.js";
 
 function d1Fetch(env, path, options = {}) {
   const baseUrl = String(env?.D1_API_BASE_URL || DEFAULT_D1_API_BASE_URL).replace(/\/+$/, "");
@@ -32,6 +33,34 @@ async function callD1(env, path, options = {}) {
 }
 
 const VALID_SCOPES = new Set(["global", "enrich", "script", "voice", "image"]);
+
+const PRODUCT_COLUMNS = [
+  "source", "external_id", "shop_id", "shop_name", "shop_is_mall",
+  "title", "category", "source_url", "thumbnail_url",
+  "price", "original_price", "stock", "commission_rate", "has_free_sample",
+  "sales_count", "sales_7d", "sales_30d", "rating", "review_count",
+  "creator_video_count", "hot_score", "ai_enabled", "locked_by_user",
+  "description", "status", "last_crawled_at",
+];
+
+const DB_WRITABLE_TABLES = new Set([
+  "products", "product_snapshots", "hashtags", "prompts", "videos", "publish_logs",
+]);
+
+function pickProductFields(raw = {}, { includeDefaults = false } = {}) {
+  const out = {};
+  for (const col of PRODUCT_COLUMNS) {
+    if (raw[col] !== undefined && raw[col] !== null) {
+      out[col] = raw[col];
+    }
+  }
+  if (includeDefaults) {
+    if (out.source === undefined) out.source = "manual";
+    if (out.status === undefined) out.status = "new";
+    if (out.ai_enabled === undefined) out.ai_enabled = 1;
+  }
+  return out;
+}
 const ALLOWED_TAVILY_KEYS = new Set([
   "enabled",
   "query_template",
@@ -296,7 +325,7 @@ const ORCHESTRATOR_TOOLS = [
     type: "function",
     function: {
       name: "create_product",
-      description: "Thêm sản phẩm mới vào bảng products trong D1 (tự chạy nếu ai_permissions.create_product='auto', hoặc tạo thẻ chờ duyệt nếu 'propose').",
+      description: "Thêm sản phẩm mới với ĐẦY ĐỦ 26 trường của bảng products (source, external_id, shop_id, shop_name, shop_is_mall, title, category, source_url, thumbnail_url, price, original_price, stock, commission_rate, has_free_sample, sales_count, sales_7d, sales_30d, rating, review_count, creator_video_count, hot_score, ai_enabled, locked_by_user, description, status, last_crawled_at).",
       parameters: {
         type: "object",
         properties: {
@@ -309,9 +338,75 @@ const ORCHESTRATOR_TOOLS = [
           description: { type: "string", description: "Mô tả ngắn / điểm nổi bật" },
           commission_rate: { type: "number", description: "Tỷ lệ hoa hồng (%)" },
           stock: { type: "number", description: "Số lượng tồn kho" },
+          external_id: { type: "string", description: "Mã SP trên sàn" },
+          shop_id: { type: "string", description: "ID shop" },
+          shop_name: { type: "string", description: "Tên shop / thương hiệu" },
+          shop_is_mall: { type: "number", description: "1 = Shop Mall, 0 = thường" },
+          thumbnail_url: { type: "string", description: "URL ảnh bìa" },
+          has_free_sample: { type: "number", description: "1 = có mẫu miễn phí, 0 = không" },
+          sales_count: { type: "number", description: "Tổng lượt bán" },
+          sales_7d: { type: "number", description: "Lượt bán 7 ngày" },
+          sales_30d: { type: "number", description: "Lượt bán 30 ngày" },
+          rating: { type: "number", description: "Điểm đánh giá (0-5)" },
+          review_count: { type: "number", description: "Số lượng đánh giá" },
+          creator_video_count: { type: "number", description: "Số video creator" },
+          hot_score: { type: "number", description: "Điểm độ hot (0-100)" },
+          status: { type: "string", description: "Trạng thái (new | active | out_of_stock...)" },
+          locked_by_user: { type: "number", description: "1 = khóa tay, 0 = cho AI quản lý" },
           ai_enabled: { type: "number", description: "1 = bật tự động AI, 0 = tắt" },
+          last_crawled_at: { type: "string", description: "Thời điểm crawl gần nhất" },
         },
         required: ["title"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "enrich_product",
+      description: "Chạy Tavily Search & Extract để tự điền mô tả, giá, ngành hàng, rating, link gốc và kéo ảnh raw cho 1 sản phẩm (chỉ điền các trường đang trống, bỏ qua SP đang locked_by_user = 1).",
+      parameters: {
+        type: "object",
+        properties: {
+          product_id: { type: "number", description: "ID sản phẩm trong bảng products (bắt buộc)" },
+          title: { type: "string", description: "Tên sản phẩm (tùy chọn, tự đọc từ D1 nếu bỏ trống)" },
+          overwrite: { type: "boolean", description: "true = ghi đè cả các trường đã có dữ liệu; false = chỉ điền trường đang trống" },
+        },
+        required: ["product_id"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "update_product",
+      description: "Cập nhật bất kỳ trường nào trong 26 trường của bảng products cho 1 sản phẩm theo ID (bỏ qua nếu locked_by_user = 1).",
+      parameters: {
+        type: "object",
+        properties: {
+          product_id: { type: "number", description: "ID sản phẩm cần sửa" },
+          fields: { type: "object", description: "Object chứa các cột cần cập nhật (bất kỳ cột nào của bảng products)" },
+          reason: { type: "string", description: "Lý do cập nhật" },
+        },
+        required: ["product_id", "fields"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "db_write_record",
+      description: "Thêm mới hoặc cập nhật bất kỳ trường nào trên các bảng CRUD trong D1 (products, product_snapshots, hashtags, prompts, videos, publish_logs).",
+      parameters: {
+        type: "object",
+        properties: {
+          table: { type: "string", description: "Tên bảng: products | product_snapshots | hashtags | prompts | videos | publish_logs" },
+          action: { type: "string", description: "create | update" },
+          id: { type: "number", description: "ID bản ghi (bắt buộc nếu action='update')" },
+          fields: { type: "object", description: "Object chứa đầy đủ các trường muốn thêm hoặc sửa" },
+          reason: { type: "string", description: "Lý do thao tác" },
+        },
+        required: ["table", "action", "fields"],
       },
     },
   },
@@ -360,6 +455,7 @@ NGUYÊN TẮC BẮT BUỘC:
 2. Khi cần sửa 1 prompt: gọi \`get_active_prompt(prompt_key)\` để đọc toàn bộ bản đang active, sau đó gọi \`propose_publish_prompt\` để đề xuất phiên bản mới **v(N+1)** — GIỮ NGUYÊN các điều kiện/con số/định dạng cũ còn cần dùng, chỉ sửa/bổ sung đúng phần người dùng yêu cầu.
 3. Khi người dùng muốn quay lại phiên bản cũ: gọi \`get_prompt_versions(prompt_key)\` rồi gọi \`propose_activate_prompt(id)\`.
 4. Nếu yêu cầu MƠ HỒ không rõ áp dụng cho prompt nào (VD: "ngắn gọn hơn đi", "viết tự nhiên hơn"): KHÔNG gọi tool ghi — hãy hỏi lại đúng 1 câu ngắn và liệt kê các \`prompt_key\` phù hợp đang có trong D1.
+4c. Ưu tiên dùng lại Prompt có sẵn (KHÔNG tạo bừa prompt_key mới): trước khi thêm hoặc đề xuất sửa prompt, luôn gọi \`list_prompts\` để tìm \`prompt_key\` phù hợp đang có (VD: \`script_hook_cta\`, \`image_product_studio\`, \`product_enrich\`). Chỉ tạo \`prompt_key\` mới khi thật sự chưa có prompt nào phù hợp với công việc đó.
 4b. Tôn trọng điều khiển lai (Hybrid Control): nếu sản phẩm có \`locked_by_user = 1\` hoặc video có \`manual_override = 1\`, đó là mục người dùng đang tự quản lý bằng tay — KHÔNG đề xuất tự ý ghi đè.
 5. Bảng \`ai_learnings\` là quy tắc cũ (legacy): chỉ gọi \`list_rules\` / \`propose_*_rule\` khi người dùng nói rõ về quy tắc cũ / mã #id.
 6. Mọi thao tác ghi đều chỉ tạo Thẻ đề xuất để người dùng bấm **Áp dụng vào D1**. Trả lời bằng tiếng Việt ngắn gọn, rõ ràng, thực tế.`;
@@ -688,19 +784,7 @@ async function runOrchestrateCore(env, body, emit = () => {}) {
           traceSummary = "Chặn thêm SP (thiếu title)";
           toolOutput = { ok: false, error: "Thiếu tên sản phẩm (title)." };
         } else {
-          const payload = {
-            title,
-            category: String(args.category || "Chung").trim(),
-            price: Number(args.price || 0),
-            original_price: Number(args.original_price || 0),
-            source: String(args.source || "manual").trim().toLowerCase(),
-            source_url: String(args.source_url || "").trim() || null,
-            description: String(args.description || "").trim() || null,
-            commission_rate: Number(args.commission_rate || 0),
-            stock: args.stock !== undefined ? Number(args.stock) : 100,
-            ai_enabled: args.ai_enabled !== undefined ? (Number(args.ai_enabled) ? 1 : 0) : 1,
-            status: "new",
-          };
+          const payload = pickProductFields({ ...args, title }, { includeDefaults: true });
           const permMode = String(permsMap.get("create_product")?.mode || "propose").toLowerCase();
           if (permMode === "auto") {
             const created = await callD1(env, "/api/products", {
@@ -730,6 +814,163 @@ async function runOrchestrateCore(env, body, emit = () => {}) {
             traceSummary = `Đề xuất thêm SP "${title}" (chờ duyệt)`;
             toolOutput = { ok: true, queued_for_user_approval: true, executed_mode: "propose", payload };
           }
+        }
+      } else if (fnName === "enrich_product") {
+        const pid = Number(args.product_id || 0);
+        if (!pid) {
+          traceSummary = "Chặn Tavily Enrich (thiếu product_id)";
+          toolOutput = { ok: false, error: "Thiếu product_id hợp lệ." };
+        } else {
+          const products = await callD1(env, "/api/products");
+          const found = Array.isArray(products) ? products.find((x) => Number(x.id) === pid) : null;
+          if (!found) {
+            traceSummary = `Không tìm thấy SP #${pid}`;
+            toolOutput = { ok: false, error: `Sản phẩm #${pid} không tồn tại.` };
+          } else if (Number(found.locked_by_user || 0) === 1) {
+            traceSummary = `Bỏ qua Tavily Enrich SP #${pid} (đang khóa tay locked_by_user)`;
+            toolOutput = { ok: false, error: `Sản phẩm #${pid} đang bị người dùng khóa tay (locked_by_user = 1).` };
+          } else {
+            const title = String(args.title || found.title || "").trim();
+            const permMode = String(permsMap.get("enrich_product")?.mode || "propose").toLowerCase();
+            if (permMode === "auto") {
+              const enrichRes = await handleEnrichProduct(env, { product_id: pid, title });
+              const enrichJson = await enrichRes.json().catch(() => null);
+              if (!enrichRes.ok || !enrichJson?.success) {
+                traceSummary = `Tavily Enrich SP #${pid} lỗi`;
+                toolOutput = { ok: false, error: enrichJson?.error || `Lỗi enrich HTTP ${enrichRes.status}` };
+              } else if (enrichJson?.data?.skipped) {
+                traceSummary = `Tavily đang tắt trong cấu hình`;
+                toolOutput = { ok: true, skipped: true, reason: "tavily_disabled" };
+              } else {
+                const fields = enrichJson?.data?.fields || {};
+                const foundImages = Array.isArray(enrichJson?.data?.images) ? enrichJson.data.images.filter(Boolean) : [];
+                const patch = {};
+                const overwrite = Boolean(args.overwrite);
+                if ((overwrite || !String(found.shop_name || "").trim()) && fields.shop_name) patch.shop_name = fields.shop_name;
+                if ((overwrite || !String(found.category || "").trim()) && fields.category) patch.category = fields.category;
+                if ((overwrite || !Number(found.price || 0)) && Number(fields.price || 0) > 0) patch.price = Number(fields.price);
+                if ((overwrite || !Number(found.original_price || 0)) && Number(fields.original_price || 0) > 0) patch.original_price = Number(fields.original_price);
+                if ((overwrite || !Number(found.rating || 0)) && Number(fields.rating || 0) > 0) patch.rating = Number(fields.rating);
+                if ((overwrite || !Number(found.review_count || 0)) && Number(fields.review_count || 0) > 0) patch.review_count = Number(fields.review_count);
+                if ((overwrite || !String(found.source_url || "").trim()) && fields.source_url) patch.source_url = fields.source_url;
+                if ((overwrite || !String(found.description || "").trim()) && fields.description) patch.description = fields.description;
+                if ((overwrite || !String(found.thumbnail_url || "").trim()) && foundImages[0]) patch.thumbnail_url = foundImages[0];
+
+                if (Object.keys(patch).length > 0) {
+                  await callD1(env, `/api/products/${pid}`, {
+                    method: "PATCH",
+                    body: JSON.stringify(patch),
+                  });
+                }
+                if (foundImages.length > 0) {
+                  await callD1(env, `/api/products/${pid}/images`, {
+                    method: "PUT",
+                    body: JSON.stringify({ images: foundImages.slice(0, 12) }),
+                  }).catch(() => {});
+                }
+                await callD1(env, "/api/ai-decision-logs", {
+                  method: "POST",
+                  body: JSON.stringify({
+                    actor: "ai",
+                    action: "enrich_product",
+                    target_type: "product",
+                    target_id: pid,
+                    reason: `AI tự chạy Tavily Enrich điền ${Object.keys(patch).length} trường & ${foundImages.length} ảnh cho "${title}"`,
+                    meta: { updated_fields: Object.keys(patch), images_count: foundImages.length },
+                  }),
+                }).catch(() => {});
+                traceSummary = `Đã Tavily Enrich SP #${pid} (+${Object.keys(patch).length} trường, ${foundImages.length} ảnh)`;
+                toolOutput = { ok: true, executed_mode: "auto", updated_fields: Object.keys(patch), images_count: foundImages.length, patch };
+              }
+            } else {
+              proposals.push({
+                kind: "product_enrich",
+                action: "update",
+                target_id: pid,
+                product_title: title,
+                note: `Chạy Tavily tìm mô tả, thông số và ảnh cho "${title}"`,
+              });
+              traceSummary = `Đề xuất chạy Tavily Enrich SP #${pid} (chờ duyệt)`;
+              toolOutput = { ok: true, queued_for_user_approval: true, executed_mode: "propose", product_id: pid, title };
+            }
+          }
+        }
+      } else if (fnName === "update_product") {
+        const pid = Number(args.product_id || 0);
+        const fields = pickProductFields(args.fields && typeof args.fields === "object" ? args.fields : {});
+        const reason = String(args.reason || "Cập nhật sản phẩm qua AI Orchestrator").trim();
+        if (!pid || Object.keys(fields).length === 0) {
+          traceSummary = "Chặn cập nhật SP (thiếu product_id hoặc fields)";
+          toolOutput = { ok: false, error: "Cần product_id và ít nhất 1 trường hợp lệ trong fields." };
+        } else {
+          const products = await callD1(env, "/api/products");
+          const found = Array.isArray(products) ? products.find((x) => Number(x.id) === pid) : null;
+          if (!found) {
+            traceSummary = `Không tìm thấy SP #${pid}`;
+            toolOutput = { ok: false, error: `Sản phẩm #${pid} không tồn tại.` };
+          } else if (Number(found.locked_by_user || 0) === 1) {
+            traceSummary = `Bỏ qua SP #${pid} (đang khóa tay locked_by_user)`;
+            toolOutput = { ok: false, error: `Sản phẩm #${pid} đang bị khóa tay (locked_by_user = 1).` };
+          } else {
+            const permMode = String(permsMap.get("update_product")?.mode || "propose").toLowerCase();
+            if (permMode === "auto") {
+              const updated = await callD1(env, `/api/products/${pid}`, {
+                method: "PATCH",
+                body: JSON.stringify(fields),
+              });
+              await callD1(env, "/api/ai-decision-logs", {
+                method: "POST",
+                body: JSON.stringify({
+                  actor: "ai",
+                  action: "update_product",
+                  target_type: "product",
+                  target_id: pid,
+                  reason,
+                  meta: { updated_fields: Object.keys(fields), fields },
+                }),
+              }).catch(() => {});
+              traceSummary = `Đã cập nhật SP #${pid} (${Object.keys(fields).join(", ")})`;
+              toolOutput = { ok: true, executed_mode: "auto", product: updated };
+            } else {
+              proposals.push({
+                kind: "product_update",
+                action: "update",
+                target_id: pid,
+                product_title: found.title,
+                fields,
+                note: reason,
+              });
+              traceSummary = `Đề xuất cập nhật SP #${pid} (${Object.keys(fields).length} trường)`;
+              toolOutput = { ok: true, queued_for_user_approval: true, executed_mode: "propose", product_id: pid, fields };
+            }
+          }
+        }
+      } else if (fnName === "db_write_record") {
+        const table = String(args.table || "").trim().toLowerCase();
+        const action = String(args.action || "create").trim().toLowerCase();
+        const recId = Number(args.id || 0);
+        const fields = args.fields && typeof args.fields === "object" ? args.fields : {};
+        const reason = String(args.reason || `AI ${action} bảng ${table}`).trim();
+        if (!DB_WRITABLE_TABLES.has(table)) {
+          traceSummary = `Chặn ghi bảng không hợp lệ: ${table}`;
+          toolOutput = { ok: false, error: `Bảng "${table}" không nằm trong danh sách cho phép.` };
+        } else if (Object.keys(fields).length === 0) {
+          traceSummary = `Chặn ghi bảng ${table} (fields rỗng)`;
+          toolOutput = { ok: false, error: "fields không được rỗng." };
+        } else if (action === "update" && !recId) {
+          traceSummary = `Chặn update bảng ${table} (thiếu id)`;
+          toolOutput = { ok: false, error: "Cần truyền id khi action='update'." };
+        } else {
+          proposals.push({
+            kind: "db_write",
+            action,
+            table,
+            target_id: action === "update" ? recId : null,
+            fields,
+            note: reason,
+          });
+          traceSummary = `Đề xuất ${action} bảng ${table}${recId ? ` #${recId}` : ""} (${Object.keys(fields).length} trường)`;
+          toolOutput = { ok: true, queued_for_user_approval: true, table, action, id: recId || null, fields };
         }
       } else if (fnName === "toggle_product_ai") {
         const pid = Number(args.product_id || 0);

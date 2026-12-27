@@ -22,6 +22,7 @@ import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import StorageOutlinedIcon from "@mui/icons-material/StorageOutlined";
 import { aiApi } from "../../services/aiApi.js";
 import { d1Api } from "../../services/d1Api.js";
+import { autoEnrichProductAfterCreate } from "../../services/productEnrich.js";
 
 const COACH_SCOPE_LABELS = {
   global: "Chung (Global)",
@@ -45,6 +46,9 @@ function proposalTitle(pr) {
   if (pr.kind === "prompt_activate") {
     return `Rollback ${pr.prompt_key} → v${pr.version || 1}`;
   }
+  if (pr.kind === "product_update") return `Cập nhật SP #${pr.target_id}: ${pr.product_title || ""}`;
+  if (pr.kind === "db_write") return `${pr.action === "update" ? "Cập nhật" : "Thêm"} ${pr.table}${pr.target_id ? ` #${pr.target_id}` : ""}`;
+  if (pr.kind === "product_enrich") return `Tavily Enrich SP #${pr.target_id}: ${pr.product_title || ""}`;
   if (pr.kind === "product_create") return `Thêm sản phẩm: ${pr.payload?.title || "Mới"}`;
   if (pr.kind === "product_toggle_ai") return `${pr.ai_enabled ? "Bật" : "Tắt"} AI cho SP #${pr.target_id}`; 
   if (pr.kind === "tavily_config") return "Cập nhật cấu hình Tavily";
@@ -56,6 +60,9 @@ function proposalTitle(pr) {
 function proposalColor(pr) {
   if (pr.kind === "prompt") return "secondary";
   if (pr.kind === "prompt_activate") return "info";
+  if (pr.kind === "product_update") return "info";
+  if (pr.kind === "db_write") return "secondary";
+  if (pr.kind === "product_enrich") return "warning";
   if (pr.kind === "product_create") return "success";
   if (pr.kind === "product_toggle_ai") return "info";
   if (pr.kind === "tavily_config") return "warning";
@@ -319,6 +326,63 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
       if (!pr.target_id) throw new Error("Thiếu ID phiên bản prompt để rollback.");
       await d1Api.activatePromptVersion(pr.target_id);
       onNotify?.(`Đã rollback "${pr.prompt_key}" về v${pr.version || 1}!`, "success");
+      return;
+    }
+
+    if (pr.kind === "product_update") {
+      await d1Api.update("products", pr.target_id, pr.fields || {});
+      d1Api
+        .createDecisionLog({
+          actor: "ai",
+          action: "update_product",
+          target_type: "product",
+          target_id: pr.target_id,
+          reason: pr.note || `Người dùng đã duyệt cập nhật SP #${pr.target_id}`,
+          meta: pr.fields || {},
+        })
+        .catch(() => {});
+      onNotify?.(`Đã cập nhật ${Object.keys(pr.fields || {}).length} trường cho SP #${pr.target_id}!`, "success");
+      return;
+    }
+
+    if (pr.kind === "db_write") {
+      if (pr.action === "update") {
+        await d1Api.update(pr.table, pr.target_id, pr.fields || {});
+      } else {
+        await d1Api.create(pr.table, pr.fields || {});
+      }
+      d1Api
+        .createDecisionLog({
+          actor: "ai",
+          action: `db_${pr.action}_${pr.table}`,
+          target_type: pr.table,
+          target_id: pr.target_id ?? null,
+          reason: pr.note || `Người dùng đã duyệt ${pr.action} bảng ${pr.table}`,
+          meta: pr.fields || {},
+        })
+        .catch(() => {});
+      onNotify?.(`Đã ${pr.action === "update" ? "cập nhật" : "thêm"} bản ghi trong bảng "${pr.table}"!`, "success");
+      return;
+    }
+
+    if (pr.kind === "product_enrich") {
+      const prodRes = await d1Api.getById("products", pr.target_id);
+      const prod = prodRes?.data || { id: pr.target_id, title: pr.product_title };
+      await autoEnrichProductAfterCreate({
+        productId: pr.target_id,
+        productPayload: prod,
+        existingImages: [],
+        onNotify,
+      });
+      d1Api
+        .createDecisionLog({
+          actor: "ai",
+          action: "enrich_product",
+          target_type: "product",
+          target_id: pr.target_id,
+          reason: pr.note || `Người dùng đã duyệt chạy Tavily Enrich cho SP #${pr.target_id}`,
+        })
+        .catch(() => {});
       return;
     }
 
