@@ -48,6 +48,7 @@ function proposalTitle(pr) {
   }
   if (pr.kind === "product_update") return `Cập nhật SP #${pr.target_id}: ${pr.product_title || ""}`;
   if (pr.kind === "db_write") return `${pr.action === "update" ? "Cập nhật" : "Thêm"} ${pr.table}${pr.target_id ? ` #${pr.target_id}` : ""}`;
+  if (pr.kind === "video_generate_script") return `Tạo kịch bản SP #${pr.target_id} (${pr.prompt_key || "script_hook_cta"})`;
   if (pr.kind === "product_enrich") return `Tavily Enrich SP #${pr.target_id}: ${pr.product_title || ""}`;
   if (pr.kind === "product_create") return `Thêm sản phẩm: ${pr.payload?.title || "Mới"}`;
   if (pr.kind === "product_toggle_ai") return `${pr.ai_enabled ? "Bật" : "Tắt"} AI cho SP #${pr.target_id}`; 
@@ -62,6 +63,7 @@ function proposalColor(pr) {
   if (pr.kind === "prompt_activate") return "info";
   if (pr.kind === "product_update") return "info";
   if (pr.kind === "db_write") return "secondary";
+  if (pr.kind === "video_generate_script") return "success";
   if (pr.kind === "product_enrich") return "warning";
   if (pr.kind === "product_create") return "success";
   if (pr.kind === "product_toggle_ai") return "info";
@@ -362,6 +364,41 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
         })
         .catch(() => {});
       onNotify?.(`Đã ${pr.action === "update" ? "cập nhật" : "thêm"} bản ghi trong bảng "${pr.table}"!`, "success");
+      return;
+    }
+
+    if (pr.kind === "video_generate_script") {
+      const prodRes = await d1Api.getById("products", pr.target_id);
+      const prod = prodRes?.data || { id: pr.target_id, title: pr.product_title };
+      const sRes = await aiApi.generateScript({
+        product: prod,
+        hashtags_used: pr.hashtags_used || "",
+      });
+      const sc = sRes?.data || {};
+      const createdVid = await d1Api.create("videos", {
+        product_id: pr.target_id,
+        title_caption: sc.title_caption || prod.title,
+        hook_text: sc.hook_text || "",
+        script_body: sc.script_body || "",
+        script_notes: sc.script_notes || null,
+        cta_text: sc.cta_text || "",
+        hashtags_used: sc.hashtags_used || pr.hashtags_used || "",
+        thumbnail_url: prod.thumbnail_url || null,
+        affiliate_link: prod.source_url || null,
+        status: "pending_approval",
+        script_status: "done",
+        lock_owner: "ai",
+      });
+      d1Api
+        .createDecisionLog({
+          actor: "ai",
+          action: "generate_script",
+          target_type: "video",
+          target_id: createdVid?.data?.id ?? null,
+          reason: pr.note || `Tạo kịch bản cho SP #${pr.target_id} bằng prompt "${pr.prompt_key || "script_hook_cta"}"`,
+        })
+        .catch(() => {});
+      onNotify?.(`Đã tạo xong kịch bản Video #${createdVid?.data?.id || "?"} cho "${prod.title}"!`, "success");
       return;
     }
 
@@ -711,6 +748,15 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
                                 }}
                               >
                                 {JSON.stringify(pr.patch || {}, null, 2)}
+                              </Box>
+                            ) : pr.kind === "video_generate_script" ? (
+                              <Box sx={{ p: 1, borderRadius: 1, bgcolor: "background.paper", fontSize: "0.76rem" }}>
+                                <Typography variant="caption" display="block" fontWeight={600} mb={0.5}>
+                                  {pr.note || `Chạy tạo kịch bản cho SP #${pr.target_id}`}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary" display="block">
+                                  Dùng prompt <code>{pr.prompt_key || "script_hook_cta"}</code> có sẵn trong D1 và lưu thẳng vào bảng <code>videos</code>.
+                                </Typography>
                               </Box>
                             ) : pr.kind === "product_enrich" ? (
                               <Box

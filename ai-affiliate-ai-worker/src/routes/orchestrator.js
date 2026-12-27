@@ -10,6 +10,10 @@ import { loadManagedLlmAccounts } from "../lib/llmAccounts.js";
 import { loadActivePromptByKey } from "../lib/aiLearnings.js";
 import { handleChatLearningCoach } from "./learnings.js";
 import { handleEnrichProduct } from "./enrichProduct.js";
+import { handleGenerateScript } from "./script.js";
+import { handleGenerateImage } from "./image.js";
+import { handleGenerateVoice } from "./voice.js";
+import { handleQaVideo } from "./qa.js";
 
 function d1Fetch(env, path, options = {}) {
   const baseUrl = String(env?.D1_API_BASE_URL || DEFAULT_D1_API_BASE_URL).replace(/\/+$/, "");
@@ -30,6 +34,16 @@ async function callD1(env, path, options = {}) {
     throw new Error(json?.error || `D1 API lỗi HTTP ${res.status} (${path})`);
   }
   return json?.data ?? json;
+}
+
+function detectExistingPromptAlias(rawKey = "", existingKeys = []) {
+  const k = String(rawKey || "").toLowerCase();
+  const has = (x) => existingKeys.includes(x);
+  if (has(k)) return null;
+  if (/(script|kich_ban|hook|cta|caption)/.test(k) && has("script_hook_cta")) return "script_hook_cta";
+  if (/(image|photo|anh|studio|thumbnail)/.test(k) && has("image_product_studio")) return "image_product_studio";
+  if (/(enrich|tavily|extract|product_info|mo_ta)/.test(k) && has("product_enrich")) return "product_enrich";
+  return null;
 }
 
 function computeWordOverlap(a = "", b = "") {
@@ -328,6 +342,96 @@ const ORCHESTRATOR_TOOLS = [
   {
     type: "function",
     function: {
+      name: "delete_product",
+      description: "Xóa 1 sản phẩm khỏi bảng products trong D1 (bỏ qua nếu locked_by_user = 1).",
+      parameters: {
+        type: "object",
+        properties: {
+          product_id: { type: "number", description: "ID sản phẩm cần xóa" },
+          reason: { type: "string", description: "Lý do xóa" },
+        },
+        required: ["product_id"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "delete_video",
+      description: "Xóa 1 video/kịch bản khỏi bảng videos trong D1 (bỏ qua nếu manual_override = 1).",
+      parameters: {
+        type: "object",
+        properties: {
+          video_id: { type: "number", description: "ID video cần xóa" },
+          reason: { type: "string", description: "Lý do xóa" },
+        },
+        required: ["video_id"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "run_video_qa",
+      description: "Chấm điểm QA cho 1 video trong D1 (bắt cụm từ cấm TikTok/Shopee, kiểm tra thiếu hook/script/CTA) và lưu qa_score/qa_notes vào D1.",
+      parameters: {
+        type: "object",
+        properties: {
+          video_id: { type: "number", description: "ID video cần chấm QA" },
+        },
+        required: ["video_id"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "generate_image",
+      description: "Chạy Cloudflare Workers AI sinh ảnh cảnh quay cho 1 sản phẩm/video (dùng prompt image_product_studio có sẵn trong D1).",
+      parameters: {
+        type: "object",
+        properties: {
+          product_id: { type: "number", description: "ID sản phẩm (bắt buộc)" },
+          video_id: { type: "number", description: "ID video để gắn ảnh (tùy chọn)" },
+          custom_prompt: { type: "string", description: "Yêu cầu bổ sung cho bối cảnh/tình trạng sản phẩm (tùy chọn)" },
+          aspect_ratio: { type: "string", description: "Tỉ lệ ảnh (mặc định 9:16)" },
+        },
+        required: ["product_id"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "generate_voice",
+      description: "Chạy TTS sinh giọng đọc MP3 cho 1 video trong D1 (dùng hook_text, script_body, cta_text).",
+      parameters: {
+        type: "object",
+        properties: {
+          video_id: { type: "number", description: "ID video cần tạo giọng đọc" },
+        },
+        required: ["video_id"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "set_autopilot_mode",
+      description: "Chuyển chế độ điều hành hệ thống trong ai_config: full_auto | hybrid | manual_only.",
+      parameters: {
+        type: "object",
+        properties: {
+          mode: { type: "string", description: "full_auto | hybrid | manual_only" },
+          reason: { type: "string", description: "Lý do chuyển chế độ" },
+        },
+        required: ["mode"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "get_decision_logs",
       description: "Đọc nhật ký quyết định chung (AI & Người dùng) gần đây từ D1 ai_decision_logs.",
       parameters: {
@@ -374,6 +478,22 @@ const ORCHESTRATOR_TOOLS = [
           last_crawled_at: { type: "string", description: "Thời điểm crawl gần nhất" },
         },
         required: ["title"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "generate_script",
+      description: "Chạy AI tạo kịch bản video cho 1 sản phẩm bằng prompt CÓ SẴN trong D1 (mặc định dùng script_hook_cta, KHÔNG tự tạo prompt mới).",
+      parameters: {
+        type: "object",
+        properties: {
+          product_id: { type: "number", description: "ID sản phẩm trong bảng products (bắt buộc)" },
+          prompt_key: { type: "string", description: "Key prompt có sẵn trong D1 (mặc định: script_hook_cta)" },
+          hashtags_used: { type: "string", description: "Hashtags gợi ý (tùy chọn)" },
+        },
+        required: ["product_id"],
       },
     },
   },
@@ -789,6 +909,200 @@ async function runOrchestrateCore(env, body, emit = () => {}) {
           })),
         };
       }
+      else if (fnName === "delete_product") {
+        const pid = Number(args.product_id || 0);
+        const reason = String(args.reason || "Xóa sản phẩm qua AI Orchestrator").trim();
+        if (!pid) {
+          traceSummary = "Chặn xóa SP (thiếu product_id)";
+          toolOutput = { ok: false, error: "Thiếu product_id hợp lệ." };
+        } else {
+          const products = await callD1(env, "/api/products");
+          const found = Array.isArray(products) ? products.find((x) => Number(x.id) === pid) : null;
+          if (!found) {
+            traceSummary = `Không tìm thấy SP #${pid}`;
+            toolOutput = { ok: false, error: `Sản phẩm #${pid} không tồn tại.` };
+          } else if (Number(found.locked_by_user || 0) === 1) {
+            traceSummary = `Bỏ qua xóa SP #${pid} (đang khóa tay)`;
+            toolOutput = { ok: false, error: `Sản phẩm #${pid} đang bị khóa tay (locked_by_user = 1).` };
+          } else {
+            await callD1(env, `/api/products/${pid}`, { method: "DELETE" });
+            await callD1(env, "/api/ai-decision-logs", {
+              method: "POST",
+              body: JSON.stringify({ actor: "ai", action: "delete_product", target_type: "product", target_id: pid, reason }),
+            }).catch(() => {});
+            traceSummary = `Đã xóa SP #${pid} (${found.title})`;
+            toolOutput = { ok: true, deleted_id: pid, title: found.title };
+          }
+        }
+      } else if (fnName === "delete_video") {
+        const vid = Number(args.video_id || 0);
+        const reason = String(args.reason || "Xóa video qua AI Orchestrator").trim();
+        if (!vid) {
+          traceSummary = "Chặn xóa video (thiếu video_id)";
+          toolOutput = { ok: false, error: "Thiếu video_id hợp lệ." };
+        } else {
+          const videos = await callD1(env, "/api/videos");
+          const found = Array.isArray(videos) ? videos.find((x) => Number(x.id) === vid) : null;
+          if (!found) {
+            traceSummary = `Không tìm thấy Video #${vid}`;
+            toolOutput = { ok: false, error: `Video #${vid} không tồn tại.` };
+          } else if (Number(found.manual_override || 0) === 1) {
+            traceSummary = `Bỏ qua xóa Video #${vid} (đang khóa tay)`;
+            toolOutput = { ok: false, error: `Video #${vid} đang bị khóa tay (manual_override = 1).` };
+          } else {
+            await callD1(env, `/api/videos/${vid}`, { method: "DELETE" });
+            await callD1(env, "/api/ai-decision-logs", {
+              method: "POST",
+              body: JSON.stringify({ actor: "ai", action: "delete_video", target_type: "video", target_id: vid, reason }),
+            }).catch(() => {});
+            traceSummary = `Đã xóa Video #${vid}`;
+            toolOutput = { ok: true, deleted_id: vid };
+          }
+        }
+      } else if (fnName === "run_video_qa") {
+        const vid = Number(args.video_id || 0);
+        if (!vid) {
+          traceSummary = "Chặn chấm QA (thiếu video_id)";
+          toolOutput = { ok: false, error: "Thiếu video_id hợp lệ." };
+        } else {
+          const videos = await callD1(env, "/api/videos");
+          const video = Array.isArray(videos) ? videos.find((x) => Number(x.id) === vid) : null;
+          if (!video) {
+            traceSummary = `Không tìm thấy Video #${vid}`;
+            toolOutput = { ok: false, error: `Video #${vid} không tồn tại.` };
+          } else {
+            const products = await callD1(env, "/api/products").catch(() => []);
+            const product = Array.isArray(products) ? products.find((p) => Number(p.id) === Number(video.product_id)) : {};
+            const qaRes = await handleQaVideo(env, { video, product });
+            const qaJson = await qaRes.json().catch(() => null);
+            const qa = qaJson?.data || {};
+            await callD1(env, `/api/videos/${vid}`, {
+              method: "PATCH",
+              body: JSON.stringify({ qa_score: qa.score ?? null, qa_notes: qa.summary || null }),
+            }).catch(() => {});
+            await callD1(env, "/api/ai-decision-logs", {
+              method: "POST",
+              body: JSON.stringify({
+                actor: "ai",
+                action: "run_video_qa",
+                target_type: "video",
+                target_id: vid,
+                reason: qa.summary || `QA score: ${qa.score}/100`,
+                meta: qa,
+              }),
+            }).catch(() => {});
+            traceSummary = `Chấm QA Video #${vid}: ${qa.score}/100 (${qa.decision})`;
+            toolOutput = { ok: true, video_id: vid, qa };
+          }
+        }
+      } else if (fnName === "generate_image") {
+        const pid = Number(args.product_id || 0);
+        if (!pid) {
+          traceSummary = "Chặn sinh ảnh (thiếu product_id)";
+          toolOutput = { ok: false, error: "Thiếu product_id hợp lệ." };
+        } else {
+          const products = await callD1(env, "/api/products");
+          const product = Array.isArray(products) ? products.find((x) => Number(x.id) === pid) : null;
+          if (!product) {
+            traceSummary = `Không tìm thấy SP #${pid}`;
+            toolOutput = { ok: false, error: `Sản phẩm #${pid} không tồn tại.` };
+          } else {
+            const imgRes = await handleGenerateImage(env, {
+              product,
+              custom_prompt: String(args.custom_prompt || ""),
+              aspect_ratio: String(args.aspect_ratio || "9:16"),
+              reference_image_url: product.thumbnail_url || "",
+            });
+            const imgJson = await imgRes.json().catch(() => null);
+            if (!imgRes.ok || !imgJson?.success) {
+              traceSummary = `Sinh ảnh SP #${pid} lỗi`;
+              toolOutput = { ok: false, error: imgJson?.error || `Lỗi sinh ảnh HTTP ${imgRes.status}` };
+            } else {
+              const data = imgJson.data || {};
+              const vid = Number(args.video_id || 0);
+              if (vid) {
+                await callD1(env, `/api/videos/${vid}`, {
+                  method: "PATCH",
+                  body: JSON.stringify({ image_status: "done" }),
+                }).catch(() => {});
+              }
+              await callD1(env, "/api/ai-decision-logs", {
+                method: "POST",
+                body: JSON.stringify({
+                  actor: "ai",
+                  action: "generate_image",
+                  target_type: vid ? "video" : "product",
+                  target_id: vid || pid,
+                  reason: `AI đã sinh ảnh bằng model ${data.model || "CF Workers AI"} (prompt image_product_studio)`,
+                  meta: { product_id: pid, model: data.model, neurons_used: data.neurons_used },
+                }),
+              }).catch(() => {});
+              traceSummary = `Đã sinh ảnh thành công cho SP #${pid} (${data.model || "CF"})`;
+              toolOutput = { ok: true, model: data.model, neurons_used: data.neurons_used, prompt_used: data.prompt_used, has_image: Boolean(data.image_data_url) };
+            }
+          }
+        }
+      } else if (fnName === "generate_voice") {
+        const vid = Number(args.video_id || 0);
+        if (!vid) {
+          traceSummary = "Chặn tạo giọng (thiếu video_id)";
+          toolOutput = { ok: false, error: "Thiếu video_id hợp lệ." };
+        } else {
+          const videos = await callD1(env, "/api/videos");
+          const video = Array.isArray(videos) ? videos.find((x) => Number(x.id) === vid) : null;
+          if (!video) {
+            traceSummary = `Không tìm thấy Video #${vid}`;
+            toolOutput = { ok: false, error: `Video #${vid} không tồn tại.` };
+          } else {
+            const vRes = await handleGenerateVoice(env, {
+              hook_text: video.hook_text || "",
+              script_body: video.script_body || "",
+              cta_text: video.cta_text || "",
+            });
+            const vJson = await vRes.json().catch(() => null);
+            if (!vRes.ok || !vJson?.success) {
+              traceSummary = `Tạo giọng Video #${vid} lỗi`;
+              toolOutput = { ok: false, error: vJson?.error || `Lỗi tạo giọng HTTP ${vRes.status}` };
+            } else {
+              const data = vJson.data || {};
+              await callD1(env, `/api/videos/${vid}`, {
+                method: "PATCH",
+                body: JSON.stringify({ audio_status: "done" }),
+              }).catch(() => {});
+              await callD1(env, "/api/ai-decision-logs", {
+                method: "POST",
+                body: JSON.stringify({
+                  actor: "ai",
+                  action: "generate_voice",
+                  target_type: "video",
+                  target_id: vid,
+                  reason: `AI đã tạo giọng đọc MP3 (${data.character_count || 0} ký tự, ${data.model_id || "TTS"})`,
+                }),
+              }).catch(() => {});
+              traceSummary = `Đã tạo giọng đọc cho Video #${vid} (${data.character_count || 0} ký tự)`;
+              toolOutput = { ok: true, video_id: vid, model_id: data.model_id, character_count: data.character_count, has_audio: Boolean(data.audio_data_url) };
+            }
+          }
+        }
+      } else if (fnName === "set_autopilot_mode") {
+        const nextMode = String(args.mode || "").trim().toLowerCase();
+        const reason = String(args.reason || "Đổi chế độ qua AI Orchestrator").trim();
+        if (!["full_auto", "hybrid", "manual_only"].includes(nextMode)) {
+          traceSummary = `Chế độ không hợp lệ: ${nextMode}`;
+          toolOutput = { ok: false, error: "mode phải là full_auto | hybrid | manual_only." };
+        } else {
+          await callD1(env, "/api/ai-config", {
+            method: "PUT",
+            body: JSON.stringify({ autopilot_mode: nextMode }),
+          });
+          await callD1(env, "/api/ai-decision-logs", {
+            method: "POST",
+            body: JSON.stringify({ actor: "ai", action: "set_autopilot_mode", target_type: "system", reason, meta: { mode: nextMode } }),
+          }).catch(() => {});
+          traceSummary = `Đã chuyển chế độ điều hành → ${nextMode}`;
+          toolOutput = { ok: true, autopilot_mode: nextMode };
+        }
+      }
       else if (fnName === "get_decision_logs") {
         const limit = Math.min(100, Math.max(1, Number(args.limit || 20)));
         const logs = await callD1(env, `/api/ai-decision-logs?limit=${limit}`);
@@ -830,6 +1144,80 @@ async function runOrchestrateCore(env, body, emit = () => {}) {
             });
             traceSummary = `Đề xuất thêm SP "${title}" (chờ duyệt)`;
             toolOutput = { ok: true, queued_for_user_approval: true, executed_mode: "propose", payload };
+          }
+        }
+      } else if (fnName === "generate_script") {
+        const pid = Number(args.product_id || 0);
+        const pKey = String(args.prompt_key || "script_hook_cta").trim() || "script_hook_cta";
+        if (!pid) {
+          traceSummary = "Chặn chạy tạo kịch bản (thiếu product_id)";
+          toolOutput = { ok: false, error: "Thiếu product_id hợp lệ." };
+        } else {
+          const products = await callD1(env, "/api/products");
+          const found = Array.isArray(products) ? products.find((x) => Number(x.id) === pid) : null;
+          if (!found) {
+            traceSummary = `Không tìm thấy SP #${pid}`;
+            toolOutput = { ok: false, error: `Sản phẩm #${pid} không tồn tại.` };
+          } else {
+            const promptRow = await loadActivePromptByKey(env, pKey);
+            const permMode = String(permsMap.get("generate_script")?.mode || "propose").toLowerCase();
+            if (permMode === "auto") {
+              const sRes = await handleGenerateScript(env, {
+                product: found,
+                prompt: promptRow || null,
+                hashtags_used: String(args.hashtags_used || ""),
+              });
+              const sJson = await sRes.json().catch(() => null);
+              if (!sRes.ok || !sJson?.success) {
+                traceSummary = `Tạo kịch bản SP #${pid} lỗi`;
+                toolOutput = { ok: false, error: sJson?.error || `Lỗi HTTP ${sRes.status}` };
+              } else {
+                const sc = sJson.data || {};
+                const createdVid = await callD1(env, "/api/videos", {
+                  method: "POST",
+                  body: JSON.stringify({
+                    product_id: pid,
+                    prompt_id: promptRow?.id ?? null,
+                    title_caption: sc.title_caption || found.title,
+                    hook_text: sc.hook_text || "",
+                    script_body: sc.script_body || "",
+                    script_notes: sc.script_notes || null,
+                    cta_text: sc.cta_text || "",
+                    hashtags_used: sc.hashtags_used || String(args.hashtags_used || ""),
+                    thumbnail_url: found.thumbnail_url || null,
+                    affiliate_link: found.source_url || null,
+                    status: "pending_approval",
+                    script_status: "done",
+                    lock_owner: "ai",
+                  }),
+                });
+                await callD1(env, "/api/ai-decision-logs", {
+                  method: "POST",
+                  body: JSON.stringify({
+                    actor: "ai",
+                    action: "generate_script",
+                    target_type: "video",
+                    target_id: createdVid?.id ?? null,
+                    reason: `AI tự tạo kịch bản bằng prompt "${pKey}" cho SP #${pid}`,
+                    meta: { product_id: pid, prompt_key: pKey },
+                  }),
+                }).catch(() => {});
+                traceSummary = `Đã tạo kịch bản Video #${createdVid?.id || "?"} cho SP #${pid} (prompt: ${pKey})`;
+                toolOutput = { ok: true, executed_mode: "auto", prompt_key: pKey, video: createdVid, script: sc };
+              }
+            } else {
+              proposals.push({
+                kind: "video_generate_script",
+                action: "create",
+                target_id: pid,
+                product_title: found.title,
+                prompt_key: pKey,
+                hashtags_used: String(args.hashtags_used || ""),
+                note: `Chạy tạo kịch bản cho SP #${pid} bằng prompt "${pKey}" có sẵn trong D1`,
+              });
+              traceSummary = `Đề xuất chạy tạo kịch bản SP #${pid} bằng "${pKey}"`;
+              toolOutput = { ok: true, queued_for_user_approval: true, executed_mode: "propose", product_id: pid, prompt_key: pKey };
+            }
           }
         }
       } else if (fnName === "enrich_product") {
