@@ -18,7 +18,7 @@ import { handleGetAiUsageToday, handleLogAiUsage } from "./routes/aiUsage.js";
 import { handleGetAiConfig, handleInternalGetAiConfig, handleUpdateAiConfig } from "./routes/aiConfig.js";
 import { handleGetTavilyConfig, handleUpdateTavilyConfig } from "./routes/tavilyConfig.js";
 import { handleCreateDecisionLog, handleListDecisionLogs } from "./routes/decisionLogs.js";
-import { handleGetSystemMap, handleSaveUiSystemMap } from "./routes/systemMap.js";
+import { handleGetSystemMap, handleReadTable, handleSaveUiSystemMap } from "./routes/systemMap.js";
 import { handleBulkUpdateAiPermissions, handleListAiPermissions, handleUpdateAiPermission } from "./routes/aiPermissions.js";
 import {
   handleCreateAiLearning,
@@ -313,6 +313,9 @@ export default {
       if (path === "/api/system-map/ui" && request.method === "POST") {
         const body = await request.json();
         return handleSaveUiSystemMap(env, body);
+      }
+      if (path === "/api/system-map/query" && request.method === "GET") {
+        return handleReadTable(env, url);
       }
 
       // Nhật ký quyết định chung (AI & Người dùng): GET / POST /api/ai-decision-logs

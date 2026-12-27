@@ -162,3 +162,62 @@ export async function handleSaveUiSystemMap(env, body = {}) {
     return jsonError(err?.message || "Không thể lưu UI system map.", 500);
   }
 }
+
+const SECRET_COL_RE = /(api_?key|token|secret|password|encrypted|cipher|private_key)/i;
+
+export async function handleReadTable(env, url) {
+  try {
+    const db = env?.DB;
+    if (!db) return jsonError("Thiếu binding D1 (DB).", 500);
+
+    const table = String(url.searchParams.get("table") || "").trim();
+    if (!/^[a-zA-Z0-9_]+$/.test(table)) {
+      return jsonError("Tên bảng không hợp lệ.", 400);
+    }
+
+    const exists = await db
+      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name = ?")
+      .bind(table)
+      .first();
+    if (!exists) {
+      return jsonError(`Bảng "${table}" không tồn tại trong D1.`, 404);
+    }
+
+    const colRes = await db.prepare(`PRAGMA table_info("${table}")`).all();
+    const allCols = (colRes?.results || []).map((c) => c.name).filter(Boolean);
+    const safeCols = allCols.filter((c) => !SECRET_COL_RE.test(c));
+    if (!safeCols.length) {
+      return jsonError("Không có cột an toàn để đọc.", 403);
+    }
+
+    const limitRaw = Number(url.searchParams.get("limit") || 20);
+    const limit = Math.max(1, Math.min(100, Number.isFinite(limitRaw) ? Math.floor(limitRaw) : 20));
+    const whereCol = String(url.searchParams.get("where_col") || "").trim();
+    const whereVal = url.searchParams.get("where_val");
+
+    const selectSql = safeCols.map((c) => `"${c}"`).join(", ");
+    let rows = [];
+    if (whereCol && whereVal !== null && whereVal !== undefined && String(whereVal) !== "") {
+      if (!allCols.includes(whereCol) || SECRET_COL_RE.test(whereCol)) {
+        return jsonError(`Cột lọc "${whereCol}" không hợp lệ.`, 400);
+      }
+      const orderCol = allCols.includes("id") ? ` ORDER BY "id" DESC` : "";
+      const res = await db
+        .prepare(`SELECT ${selectSql} FROM "${table}" WHERE "${whereCol}" = ?${orderCol} LIMIT ?`)
+        .bind(whereVal, limit)
+        .all();
+      rows = res?.results || [];
+    } else {
+      const orderCol = allCols.includes("id") ? ` ORDER BY "id" DESC` : "";
+      const res = await db
+        .prepare(`SELECT ${selectSql} FROM "${table}"${orderCol} LIMIT ?`)
+        .bind(limit)
+        .all();
+      rows = res?.results || [];
+    }
+
+    return jsonOk({ table, columns: safeCols, count: rows.length, rows });
+  } catch (err) {
+    return jsonError(err?.message || "Lỗi đọc bảng D1.", 500);
+  }
+}

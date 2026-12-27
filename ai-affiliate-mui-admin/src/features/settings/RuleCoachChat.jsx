@@ -192,6 +192,74 @@ function ThinkingBlock({ live = false, statusText = "", reasoningLog = [], steps
   );
 }
 
+
+function renderInlineMd(text, keyPrefix = "i") {
+  const parts = [];
+  const re = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
+  let last = 0;
+  let m;
+  let idx = 0;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) parts.push(text.slice(last, m.index));
+    const tok = m[0];
+    if (tok.startsWith("**") && tok.endsWith("**")) {
+      parts.push(<strong key={`${keyPrefix}-b-${idx++}`}>{tok.slice(2, -2)}</strong>);
+    } else if (tok.startsWith("`") && tok.endsWith("`")) {
+      parts.push(
+        <Box
+          key={`${keyPrefix}-c-${idx++}`}
+          component="code"
+          sx={{
+            px: 0.6,
+            py: 0.1,
+            mx: 0.15,
+            borderRadius: 0.8,
+            bgcolor: "rgba(148,163,184,0.18)",
+            fontFamily: "monospace",
+            fontSize: "0.78em",
+          }}
+        >
+          {tok.slice(1, -1)}
+        </Box>
+      );
+    } else if (tok.startsWith("*") && tok.endsWith("*")) {
+      parts.push(<em key={`${keyPrefix}-em-${idx++}`}>{tok.slice(1, -1)}</em>);
+    }
+    last = re.lastIndex;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts;
+}
+
+function renderCompactMarkdown(content) {
+  const lines = String(content || "").split(/\r?\n/);
+  const nodes = [];
+  lines.forEach((line, i) => {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      nodes.push(<Box key={`sp-${i}`} sx={{ height: 6 }} />);
+      return;
+    }
+    const bulletMatch = trimmed.match(/^([*\-•]|\d+\.)\s+(.*)$/);
+    if (bulletMatch) {
+      const marker = bulletMatch[1] === "*" || bulletMatch[1] === "-" ? "•" : bulletMatch[1];
+      nodes.push(
+        <Box key={`li-${i}`} sx={{ display: "flex", gap: 0.75, pl: 0.75, my: 0.2 }}>
+          <Box component="span" sx={{ opacity: 0.75, flexShrink: 0 }}>{marker}</Box>
+          <Box component="span" sx={{ flex: 1 }}>{renderInlineMd(bulletMatch[2], `l${i}`)}</Box>
+        </Box>
+      );
+    } else {
+      nodes.push(
+        <Box key={`p-${i}`} sx={{ my: 0.15 }}>
+          {renderInlineMd(line, `p${i}`)}
+        </Box>
+      );
+    }
+  });
+  return nodes;
+}
+
 export default function RuleCoachChat({ onApplied, onNotify }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
@@ -646,9 +714,9 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
                     />
                   )}
 
-                  <Typography variant="body2" sx={{ whiteSpace: "pre-line", fontSize: "0.82rem", lineHeight: 1.55 }}>
-                    {m.content}
-                  </Typography>
+                  <Box sx={{ fontSize: "0.82rem", lineHeight: 1.55, wordBreak: "break-word" }}>
+                    {renderCompactMarkdown(m.content)}
+                  </Box>
 
                   {/* Nút chọn nhanh khi fallback hỏi lại */}
                   {m.clarify_options?.length > 0 && (

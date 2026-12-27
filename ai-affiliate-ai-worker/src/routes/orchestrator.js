@@ -463,6 +463,23 @@ const ORCHESTRATOR_TOOLS = [
   {
     type: "function",
     function: {
+      name: "db_read_table",
+      description: "Đọc dữ liệu an toàn từ bất kỳ bảng nào trong D1 (VD: product_images, video_images, products, videos, ai_learnings, ai_decision_logs, system_map_snapshots). Tự động ẩn các cột nhạy cảm (key/token/secret).",
+      parameters: {
+        type: "object",
+        properties: {
+          table: { type: "string", description: "Tên bảng thật trong D1 (xem trong BẢN ĐỒ HỆ THỐNG SỐNG)" },
+          where_col: { type: "string", description: "Tên cột muốn lọc (tuỳ chọn, VD: product_id hoặc video_id)" },
+          where_val: { type: "string", description: "Giá trị lọc tương ứng (tuỳ chọn, VD: '44')" },
+          limit: { type: "number", description: "Số dòng tối đa (1–100, mặc định 20)" },
+        },
+        required: ["table"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "get_decision_logs",
       description: "Đọc nhật ký quyết định chung (AI & Người dùng) gần đây từ D1 ai_decision_logs.",
       parameters: {
@@ -625,6 +642,8 @@ NGUYÊN TẮC BẮT BUỘC:
 4. Nếu yêu cầu MƠ HỒ không rõ áp dụng cho prompt nào (VD: "ngắn gọn hơn đi", "viết tự nhiên hơn"): KHÔNG gọi tool ghi — hãy hỏi lại đúng 1 câu ngắn và liệt kê các \`prompt_key\` phù hợp đang có trong D1.
 4d. Phân biệt Cập nhật tại chỗ vs Tạo phiên bản mới: khi người dùng nói "không tạo thêm", "chỉ cập nhật", "ghi đè bản cũ" -> gọi \`update_prompt_inplace\` để sửa thẳng vào bản ID đang active (không tăng v2/v3). Chỉ gọi \`propose_publish_prompt\` khi người dùng muốn lưu thêm phiên bản lịch sử mới.
 4c. TỰ ĐỘNG DÙNG LẠI Prompt & Quy tắc có sẵn (KHÔNG tạo mới trùng lặp): trước khi tạo/sửa bất kỳ prompt hay quy tắc nào, BẮT BUỘC gọi \`list_prompts\` (cho prompt) hoặc \`list_rules\` (cho quy tắc). Nếu đã có prompt_key cùng mục đích (VD: \`script_hook_cta\`, \`image_product_studio\`, \`product_enrich\`), phải dùng đúng key đó. Nếu đã có quy tắc cùng scope/chủ đề, phải gọi \`propose_update_rule\` vào đúng ID cũ thay vì \`propose_create_rule\`. Chỉ tạo mới khi trong kho thật sự chưa có mục nào phù hợp.
+4e. CẤM hứa suông rồi dừng lượt: TUYỆT ĐỐI KHÔNG trả lời kiểu "bạn chờ một chút", "để tôi kiểm tra giúp bạn ngay" mà không gọi tool. Nếu cần kiểm tra dữ liệu (ảnh, sản phẩm, video, log...), BẮT BUỘC gọi tool (\`db_read_table\`, \`list_products\`, \`list_videos\`, \`get_system_map\`...) NGAY trong lượt hiện tại rồi trả lời bằng dữ liệu thật.
+4f. CẤM bịa tên cột hoặc tên tab: CHỈ nhắc đến tên bảng, cột và tab thật có trong BẢN ĐỒ HỆ THỐNG SỐNG hoặc kết quả tool trả về. Không đoán mò (VD: không tự nghĩ ra \`media_urls_json\` hay tab con không tồn tại).
 4b. Tôn trọng điều khiển lai (Hybrid Control): nếu sản phẩm có \`locked_by_user = 1\` hoặc video có \`manual_override = 1\`, đó là mục người dùng đang tự quản lý bằng tay — KHÔNG đề xuất tự ý ghi đè.
 5. Bảng \`ai_learnings\` là **bộ nhớ dài hạn đang sống** của bạn (tự động nạp vào system prompt trước mỗi lệnh và tự đúc kết sau mỗi lệnh). Luôn tuân thủ các bài học trong phần BỘ NHỚ TỰ HỌC bên dưới; chủ động gọi \`list_rules\` / \`propose_*_rule\` khi người dùng sửa lưng hoặc dặn quy tắc mới dài hạn.
 6. Thực thi đúng theo bảng quyền \`ai_permissions\`: tool ở chế độ \`auto\` sẽ chạy thẳng vào D1, tool ở chế độ \`propose\` sẽ tạo Thẻ đề xuất chờ người dùng duyệt. Trả lời bằng tiếng Việt ngắn gọn, rõ ràng, thực tế.`;
@@ -1417,6 +1436,26 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
         } else {
           traceSummary = `Đã quét ${Array.isArray(sysMap.tables) ? sysMap.tables.length : 0} bảng D1, ${Array.isArray(sysMap.active_prompts) ? sysMap.active_prompts.length : 0} prompts active`;
           toolOutput = { ok: true, ...sysMap };
+        }
+      }
+      else if (fnName === "db_read_table") {
+        const table = String(args?.table || "").trim();
+        const whereCol = args?.where_col ? String(args.where_col).trim() : "";
+        const whereVal = args?.where_val !== undefined && args?.where_val !== null ? String(args.where_val) : "";
+        const limit = Math.max(1, Math.min(100, Number(args?.limit || 20) || 20));
+        const qs = new URLSearchParams({ table, limit: String(limit) });
+        if (whereCol && whereVal !== "") {
+          qs.set("where_col", whereCol);
+          qs.set("where_val", whereVal);
+        }
+        const res = await d1Fetch(env, `/api/system-map/query?${qs.toString()}`).then((r) => r.json()).catch((e) => ({ success: false, error: e?.message || "Lỗi gọi D1" }));
+        if (!res?.success) {
+          traceSummary = `Không đọc được bảng ${table}`;
+          toolOutput = { ok: false, error: res?.error || `Không đọc được bảng ${table}` };
+        } else {
+          const data = res.data || {};
+          traceSummary = `Đã đọc ${data.count ?? 0} dòng từ ${table}${whereCol ? ` (${whereCol}=${whereVal})` : ""}`;
+          toolOutput = { ok: true, ...data };
         }
       }
       else if (fnName === "get_decision_logs") {
