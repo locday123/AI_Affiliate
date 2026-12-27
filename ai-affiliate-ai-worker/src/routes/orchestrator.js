@@ -32,6 +32,23 @@ async function callD1(env, path, options = {}) {
   return json?.data ?? json;
 }
 
+function computeWordOverlap(a = "", b = "") {
+  const tok = (s) =>
+    new Set(
+      String(s || "")
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]/gu, " ")
+        .split(/\s+/)
+        .filter((w) => w.length >= 2)
+    );
+  const sa = tok(a);
+  const sb = tok(b);
+  if (sa.size === 0 || sb.size === 0) return 0;
+  let inter = 0;
+  for (const w of sa) if (sb.has(w)) inter++;
+  return inter / Math.min(sa.size, sb.size);
+}
+
 const VALID_SCOPES = new Set(["global", "enrich", "script", "voice", "image"]);
 
 const PRODUCT_COLUMNS = [
@@ -455,7 +472,7 @@ NGUYÊN TẮC BẮT BUỘC:
 2. Khi cần sửa 1 prompt: gọi \`get_active_prompt(prompt_key)\` để đọc toàn bộ bản đang active, sau đó gọi \`propose_publish_prompt\` để đề xuất phiên bản mới **v(N+1)** — GIỮ NGUYÊN các điều kiện/con số/định dạng cũ còn cần dùng, chỉ sửa/bổ sung đúng phần người dùng yêu cầu.
 3. Khi người dùng muốn quay lại phiên bản cũ: gọi \`get_prompt_versions(prompt_key)\` rồi gọi \`propose_activate_prompt(id)\`.
 4. Nếu yêu cầu MƠ HỒ không rõ áp dụng cho prompt nào (VD: "ngắn gọn hơn đi", "viết tự nhiên hơn"): KHÔNG gọi tool ghi — hãy hỏi lại đúng 1 câu ngắn và liệt kê các \`prompt_key\` phù hợp đang có trong D1.
-4c. Ưu tiên dùng lại Prompt có sẵn (KHÔNG tạo bừa prompt_key mới): trước khi thêm hoặc đề xuất sửa prompt, luôn gọi \`list_prompts\` để tìm \`prompt_key\` phù hợp đang có (VD: \`script_hook_cta\`, \`image_product_studio\`, \`product_enrich\`). Chỉ tạo \`prompt_key\` mới khi thật sự chưa có prompt nào phù hợp với công việc đó.
+4c. TỰ ĐỘNG DÙNG LẠI Prompt & Quy tắc có sẵn (KHÔNG tạo mới trùng lặp): trước khi tạo/sửa bất kỳ prompt hay quy tắc nào, BẮT BUỘC gọi \`list_prompts\` (cho prompt) hoặc \`list_rules\` (cho quy tắc). Nếu đã có prompt_key cùng mục đích (VD: \`script_hook_cta\`, \`image_product_studio\`, \`product_enrich\`), phải dùng đúng key đó. Nếu đã có quy tắc cùng scope/chủ đề, phải gọi \`propose_update_rule\` vào đúng ID cũ thay vì \`propose_create_rule\`. Chỉ tạo mới khi trong kho thật sự chưa có mục nào phù hợp.
 4b. Tôn trọng điều khiển lai (Hybrid Control): nếu sản phẩm có \`locked_by_user = 1\` hoặc video có \`manual_override = 1\`, đó là mục người dùng đang tự quản lý bằng tay — KHÔNG đề xuất tự ý ghi đè.
 5. Bảng \`ai_learnings\` là quy tắc cũ (legacy): chỉ gọi \`list_rules\` / \`propose_*_rule\` khi người dùng nói rõ về quy tắc cũ / mã #id.
 6. Mọi thao tác ghi đều chỉ tạo Thẻ đề xuất để người dùng bấm **Áp dụng vào D1**. Trả lời bằng tiếng Việt ngắn gọn, rõ ràng, thực tế.`;
@@ -1031,17 +1048,34 @@ async function runOrchestrateCore(env, body, emit = () => {}) {
           traceSummary = "Bỏ qua đề xuất tạo (nội dung rỗng)";
           toolOutput = { ok: false, error: "rule_text không được rỗng." };
         } else {
-          proposals.push({
-            kind: "rule",
-            action: "create",
-            target_id: null,
-            scope,
-            scope_reason: String(args.reason || "").trim(),
-            rule_text: ruleText,
-            note: String(args.note || "Tạo qua AI Orchestrator").trim(),
-          });
-          traceSummary = `Đề xuất tạo quy tắc mới [${scope}]`;
-          toolOutput = { ok: true, queued_for_user_approval: true, action: "create", scope };
+          const existingRules = await getRules();
+          const similar = existingRules.find(
+            (r) =>
+              r.status !== "rejected" &&
+              normScope(r.scope) === scope &&
+              computeWordOverlap(r.rule_text, ruleText) >= 0.6
+          );
+          if (similar) {
+            traceSummary = `Chặn tạo trùng — đã có quy tắc #${similar.id} trong kho`;
+            toolOutput = {
+              ok: false,
+              duplicate_of_id: similar.id,
+              existing_rule: similar.rule_text,
+              error: `Trong kho đã có quy tắc tương tự #${similar.id} (scope: ${scope}). Hãy dùng propose_update_rule(id=${similar.id}) để cập nhật thay vì tạo mới.`,
+            };
+          } else {
+            proposals.push({
+              kind: "rule",
+              action: "create",
+              target_id: null,
+              scope,
+              scope_reason: String(args.reason || "").trim(),
+              rule_text: ruleText,
+              note: String(args.note || "Tạo qua AI Orchestrator").trim(),
+            });
+            traceSummary = `Đề xuất tạo quy tắc mới [${scope}]`;
+            toolOutput = { ok: true, queued_for_user_approval: true, action: "create", scope };
+          }
         }
       } else if (fnName === "propose_update_rule") {
         const id = parseRuleId(args.id);

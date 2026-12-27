@@ -712,6 +712,52 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
                               >
                                 {JSON.stringify(pr.patch || {}, null, 2)}
                               </Box>
+                            ) : pr.kind === "product_enrich" ? (
+                              <Box
+                                sx={{
+                                  p: 1,
+                                  borderRadius: 1,
+                                  bgcolor: "background.paper",
+                                  fontSize: "0.76rem",
+                                }}
+                              >
+                                <Typography variant="caption" display="block" fontWeight={600} mb={0.5}>
+                                  {pr.note || `Chạy Tavily Enrich cho SP #${pr.target_id}`}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary" display="block">
+                                  Sử dụng prompt <code>product_enrich</code> đang active trong D1 để tự điền mô tả, giá, thông số và kéo ảnh gốc.
+                                </Typography>
+                              </Box>
+                            ) : pr.kind === "product_create" ? (
+                              <Box
+                                sx={{
+                                  p: 1,
+                                  borderRadius: 1,
+                                  bgcolor: "background.paper",
+                                  fontFamily: "monospace",
+                                  fontSize: "0.74rem",
+                                  whiteSpace: "pre-wrap",
+                                }}
+                              >
+                                {JSON.stringify(pr.payload || {}, null, 2)}
+                              </Box>
+                            ) : pr.kind === "product_update" || pr.kind === "db_write" ? (
+                              <Box
+                                sx={{
+                                  p: 1,
+                                  borderRadius: 1,
+                                  bgcolor: "background.paper",
+                                  fontFamily: "monospace",
+                                  fontSize: "0.74rem",
+                                  whiteSpace: "pre-wrap",
+                                }}
+                              >
+                                {JSON.stringify(pr.fields || {}, null, 2)}
+                              </Box>
+                            ) : pr.kind === "product_toggle_ai" ? (
+                              <Typography variant="caption" display="block">
+                                {pr.ai_enabled ? "Bật" : "Tắt"} cờ <code>ai_enabled</code> cho sản phẩm #{pr.target_id} ({pr.product_title || ""}).
+                              </Typography>
                             ) : pr.action === "reject" ? (
                               <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "pre-line", display: "block" }}>
                                 {pr.rule_text}
