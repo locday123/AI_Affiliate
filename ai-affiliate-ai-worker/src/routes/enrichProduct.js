@@ -394,8 +394,8 @@ export async function handleEnrichProduct(env, body = {}) {
     if (env?.OPENROUTER_SITE_URL) {
       headers["HTTP-Referer"] = String(env.OPENROUTER_SITE_URL).trim();
     }
-    if (String(llmAcc.baseUrl || "").includes("gateway.ai.cloudflare.com") && env?.CF_AIG_TOKEN) {
-      headers["cf-aig-authorization"] = `Bearer ${String(env.CF_AIG_TOKEN).trim()}`;
+    if (String(llmAcc.baseUrl || "").includes("gateway.ai.cloudflare.com")) {
+      headers["cf-aig-authorization"] = `Bearer ${String(env?.CF_AIG_TOKEN || llmAcc.apiKey || "").trim()}`;
     }
 
     const [dynamicPrompt, activeRules] = await Promise.all([

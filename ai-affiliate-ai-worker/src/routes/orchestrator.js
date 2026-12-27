@@ -718,8 +718,8 @@ async function runOrchestrateCore(env, body, emit = () => {}) {
         Authorization: `Bearer ${llm.apiKey}`,
         "Content-Type": "application/json",
         "X-Title": "AI Affiliate Orchestrator",
-        ...(String(llm.baseUrl || "").includes("gateway.ai.cloudflare.com") && env?.CF_AIG_TOKEN
-          ? { "cf-aig-authorization": `Bearer ${String(env.CF_AIG_TOKEN).trim()}` }
+        ...(String(llm.baseUrl || "").includes("gateway.ai.cloudflare.com")
+          ? { "cf-aig-authorization": `Bearer ${String(env?.CF_AIG_TOKEN || llm.apiKey || "").trim()}` }
           : {}),
       },
       body: JSON.stringify(buildBody(useIncludeReasoning)),
@@ -762,7 +762,14 @@ async function runOrchestrateCore(env, body, emit = () => {}) {
           };
         }
       }
-      throw Object.assign(new Error(`Lỗi LLM (${res.status}): ${errMsg || "Không rõ"}`), { status: 502 });
+      const cfErrMsg =
+        errMsg ||
+        (typeof payload?.error === "string" ? payload.error : "") ||
+        payload?.errors?.[0]?.message ||
+        (Array.isArray(payload) ? payload?.[0]?.message : "") ||
+        payload?.message ||
+        "";
+      throw Object.assign(new Error(`Lỗi LLM (${res.status}): ${cfErrMsg || "Không rõ"}`), { status: 502 });
     }
 
     const msg = payload?.choices?.[0]?.message || {};
