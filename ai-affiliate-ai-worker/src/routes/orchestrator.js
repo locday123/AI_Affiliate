@@ -1412,9 +1412,11 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
         const refresh = Boolean(args?.refresh);
         const sysMap = await loadSystemMap(env, refresh);
         if (!sysMap) {
-          toolResult = { ok: false, error: "Không thể quét system map (kiểm tra đã deploy d1-manager-api mới chưa)." };
+          traceSummary = "Không thể quét system map";
+          toolOutput = { ok: false, error: "Không thể quét system map (kiểm tra đã deploy d1-manager-api mới chưa)." };
         } else {
-          toolResult = { ok: true, ...sysMap };
+          traceSummary = `Đã quét ${Array.isArray(sysMap.tables) ? sysMap.tables.length : 0} bảng D1, ${Array.isArray(sysMap.active_prompts) ? sysMap.active_prompts.length : 0} prompts active`;
+          toolOutput = { ok: true, ...sysMap };
         }
       }
       else if (fnName === "get_decision_logs") {
