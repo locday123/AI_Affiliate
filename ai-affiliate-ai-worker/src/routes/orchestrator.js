@@ -3,7 +3,7 @@ import {
   DEFAULT_OPENROUTER_BASE_URL,
   DEFAULT_OPENROUTER_MODEL,
 } from "../config.js";
-import { jsonError, jsonOk } from "../lib/response.js";
+import { applyCorsHeaders, jsonError, jsonOk } from "../lib/response.js";
 import { loadAiConfig } from "../lib/aiConfig.js";
 import { loadManagedLlmAccounts } from "../lib/llmAccounts.js";
 import { loadActivePromptByKey } from "../lib/aiLearnings.js";
@@ -274,10 +274,24 @@ async function fetchAllRules(env) {
  * AI Orchestrator hợp nhất dùng Tool Calling (max 4 vòng lặp đọc + tạo danh sách đề xuất đã validate).
  * Tự động fallback về handleChatLearningCoach nếu model không hỗ trợ tool calling.
  */
-export async function handleOrchestrate(env, body = {}) {
+function extractReasoningText(msg) {
+  if (!msg || typeof msg !== "object") return "";
+  if (typeof msg.reasoning === "string" && msg.reasoning.trim()) return msg.reasoning.trim();
+  if (typeof msg.reasoning_content === "string" && msg.reasoning_content.trim()) return msg.reasoning_content.trim();
+  if (Array.isArray(msg.reasoning_details)) {
+    const parts = msg.reasoning_details
+      .map((d) => String(d?.text || d?.summary || "").trim())
+      .filter(Boolean);
+    if (parts.length) return parts.join("\n");
+  }
+  return "";
+}
+
+async function runOrchestrateCore(env, body, emit = () => {}) {
+  const startedAt = Date.now();
   const llm = await resolveLlm(env);
   if (!llm) {
-    return jsonError("Chưa có tài khoản LLM khả dụng trong Cấu hình AI.", 400);
+    throw Object.assign(new Error("Chưa có tài khoản LLM khả dụng trong Cấu hình AI."), { status: 400 });
   }
 
   const rawMessages = Array.isArray(body?.messages) ? body.messages : [];
@@ -290,11 +304,12 @@ export async function handleOrchestrate(env, body = {}) {
     .filter((m) => m.content);
 
   if (!history.length) {
-    return jsonError("Vui lòng nhập nội dung yêu cầu.", 400);
+    throw Object.assign(new Error("Vui lòng nhập nội dung yêu cầu."), { status: 400 });
   }
 
   const messages = [{ role: "system", content: SYSTEM_PROMPT }, ...history];
   const toolTrace = [];
+  const reasoningLog = [];
   const proposals = [];
   let cachedRules = null;
 
@@ -304,46 +319,80 @@ export async function handleOrchestrate(env, body = {}) {
   };
 
   let finalReply = "";
+  let useIncludeReasoning = true;
 
   for (let round = 0; round < 4; round++) {
-    const res = await fetch(`${llm.baseUrl}/chat/completions`, {
+    emit("status", {
+      text: round === 0 ? "Đang phân tích yêu cầu & chọn tool phù hợp..." : "Đang tổng hợp dữ liệu từ D1...",
+      round,
+    });
+
+    const buildBody = (withReasoning) => ({
+      model: llm.model,
+      messages,
+      tools: ORCHESTRATOR_TOOLS,
+      tool_choice: "auto",
+      max_tokens: 2200,
+      ...(withReasoning ? { include_reasoning: true } : {}),
+    });
+
+    let res = await fetch(`${llm.baseUrl}/chat/completions`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${llm.apiKey}`,
         "Content-Type": "application/json",
         "X-Title": "AI Affiliate Orchestrator",
       },
-      body: JSON.stringify({
-        model: llm.model,
-        messages,
-        tools: ORCHESTRATOR_TOOLS,
-        tool_choice: "auto",
-        max_tokens: 2200,
-      }),
+      body: JSON.stringify(buildBody(useIncludeReasoning)),
     });
 
-    const payload = await res.json().catch(() => ({}));
+    let payload = await res.json().catch(() => ({}));
+
+    // Nếu provider không chấp nhận include_reasoning thì thử lại ngay không kèm cờ này
+    if (!res.ok && useIncludeReasoning && res.status === 400 && /reasoning/i.test(String(payload?.error?.message || ""))) {
+      useIncludeReasoning = false;
+      res = await fetch(`${llm.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${llm.apiKey}`,
+          "Content-Type": "application/json",
+          "X-Title": "AI Affiliate Orchestrator",
+        },
+        body: JSON.stringify(buildBody(false)),
+      });
+      payload = await res.json().catch(() => ({}));
+    }
+
     if (!res.ok) {
       const errMsg = String(payload?.error?.message || "");
       // Nếu model không hỗ trợ tool calling -> fallback êm về chat-learning-coach
       if (round === 0 && /tool|function/i.test(errMsg)) {
+        emit("status", { text: "Model chưa hỗ trợ Tool Calling → đang chuyển sang Rule Coach..." });
         const fb = await handleChatLearningCoach(env, body);
         const fbJson = await fb.json().catch(() => ({}));
         if (fbJson?.success && fbJson?.data) {
           const d = fbJson.data;
-          return jsonOk({
+          return {
             reply: d.reply,
             proposals: d.proposal ? [{ ...d.proposal, kind: "rule" }] : [],
             clarify_options: Array.isArray(d.options) ? d.options : [],
             tool_trace: [{ tool: "fallback_coach", summary: "Model chưa hỗ trợ Tool Calling → tự chuyển sang Rule Coach." }],
+            reasoning_log: reasoningLog,
+            elapsed_ms: Date.now() - startedAt,
             model: llm.model,
-          });
+          };
         }
       }
-      return jsonError(`Lỗi LLM (${res.status}): ${errMsg || "Không rõ"}`, 502);
+      throw Object.assign(new Error(`Lỗi LLM (${res.status}): ${errMsg || "Không rõ"}`), { status: 502 });
     }
 
     const msg = payload?.choices?.[0]?.message || {};
+    const reasoningText = extractReasoningText(msg);
+    if (reasoningText) {
+      reasoningLog.push(reasoningText);
+      emit("reasoning", { text: reasoningText, round });
+    }
+
     const toolCalls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
 
     if (!toolCalls.length) {
@@ -366,7 +415,23 @@ export async function handleOrchestrate(env, body = {}) {
         args = {};
       }
 
+      const startLabels = {
+        list_rules: "Đang đọc danh sách quy tắc trong D1...",
+        get_rule: `Đang mở chi tiết quy tắc #${parseRuleId(args.id) || "?"}...`,
+        get_active_prompt: `Đang đọc prompt gốc "${String(args.prompt_key || "")}"...`,
+        get_tavily_config: "Đang đọc cấu hình Tavily hiện tại...",
+        list_products: "Đang đọc sản phẩm gần đây từ D1...",
+        list_videos: "Đang đọc kịch bản/video gần đây từ D1...",
+        propose_create_rule: "Đang tạo thẻ đề xuất quy tắc mới...",
+        propose_update_rule: `Đang kiểm tra & tạo đề xuất cập nhật #${parseRuleId(args.id) || "?"}...`,
+        propose_reject_rule: `Đang tạo đề xuất bỏ qua #${parseRuleId(args.id) || "?"}...`,
+        propose_publish_prompt: `Đang chuẩn bị bản xuất bản prompt "${String(args.prompt_key || "")}"...`,
+        propose_update_tavily_config: "Đang kiểm tra whitelist cấu hình Tavily...",
+      };
+      emit("tool_start", { tool: fnName, summary: startLabels[fnName] || `Đang gọi ${fnName}...` });
+
       let toolOutput = { ok: false, error: `Unknown tool: ${fnName}` };
+      let traceSummary = fnName;
 
       // ---- READ TOOLS ----
       if (fnName === "list_rules") {
@@ -376,10 +441,7 @@ export async function handleOrchestrate(env, body = {}) {
           if (args.status && String(r.status) !== String(args.status)) return false;
           return true;
         });
-        toolTrace.push({
-          tool: "list_rules",
-          summary: `Đọc ${filtered.length} quy tắc${args.scope ? ` [${args.scope}]` : ""}${args.status ? ` (${args.status})` : ""}`,
-        });
+        traceSummary = `Đọc ${filtered.length} quy tắc${args.scope ? ` [${args.scope}]` : ""}${args.status ? ` (${args.status})` : ""}`;
         toolOutput = {
           count: filtered.length,
           rules: filtered.map((r) => ({
@@ -394,7 +456,7 @@ export async function handleOrchestrate(env, body = {}) {
         const id = parseRuleId(args.id);
         const all = await getRules();
         const found = all.find((r) => Number(r.id) === id);
-        toolTrace.push({ tool: "get_rule", summary: found ? `Đọc chi tiết #${id} [${normScope(found.scope)}]` : `Không thấy #${id}` });
+        traceSummary = found ? `Đọc chi tiết #${id} [${normScope(found.scope)}]` : `Không thấy #${id}`;
         toolOutput = found
           ? {
               id: Number(found.id),
@@ -408,7 +470,7 @@ export async function handleOrchestrate(env, body = {}) {
       } else if (fnName === "get_active_prompt") {
         const key = String(args.prompt_key || "").trim();
         const pr = await loadActivePromptByKey(env, key);
-        toolTrace.push({ tool: "get_active_prompt", summary: pr ? `Đọc prompt ${key} (v${pr.version || 1})` : `Không thấy ${key}` });
+        traceSummary = pr ? `Đọc prompt ${key} (v${pr.version || 1})` : `Không thấy ${key}`;
         toolOutput = pr
           ? {
               prompt_key: pr.prompt_key,
@@ -420,13 +482,13 @@ export async function handleOrchestrate(env, body = {}) {
           : { ok: false, error: `Không tìm thấy prompt active cho key: ${key}` };
       } else if (fnName === "get_tavily_config") {
         const cfgRes = await d1Fetch(env, "/api/tavily-config").then((r) => r.json()).catch(() => null);
-        toolTrace.push({ tool: "get_tavily_config", summary: "Đọc cấu hình Tavily hiện tại" });
+        traceSummary = "Đọc cấu hình Tavily hiện tại";
         toolOutput = cfgRes?.data || { ok: false, error: "Không đọc được tavily_config" };
       } else if (fnName === "list_products") {
         const lim = Math.max(1, Math.min(20, Number(args.limit || 10)));
         const pRes = await d1Fetch(env, `/api/products?limit=${lim}`).then((r) => r.json()).catch(() => ({ data: [] }));
         const list = Array.isArray(pRes?.data) ? pRes.data : [];
-        toolTrace.push({ tool: "list_products", summary: `Đọc ${list.length} sản phẩm gần đây` });
+        traceSummary = `Đọc ${list.length} sản phẩm gần đây`;
         toolOutput = {
           count: list.length,
           products: list.map((p) => ({
@@ -442,7 +504,7 @@ export async function handleOrchestrate(env, body = {}) {
         const lim = Math.max(1, Math.min(20, Number(args.limit || 10)));
         const vRes = await d1Fetch(env, `/api/videos?limit=${lim}`).then((r) => r.json()).catch(() => ({ data: [] }));
         const list = Array.isArray(vRes?.data) ? vRes.data : [];
-        toolTrace.push({ tool: "list_videos", summary: `Đọc ${list.length} kịch bản/video` });
+        traceSummary = `Đọc ${list.length} kịch bản/video`;
         toolOutput = {
           count: list.length,
           videos: list.map((v) => ({
@@ -458,6 +520,7 @@ export async function handleOrchestrate(env, body = {}) {
         const scope = normScope(args.scope, "global");
         const ruleText = String(args.rule_text || "").trim();
         if (!ruleText) {
+          traceSummary = "Bỏ qua đề xuất tạo (nội dung rỗng)";
           toolOutput = { ok: false, error: "rule_text không được rỗng." };
         } else {
           proposals.push({
@@ -469,7 +532,7 @@ export async function handleOrchestrate(env, body = {}) {
             rule_text: ruleText,
             note: String(args.note || "Tạo qua AI Orchestrator").trim(),
           });
-          toolTrace.push({ tool: "propose_create_rule", summary: `Đề xuất tạo quy tắc mới [${scope}]` });
+          traceSummary = `Đề xuất tạo quy tắc mới [${scope}]`;
           toolOutput = { ok: true, queued_for_user_approval: true, action: "create", scope };
         }
       } else if (fnName === "propose_update_rule") {
@@ -478,8 +541,10 @@ export async function handleOrchestrate(env, body = {}) {
         const found = all.find((r) => Number(r.id) === id);
         const ruleText = String(args.rule_text || "").trim();
         if (!found) {
+          traceSummary = `Chặn cập nhật (không thấy #${id})`;
           toolOutput = { ok: false, error: `ID #${id} không tồn tại trong D1.` };
         } else if (!ruleText) {
+          traceSummary = `Chặn cập nhật #${id} (nội dung rỗng)`;
           toolOutput = { ok: false, error: "rule_text không được rỗng." };
         } else {
           const scope = args.scope ? normScope(args.scope, normScope(found.scope)) : normScope(found.scope);
@@ -492,7 +557,7 @@ export async function handleOrchestrate(env, body = {}) {
             rule_text: ruleText,
             note: String(args.note || "Cập nhật qua AI Orchestrator").trim(),
           });
-          toolTrace.push({ tool: "propose_update_rule", summary: `Đề xuất cập nhật #${id} [${scope}]` });
+          traceSummary = `Đề xuất cập nhật #${id} [${scope}]`;
           toolOutput = { ok: true, queued_for_user_approval: true, action: "update", validated_id: id, scope };
         }
       } else if (fnName === "propose_reject_rule") {
@@ -500,6 +565,7 @@ export async function handleOrchestrate(env, body = {}) {
         const all = await getRules();
         const found = all.find((r) => Number(r.id) === id);
         if (!found) {
+          traceSummary = `Chặn bỏ qua (không thấy #${id})`;
           toolOutput = { ok: false, error: `ID #${id} không tồn tại trong D1.` };
         } else {
           proposals.push({
@@ -511,13 +577,14 @@ export async function handleOrchestrate(env, body = {}) {
             rule_text: String(found.rule_text || ""),
             note: String(args.note || "Bỏ qua qua AI Orchestrator").trim(),
           });
-          toolTrace.push({ tool: "propose_reject_rule", summary: `Đề xuất bỏ qua #${id}` });
+          traceSummary = `Đề xuất bỏ qua #${id}`;
           toolOutput = { ok: true, queued_for_user_approval: true, action: "reject", validated_id: id };
         }
       } else if (fnName === "propose_publish_prompt") {
         const key = String(args.prompt_key || "").trim();
         const sysPrompt = String(args.system_prompt || "").trim();
         if (!key || !sysPrompt) {
+          traceSummary = "Chặn xuất bản prompt (thiếu dữ liệu)";
           toolOutput = { ok: false, error: "Thiếu prompt_key hoặc system_prompt." };
         } else {
           proposals.push({
@@ -528,12 +595,13 @@ export async function handleOrchestrate(env, body = {}) {
             system_prompt: sysPrompt,
             scope_reason: String(args.reason || "").trim(),
           });
-          toolTrace.push({ tool: "propose_publish_prompt", summary: `Đề xuất xuất bản prompt "${key}"` });
+          traceSummary = `Đề xuất xuất bản prompt "${key}"`;
           toolOutput = { ok: true, queued_for_user_approval: true, prompt_key: key };
         }
       } else if (fnName === "propose_update_tavily_config") {
         const cleanPatch = sanitizeTavilyPatch(args.patch);
         if (!Object.keys(cleanPatch).length) {
+          traceSummary = "Chặn cập nhật Tavily (không có trường hợp lệ)";
           toolOutput = { ok: false, error: "Không có trường tavily_config hợp lệ nào trong patch." };
         } else {
           proposals.push({
@@ -542,13 +610,13 @@ export async function handleOrchestrate(env, body = {}) {
             patch: cleanPatch,
             scope_reason: String(args.reason || "").trim(),
           });
-          toolTrace.push({
-            tool: "propose_update_tavily_config",
-            summary: `Đề xuất sửa tavily_config (${Object.keys(cleanPatch).join(", ")})`,
-          });
+          traceSummary = `Đề xuất sửa tavily_config (${Object.keys(cleanPatch).join(", ")})`;
           toolOutput = { ok: true, queued_for_user_approval: true, keys: Object.keys(cleanPatch) };
         }
       }
+
+      toolTrace.push({ tool: fnName, summary: traceSummary });
+      emit("tool_done", { tool: fnName, summary: traceSummary });
 
       messages.push({
         role: "tool",
@@ -558,7 +626,7 @@ export async function handleOrchestrate(env, body = {}) {
     }
   }
 
-  return jsonOk({
+  return {
     reply:
       finalReply ||
       (proposals.length > 0
@@ -567,6 +635,52 @@ export async function handleOrchestrate(env, body = {}) {
     proposals,
     clarify_options: [],
     tool_trace: toolTrace,
+    reasoning_log: reasoningLog,
+    elapsed_ms: Date.now() - startedAt,
     model: llm.model,
+  };
+}
+
+/**
+ * POST /api/ai/orchestrate
+ * - stream: true → SSE realtime (status, reasoning, tool_start, tool_done, done, error)
+ * - mặc định → JSON thường tương thích ngược
+ */
+export async function handleOrchestrate(env, body = {}) {
+  if (!body?.stream) {
+    try {
+      const result = await runOrchestrateCore(env, body);
+      return jsonOk(result);
+    } catch (err) {
+      return jsonError(err?.message || "Lỗi xử lý AI Orchestrator", err?.status || 500);
+    }
+  }
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (type, data) => {
+        try {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type, data })}\n\n`));
+        } catch {}
+      };
+      try {
+        const result = await runOrchestrateCore(env, body, send);
+        send("done", result);
+      } catch (err) {
+        send("error", { error: err?.message || "Lỗi xử lý AI Orchestrator" });
+      } finally {
+        try {
+          controller.close();
+        } catch {}
+      }
+    },
   });
+
+  const headers = applyCorsHeaders({
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "no-cache, no-transform",
+    Connection: "keep-alive",
+  });
+  return new Response(stream, { status: 200, headers });
 }

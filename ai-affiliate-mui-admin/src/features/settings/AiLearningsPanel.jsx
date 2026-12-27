@@ -78,10 +78,8 @@ function parseRuleHistory(raw) {
 export default function AiLearningsPanel({ active, onNotify }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [reflecting, setReflecting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [contextNote, setContextNote] = useState("");
   const [form, setForm] = useState({ scope: "global", rule_text: "", note: "" });
   const [detailItem, setDetailItem] = useState(null);
   const [checkingConflicts, setCheckingConflicts] = useState(false);
@@ -115,33 +113,6 @@ export default function AiLearningsPanel({ active, onNotify }) {
   useEffect(() => {
     if (active) loadItems();
   }, [active, loadItems]);
-
-  const handleReflect = async () => {
-    setReflecting(true);
-    setError("");
-    try {
-      const res = await aiApi.reflectLearnings({ context: contextNote.trim() });
-      const createdCount = Number(res?.data?.created_count || 0);
-      const updatedCount = Number(res?.data?.updated_count || 0);
-      const skippedCount = Number(res?.data?.skipped_count || 0);
-      setContextNote("");
-      const parts = [];
-      if (createdCount > 0) parts.push(`thêm mới ${createdCount}`);
-      if (updatedCount > 0) parts.push(`gộp cập nhật ${updatedCount}`);
-      if (skippedCount > 0) parts.push(`bỏ qua trùng ${skippedCount}`);
-      onNotify?.(
-        parts.length > 0
-          ? `AI tự học xong: ${parts.join(" · ")}.`
-          : "AI không phát hiện quy tắc mới nào cần thêm.",
-        createdCount > 0 || updatedCount > 0 ? "success" : "info"
-      );
-      await loadItems();
-    } catch (err) {
-      setError(err?.message || "AI tự rút kinh nghiệm thất bại.");
-    } finally {
-      setReflecting(false);
-    }
-  };
 
   const handleAddManual = async () => {
     if (!form.rule_text.trim()) {

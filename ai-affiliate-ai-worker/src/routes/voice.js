@@ -1,7 +1,6 @@
 import { DEFAULT_ELEVENLABS_MODEL_ID, DEFAULT_ELEVENLABS_VOICE_ID } from "../config.js";
 import { jsonOk, jsonError, arrayBufferToBase64 } from "../lib/response.js";
 import { loadManagedElevenLabsAccounts } from "../lib/elevenlabsAccounts.js";
-import { generateEverAiVoice } from "../providers/everai.js";
 
 function isFailoverStatus(status, errText = "") {
   if (status === 401 || status === 402 || status === 429) return true;
@@ -79,34 +78,6 @@ export async function handleGenerateVoice(env, body) {
   const errors = [];
   for (let i = 0; i < candidates.length; i++) {
     const acc = candidates[i];
-
-    if (acc.provider === "everai") {
-      const evRes = await generateEverAiVoice({
-        apiKey: acc.api_key,
-        text: combinedText,
-        voiceCode: acc.voice_id,
-        modelId: acc.model_id || "everai-v1.6",
-        speedRate: Number(body?.speed_rate ?? 1.0),
-        pitchRate: Number(body?.pitch_rate ?? 1.0),
-        volume: Number(body?.volume ?? 100),
-      });
-      if (evRes.ok) {
-        return jsonOk({
-          provider: "everai",
-          voice_id: evRes.voice_id,
-          model_id: evRes.model_id,
-          character_count: evRes.characters,
-          request_id: evRes.request_id,
-          account_label: acc.account_label,
-          account_id: acc.account_id,
-          audio_data_url: evRes.audio_data_url,
-          failover_errors: errors,
-        });
-      }
-      errors.push(`[${acc.account_label}] ${evRes.error}`);
-      if (i < candidates.length - 1) continue;
-      return jsonError(errors.join(" | "), evRes.status || 502);
-    }
 
     const ttsUrl = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(acc.voice_id)}`;
     const ttsRes = await fetch(ttsUrl, {

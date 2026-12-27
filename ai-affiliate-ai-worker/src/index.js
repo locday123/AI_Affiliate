@@ -9,7 +9,6 @@ import { handleGenerateScript } from "./routes/script.js";
 import { handleGenerateImage } from "./routes/image.js";
 import { handleGenerateVoice } from "./routes/voice.js";
 import { handleGetCfUsage, handleGetElevenLabsUsage, handleGetTavilyUsage, handleTestTavilyAccount } from "./routes/usage.js";
-import { handleLookupReleaseDate } from "./routes/releaseDate.js";
 import { handleEnrichProduct } from "./routes/enrichProduct.js";
 import { handleReflectLearnings, handleCheckLearningConflicts, handleCompileLearningsPrompt, handleChatLearningCoach } from "./routes/learnings.js";
 import { handleOrchestrate } from "./routes/orchestrator.js";
@@ -87,9 +86,6 @@ export default {
       }
       if (path === "/api/ai/generate-image") {
         return await handleGenerateImage(env, body);
-      }
-      if (path === "/api/ai/release-date") {
-        return await handleLookupReleaseDate(env, body);
       }
       if (path === "/api/ai/tavily-usage") {
         return await handleTestTavilyAccount(env, body);

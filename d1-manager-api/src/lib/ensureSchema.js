@@ -190,8 +190,8 @@ export async function ensureSchema(env) {
   await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS ai_config (
       id INTEGER PRIMARY KEY,
-      provider TEXT NOT NULL DEFAULT 'requesty',
-      base_url TEXT NOT NULL DEFAULT 'https://router.us.requesty.ai/v1',
+      provider TEXT NOT NULL DEFAULT 'openrouter',
+      base_url TEXT NOT NULL DEFAULT 'https://openrouter.ai/api/v1',
       default_model TEXT NOT NULL DEFAULT 'google/gemini-4-hydrogen',
       image_enhance_model TEXT NOT NULL DEFAULT 'google/gemini-3.1-flash-lite',
       image_model TEXT NOT NULL DEFAULT '@cf/black-forest-labs/flux-1-schnell',
@@ -204,8 +204,8 @@ export async function ensureSchema(env) {
       id, provider, base_url, default_model, image_enhance_model, image_model
     ) VALUES (
       1,
-      'requesty',
-      'https://router.us.requesty.ai/v1',
+      'openrouter',
+      'https://openrouter.ai/api/v1',
       'google/gemini-4-hydrogen',
       'google/gemini-3.1-flash-lite',
       '@cf/black-forest-labs/flux-1-schnell'

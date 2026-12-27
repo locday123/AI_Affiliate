@@ -17,6 +17,9 @@ import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import SmartToyOutlinedIcon from "@mui/icons-material/SmartToyOutlined";
 import BuildOutlinedIcon from "@mui/icons-material/BuildOutlined";
 import DoneAllIcon from "@mui/icons-material/DoneAll";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import ExpandLessIcon from "@mui/icons-material/ExpandLess";
+import StorageOutlinedIcon from "@mui/icons-material/StorageOutlined";
 import { aiApi } from "../../services/aiApi.js";
 import { d1Api } from "../../services/d1Api.js";
 
@@ -50,17 +53,139 @@ function proposalColor(pr) {
   return "success";
 }
 
+function ThinkingBlock({ live = false, statusText = "", reasoningLog = [], steps = [], elapsedMs = 0 }) {
+  const [open, setOpen] = useState(live);
+  useEffect(() => {
+    setOpen(live);
+  }, [live]);
+
+  const hasContent = Boolean(statusText) || reasoningLog.length > 0 || steps.length > 0;
+  if (!live && !hasContent) return null;
+
+  const doneCount = steps.filter((s) => s.done).length || steps.length;
+  const secs = elapsedMs > 0 ? `${(elapsedMs / 1000).toFixed(1)}s` : "";
+  const headerText = live
+    ? "Đang suy nghĩ..."
+    : `Đã suy nghĩ${doneCount ? ` (${doneCount} bước` : ""}${secs ? `${doneCount ? " · " : " ("}${secs})` : doneCount ? ")" : ""}`;
+
+  return (
+    <Box sx={{ mb: live ? 0 : 0.9 }}>
+      <Stack
+        direction="row"
+        alignItems="center"
+        spacing={0.75}
+        onClick={() => setOpen((v) => !v)}
+        sx={{
+          cursor: "pointer",
+          userSelect: "none",
+          py: 0.25,
+          width: "fit-content",
+          opacity: 0.92,
+          "&:hover": { opacity: 1 },
+        }}
+      >
+        {live ? (
+          <Box
+            sx={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "3px",
+              "& span": {
+                width: 4,
+                height: 4,
+                borderRadius: "50%",
+                bgcolor: "text.primary",
+                animation: "affThinkPulse 1.1s infinite ease-in-out",
+              },
+              "& span:nth-of-type(2)": { animationDelay: "0.18s" },
+              "& span:nth-of-type(3)": { animationDelay: "0.36s" },
+              "@keyframes affThinkPulse": {
+                "0%, 80%, 100%": { opacity: 0.25, transform: "translateY(0)" },
+                "40%": { opacity: 1, transform: "translateY(-2px)" },
+              },
+            }}
+          >
+            <span />
+            <span />
+            <span />
+          </Box>
+        ) : (
+          <BuildOutlinedIcon sx={{ fontSize: 13, color: "text.secondary" }} />
+        )}
+        <Typography variant="caption" fontWeight={600} color={live ? "text.primary" : "text.secondary"} sx={{ fontSize: "0.75rem" }}>
+          {headerText}
+        </Typography>
+        {open ? (
+          <ExpandLessIcon sx={{ fontSize: 15, color: "text.secondary" }} />
+        ) : (
+          <ExpandMoreIcon sx={{ fontSize: 15, color: "text.secondary" }} />
+        )}
+      </Stack>
+
+      {open && (
+        <Box
+          sx={{
+            mt: 0.5,
+            ml: 0.75,
+            pl: 1.5,
+            borderLeft: 2,
+            borderColor: "divider",
+            display: "flex",
+            flexDirection: "column",
+            gap: 0.65,
+          }}
+        >
+          {reasoningLog.map((txt, i) => (
+            <Typography
+              key={`r-${i}`}
+              variant="caption"
+              color="text.secondary"
+              sx={{ whiteSpace: "pre-line", fontSize: "0.73rem", lineHeight: 1.5, fontStyle: "italic" }}
+            >
+              {txt}
+            </Typography>
+          ))}
+          {live && statusText && steps.length === 0 && reasoningLog.length === 0 && (
+            <Typography variant="caption" color="text.secondary" sx={{ fontSize: "0.73rem" }}>
+              {statusText}
+            </Typography>
+          )}
+          {steps.map((st, idx) => (
+            <Stack key={`${st.tool}-${idx}`} direction="row" spacing={0.75} alignItems="center">
+              {st.done ? (
+                <StorageOutlinedIcon sx={{ fontSize: 13, color: "text.secondary" }} />
+              ) : (
+                <CircularProgress size={11} thickness={5} />
+              )}
+              <Typography
+                variant="caption"
+                color={st.done ? "text.primary" : "info.main"}
+                sx={{ fontSize: "0.73rem", lineHeight: 1.4 }}
+              >
+                {st.summary || st.tool}
+              </Typography>
+            </Stack>
+          ))}
+        </Box>
+      )}
+    </Box>
+  );
+}
+
 export default function RuleCoachChat({ onApplied, onNotify }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [applyingKey, setApplyingKey] = useState(null);
   const [error, setError] = useState("");
-  const bottomRef = useRef(null);
+  const [liveThinking, setLiveThinking] = useState({ statusText: "", reasoningLog: [], steps: [] });
+  const listRef = useRef(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, sending]);
+    const el = listRef.current;
+    if (!el || (!messages.length && !sending)) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [messages, sending, liveThinking]);
 
   const sendMessage = async (textOverride) => {
     const content = String(textOverride ?? input).trim();
@@ -73,34 +198,78 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
     setMessages(nextHistory);
     setSending(true);
 
+    setLiveThinking({ statusText: "Đang khởi tạo AI Orchestrator...", reasoningLog: [], steps: [] });
     try {
       const apiMessages = nextHistory.map((m) => ({
         role: m.role,
         content: m.content,
       }));
-      const res = await aiApi.orchestrate({ messages: apiMessages });
-      const d = res?.data || {};
-      const proposals = Array.isArray(d.proposals)
-        ? d.proposals.map((pr, idx) => ({
-            ...pr,
-            _pid: `${Date.now()}-${idx}`,
-            kind: pr.kind || "rule",
-            status: "pending",
-          }))
-        : [];
-      const assistantMsg = {
-        id: `a-${Date.now()}`,
-        role: "assistant",
-        content: String(d.reply || "Mình đã kiểm tra xong."),
-        tool_trace: Array.isArray(d.tool_trace) ? d.tool_trace : [],
-        clarify_options: Array.isArray(d.clarify_options) ? d.clarify_options : [],
-        proposals,
-      };
-      setMessages((prev) => [...prev, assistantMsg]);
+      let finalData = null;
+      await aiApi.orchestrateStream({ messages: apiMessages }, (evt) => {
+        if (!evt || !evt.type) return;
+        const { type, data } = evt;
+        if (type === "status") {
+          setLiveThinking((prev) => ({ ...prev, statusText: String(data?.text || "") }));
+        } else if (type === "reasoning" && data?.text) {
+          setLiveThinking((prev) => ({
+            ...prev,
+            reasoningLog: [...prev.reasoningLog, String(data.text)],
+          }));
+        } else if (type === "tool_start") {
+          setLiveThinking((prev) => ({
+            ...prev,
+            steps: [...prev.steps, { tool: data?.tool || "tool", summary: data?.summary || data?.tool, done: false }],
+          }));
+        } else if (type === "tool_done") {
+          setLiveThinking((prev) => {
+            const next = [...prev.steps];
+            const idx = [...next].reverse().findIndex((s) => s.tool === data?.tool && !s.done);
+            if (idx >= 0) {
+              const realIdx = next.length - 1 - idx;
+              next[realIdx] = { ...next[realIdx], summary: data?.summary || next[realIdx].summary, done: true };
+            } else {
+              next.push({ tool: data?.tool || "tool", summary: data?.summary || data?.tool, done: true });
+            }
+            return { ...prev, steps: next };
+          });
+        } else if (type === "error") {
+          throw new Error(data?.error || "Lỗi xử lý AI Orchestrator.");
+        } else if (type === "done") {
+          finalData = data || {};
+        }
+      });
+
+      if (finalData) {
+        const d = finalData;
+        const proposals = Array.isArray(d.proposals)
+          ? d.proposals.map((pr, idx) => ({
+              ...pr,
+              _pid: `${Date.now()}-${idx}`,
+              kind: pr.kind || "rule",
+              status: "pending",
+            }))
+          : [];
+        const steps = Array.isArray(d.tool_trace)
+          ? d.tool_trace.map((t) => ({ tool: t.tool, summary: t.summary, done: true }))
+          : [];
+        const assistantMsg = {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          content: String(d.reply || "Mình đã kiểm tra xong."),
+          tool_trace: Array.isArray(d.tool_trace) ? d.tool_trace : [],
+          steps,
+          reasoning_log: Array.isArray(d.reasoning_log) ? d.reasoning_log : [],
+          elapsed_ms: Number(d.elapsed_ms || 0),
+          clarify_options: Array.isArray(d.clarify_options) ? d.clarify_options : [],
+          proposals,
+        };
+        setMessages((prev) => [...prev, assistantMsg]);
+      }
     } catch (err) {
       setError(err?.message || "Không gửi được yêu cầu tới AI Orchestrator.");
     } finally {
       setSending(false);
+      setLiveThinking({ statusText: "", reasoningLog: [], steps: [] });
     }
   };
 
@@ -242,6 +411,7 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
       )}
 
       <Box
+        ref={listRef}
         sx={{
           maxHeight: 460,
           overflowY: "auto",
@@ -294,20 +464,14 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
                     color: m.role === "user" ? "primary.contrastText" : "text.primary",
                   }}
                 >
-                  {/* Vết gọi tool (tool_trace) để minh bạch AI đã đọc gì từ D1 */}
-                  {m.role === "assistant" && m.tool_trace?.length > 0 && (
-                    <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap mb={0.75}>
-                      {m.tool_trace.map((tr, i) => (
-                        <Chip
-                          key={`${tr.tool}-${i}`}
-                          size="small"
-                          variant="outlined"
-                          icon={<BuildOutlinedIcon sx={{ fontSize: 12 }} />}
-                          label={tr.summary || tr.tool}
-                          sx={{ height: 19, fontSize: "0.62rem", opacity: 0.85 }}
-                        />
-                      ))}
-                    </Stack>
+                  {/* Khối "Đã suy nghĩ" thu gọn / mở rộng kèm các bước tool */}
+                  {m.role === "assistant" && (m.steps?.length > 0 || m.reasoning_log?.length > 0) && (
+                    <ThinkingBlock
+                      live={false}
+                      reasoningLog={m.reasoning_log || []}
+                      steps={m.steps || []}
+                      elapsedMs={m.elapsed_ms || 0}
+                    />
                   )}
 
                   <Typography variant="body2" sx={{ whiteSpace: "pre-line", fontSize: "0.82rem", lineHeight: 1.55 }}>
@@ -511,14 +675,15 @@ export default function RuleCoachChat({ onApplied, onNotify }) {
           })
         )}
         {sending && (
-          <Stack direction="row" spacing={1} alignItems="center" sx={{ px: 1 }}>
-            <CircularProgress size={14} />
-            <Typography variant="caption" color="text.secondary">
-              Orchestrator đang gọi tool đọc D1 & chuẩn bị đề xuất...
-            </Typography>
-          </Stack>
+          <Box sx={{ px: 0.75, py: 0.5 }}>
+            <ThinkingBlock
+              live
+              statusText={liveThinking.statusText}
+              reasoningLog={liveThinking.reasoningLog}
+              steps={liveThinking.steps}
+            />
+          </Box>
         )}
-        <div ref={bottomRef} />
       </Box>
 
       <Stack direction="row" spacing={1} alignItems="flex-end">

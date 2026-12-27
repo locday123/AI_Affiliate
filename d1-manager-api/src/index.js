@@ -88,7 +88,7 @@ export default {
         return jsonOk({
           service: "ai-affiliate-server",
           database: "ai_affiliate",
-          version: "v37",
+          version: "v38",
         });
       }
 

@@ -36,11 +36,6 @@ export const aiApi = {
       method: "POST",
       body: JSON.stringify(payload || {}),
     }),
-  reflectLearnings: (payload) =>
-    aiRequest("/api/ai/reflect-learnings", {
-      method: "POST",
-      body: JSON.stringify(payload || {}),
-    }),
   checkLearningConflicts: () =>
     aiRequest("/api/ai/check-learning-conflicts", {
       method: "POST",
@@ -61,6 +56,45 @@ export const aiApi = {
       method: "POST",
       body: JSON.stringify(payload || {}),
     }),
+  orchestrateStream: async (payload, onEvent) => {
+    const baseUrl = AI_API_BASE_URL.replace(/\/+$/, "");
+    const res = await fetch(`${baseUrl}/api/ai/orchestrate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...(payload || {}), stream: true }),
+    });
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => ({}));
+      throw new Error(errJson.error || `Lỗi AI API HTTP ${res.status}`);
+    }
+    const ct = res.headers.get("content-type") || "";
+    if (!ct.includes("text/event-stream") || !res.body) {
+      const json = await res.json();
+      if (json?.success === false) throw new Error(json.error || "Lỗi AI Orchestrator");
+      onEvent?.({ type: "done", data: json.data });
+      return;
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const parts = buf.split("\n\n");
+      buf = parts.pop() || "";
+      for (const chunk of parts) {
+        const line = chunk
+          .split("\n")
+          .find((l) => l.startsWith("data:"));
+        if (!line) continue;
+        try {
+          const parsed = JSON.parse(line.slice(5).trim());
+          onEvent?.(parsed);
+        } catch {}
+      }
+    }
+  },
   generateScript: (payload) =>
     aiRequest("/api/ai/generate-script", {
       method: "POST",

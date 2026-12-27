@@ -1,4 +1,4 @@
-export const DESKTOP_VERSION = "v18";
+export const DESKTOP_VERSION = "v21";
 
 export const WIN_DEFS = [
   { key: "dashboard", label: "Tổng quan", icon: "📊", box: { left: 48, top: 44, width: 920, height: 560 } },
