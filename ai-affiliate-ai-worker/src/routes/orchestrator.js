@@ -1310,12 +1310,66 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
             } else {
               const data = imgJson.data || {};
               const vid = Number(args.video_id || 0);
-              if (vid) {
+              const rawSource = String(data.image_data_url || data.image_url || "").trim();
+
+              // Bước 2: ghi log quota Neurons giống giao diện web
+              if (data.neurons_used) {
+                await callD1(env, "/api/ai-usage/log", {
+                  method: "POST",
+                  body: JSON.stringify({
+                    model: data.model || "cf-workers-ai",
+                    neurons: Number(data.neurons_used || 0),
+                    action: "generate-image",
+                  }),
+                }).catch(() => {});
+              }
+
+              // Bước 3: upload ảnh lên Cloudinary qua /api/upload/image-from-url
+              let uploadedUrl = "";
+              let uploadError = "";
+              if (rawSource) {
+                const upRes = await d1Fetch(env, "/api/upload/image-from-url", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    source: rawSource,
+                    folder: vid ? "ai-affiliate/videos" : "ai-affiliate/products",
+                  }),
+                }).then((r) => r.json()).catch((e) => ({ success: false, error: e?.message || "Lỗi upload Cloudinary" }));
+                if (upRes?.success && (upRes?.data?.url || upRes?.data?.secure_url)) {
+                  uploadedUrl = String(upRes.data.secure_url || upRes.data.url).trim();
+                } else {
+                  uploadError = String(upRes?.error || "Upload Cloudinary thất bại");
+                }
+              }
+
+              // Bước 4: gắn URL ảnh bền vững vào D1 (product_images / video_images)
+              let savedToTable = "";
+              if (uploadedUrl) {
+                if (vid) {
+                  await callD1(env, `/api/videos/${vid}`, {
+                    method: "PATCH",
+                    body: JSON.stringify({ image_status: "done" }),
+                  }).catch(() => {});
+                  await callD1(env, "/api/video_images", {
+                    method: "POST",
+                    body: JSON.stringify({ video_id: vid, image_url: uploadedUrl }),
+                  }).catch(() => {});
+                  savedToTable = "video_images";
+                } else {
+                  await callD1(env, "/api/product_images", {
+                    method: "POST",
+                    body: JSON.stringify({ product_id: pid, image_url: uploadedUrl }),
+                  }).catch(() => {});
+                  savedToTable = "product_images";
+                }
+              } else if (vid) {
                 await callD1(env, `/api/videos/${vid}`, {
                   method: "PATCH",
                   body: JSON.stringify({ image_status: "done" }),
                 }).catch(() => {});
               }
+
               await callD1(env, "/api/ai-decision-logs", {
                 method: "POST",
                 body: JSON.stringify({
@@ -1323,12 +1377,26 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
                   action: "generate_image",
                   target_type: vid ? "video" : "product",
                   target_id: vid || pid,
-                  reason: `AI đã sinh ảnh bằng model ${data.model || "CF Workers AI"} (prompt image_product_studio)`,
-                  meta: { product_id: pid, model: data.model, neurons_used: data.neurons_used },
+                  reason: uploadedUrl
+                    ? `AI đã sinh ảnh (${data.model || "CF"}) & upload Cloudinary → ${savedToTable}`
+                    : `AI đã sinh ảnh (${data.model || "CF"}), chưa upload được (${uploadError || "thiếu source"})`,
+                  meta: { product_id: pid, video_id: vid || null, model: data.model, neurons_used: data.neurons_used, image_url: uploadedUrl || null, upload_error: uploadError || null },
                 }),
               }).catch(() => {});
-              traceSummary = `Đã sinh ảnh thành công cho SP #${pid} (${data.model || "CF"})`;
-              toolOutput = { ok: true, model: data.model, neurons_used: data.neurons_used, prompt_used: data.prompt_used, has_image: Boolean(data.image_data_url) };
+
+              traceSummary = uploadedUrl
+                ? `Đã sinh & upload ảnh SP #${pid} → ${savedToTable}`
+                : `Đã sinh ảnh SP #${pid} (lỗi upload: ${uploadError || "thiếu dữ liệu"})`;
+              toolOutput = {
+                ok: true,
+                model: data.model,
+                neurons_used: data.neurons_used,
+                prompt_used: data.prompt_used,
+                has_image: Boolean(rawSource),
+                image_url: uploadedUrl || null,
+                saved_to_table: savedToTable || null,
+                upload_error: uploadError || null,
+              };
             }
           }
         }
