@@ -1,4 +1,4 @@
-export const DESKTOP_VERSION = "v16";
+export const DESKTOP_VERSION = "v18";
 
 export const WIN_DEFS = [
   { key: "dashboard", label: "Tổng quan", icon: "📊", box: { left: 48, top: 44, width: 920, height: 560 } },
@@ -7,6 +7,7 @@ export const WIN_DEFS = [
   { key: "prompts", label: "Prompts", icon: "✨", box: { left: 118, top: 64, width: 920, height: 560 } },
   { key: "hashtags", label: "Hashtags", icon: "🏷️", box: { left: 132, top: 72, width: 860, height: 530 } },
   { key: "logs", label: "Nhật ký đăng", icon: "📜", box: { left: 148, top: 78, width: 920, height: 540 } },
+  { key: "ai_studio", label: "Trợ lý AI", icon: "🤖", box: { left: 108, top: 44, width: 980, height: 640 } },
 ];
 
 export const WIN_MAP = Object.fromEntries(WIN_DEFS.map((d) => [d.key, d]));

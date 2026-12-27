@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import DraggableDialogPaper from "../../components/DraggableDialogPaper.jsx";
 import {
   Box,
   Button,
@@ -402,7 +403,7 @@ export default function HashtagsTab({ items = [], onCreate, onUpdate, onDelete, 
       </Stack>
 
       {/* Edit Hashtag Dialog */}
-      <Dialog open={Boolean(editing)} onClose={() => setEditing(null)} maxWidth="xs" fullWidth>
+      <Dialog PaperComponent={DraggableDialogPaper} open={Boolean(editing)} onClose={() => setEditing(null)} maxWidth="xs" fullWidth>
         <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <Typography variant="subtitle1" fontWeight={700}>
             Sửa Hashtag #{editing?.id}

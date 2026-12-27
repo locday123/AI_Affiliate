@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import DraggableDialogPaper from "../../components/DraggableDialogPaper.jsx";
 import {
   Avatar,
   Box,
@@ -2269,7 +2270,7 @@ export default function VideosTab({
       </Drawer>
 
       {/* Lightbox Preview Modal for Storyboard Images */}
-      <Dialog
+      <Dialog PaperComponent={DraggableDialogPaper}
         open={lightboxIdx !== null && Boolean(videoImages[lightboxIdx])}
         onClose={() => setLightboxIdx(null)}
         maxWidth="sm"
@@ -2331,7 +2332,7 @@ export default function VideosTab({
       </Dialog>
 
       {/* Detail Modal with Copy actions */}
-      <Dialog
+      <Dialog PaperComponent={DraggableDialogPaper}
         open={Boolean(detailRow)}
         onClose={() => setDetailRow(null)}
         maxWidth="md"

@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
+import DraggableDialogPaper from "../../components/DraggableDialogPaper.jsx";
 import {
   Box,
   Button,
@@ -662,7 +663,7 @@ export default function PromptsTab({
       )}
 
       {/* Centered Create / Edit / Clone Modal */}
-      <Dialog
+      <Dialog PaperComponent={DraggableDialogPaper}
         open={editorOpen}
         onClose={() => !submitting && setEditorOpen(false)}
         maxWidth="md"
@@ -960,7 +961,7 @@ export default function PromptsTab({
       </Dialog>
 
       {/* Minimal View Detail Modal */}
-      <Dialog
+      <Dialog PaperComponent={DraggableDialogPaper}
         open={Boolean(viewingPrompt)}
         onClose={() => setViewingPrompt(null)}
         maxWidth="md"

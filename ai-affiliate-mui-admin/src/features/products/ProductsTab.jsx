@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import DraggableDialogPaper from "../../components/DraggableDialogPaper.jsx";
 import {
   Alert,
   Avatar,
@@ -826,7 +827,7 @@ export default function ProductsTab({
       )}
 
       {/* CREATE / EDIT PRODUCT DIALOG */}
-      <Dialog open={modalOpen} onClose={() => setModalOpen(false)} maxWidth="md" fullWidth fullScreen={isMobile}>
+      <Dialog PaperComponent={DraggableDialogPaper} open={modalOpen} onClose={() => setModalOpen(false)} maxWidth="md" fullWidth fullScreen={isMobile}>
         <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <Typography variant="subtitle1" fontWeight={700}>
             {editingProduct ? `Chỉnh sửa sản phẩm #${editingProduct.id}` : "Thêm sản phẩm mới"}
@@ -991,7 +992,7 @@ export default function ProductsTab({
       </Dialog>
 
       {/* HASHTAG BIND DIALOG */}
-      <Dialog open={tagModalOpen} onClose={() => setTagModalOpen(false)} maxWidth="sm" fullWidth>
+      <Dialog PaperComponent={DraggableDialogPaper} open={tagModalOpen} onClose={() => setTagModalOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Hashtags đi chung với: {activeProduct?.title || ""}</DialogTitle>
         <DialogContent dividers>
           <Alert severity="info" sx={{ mb: 2 }}>
@@ -1029,7 +1030,7 @@ export default function ProductsTab({
       </Dialog>
 
       {/* GALLERY LIGHTBOX DIALOG */}
-      <Dialog open={galleryOpen} onClose={() => setGalleryOpen(false)} maxWidth="sm" fullWidth fullScreen={isMobile}>
+      <Dialog PaperComponent={DraggableDialogPaper} open={galleryOpen} onClose={() => setGalleryOpen(false)} maxWidth="sm" fullWidth fullScreen={isMobile}>
         <DialogTitle
           sx={{
             display: "flex",

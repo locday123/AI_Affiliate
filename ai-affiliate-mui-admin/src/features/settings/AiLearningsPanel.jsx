@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import DraggableDialogPaper from "../../components/DraggableDialogPaper.jsx";
 import {
   Alert,
   Box,
@@ -399,80 +400,55 @@ export default function AiLearningsPanel({ active, onNotify }) {
       {/* Chat Trợ lý Quy tắc đa lượt */}
       <RuleCoachChat onApplied={loadItems} onNotify={onNotify} />
 
-      {/* Nút AI tự rút kinh nghiệm */}
-      <Box
-        sx={{
-          p: 1.5,
-          border: 1,
-          borderColor: "divider",
-          borderRadius: 2,
-          bgcolor: "background.default",
-        }}
+      {/* Thanh công cụ nhanh gọn 1 dòng */}
+      <Stack
+        direction={{ xs: "column", sm: "row" }}
+        justifyContent="space-between"
+        alignItems={{ xs: "flex-start", sm: "center" }}
+        spacing={1}
+        sx={{ px: 0.25 }}
       >
-        <Stack spacing={1.25}>
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
-            <Typography variant="caption" fontWeight={700}>
-              AI TỰ PHÂN TÍCH & ĐỀ XUẤT QUY TẮC
-            </Typography>
-            <Tooltip title="Tải lại danh sách">
-              <span>
-                <IconButton size="small" onClick={loadItems} disabled={loading}>
-                  <RefreshIcon sx={{ fontSize: 16 }} />
-                </IconButton>
-              </span>
-            </Tooltip>
-          </Stack>
-          <TextField
-            size="small"
-            fullWidth
-            multiline
-            minRows={2}
-            value={contextNote}
-            onChange={(e) => setContextNote(e.target.value)}
-            placeholder="Ghi chú thêm cho AI (tùy chọn): VD: Đừng lấy review_count từ bài báo, chỉ lấy từ trang bán hàng..."
-          />
-          <Stack direction="row" spacing={1} justifyContent="flex-end" flexWrap="wrap">
-            <Button
-              size="small"
-              variant="outlined"
-              color="info"
-              startIcon={<DescriptionOutlinedIcon fontSize="small" />}
-              onClick={handleOpenCompile}
-              disabled={reflecting || checkingConflicts}
-            >
-              Biên dịch sang Prompts
-            </Button>
-            <Button
-              size="small"
-              variant="outlined"
-              color="warning"
-              startIcon={
-                checkingConflicts ? (
-                  <CircularProgress size={14} color="inherit" />
-                ) : (
-                  <WarningAmberOutlinedIcon fontSize="small" />
-                )
-              }
-              onClick={handleCheckConflicts}
-              disabled={checkingConflicts || reflecting}
-            >
-              {checkingConflicts ? "Đang quét..." : "Quét mâu thuẫn"}
-            </Button>
-            <Button
-              size="small"
-              variant="contained"
-              color="secondary"
-              startIcon={
-                reflecting ? <CircularProgress size={14} color="inherit" /> : <AutoAwesomeIcon fontSize="small" />
-              }
-              onClick={handleReflect}
-              disabled={reflecting || checkingConflicts}
-            >
-              {reflecting ? "Đang phân tích..." : "AI tự rút kinh nghiệm"}
-            </Button>
-          </Stack>
+        <Stack direction="row" spacing={0.5} alignItems="center">
+          <Typography variant="caption" fontWeight={700} color="text.secondary">
+            DANH SÁCH QUY TẮC ({items.length})
+          </Typography>
+          <Tooltip title="Tải lại danh sách">
+            <span>
+              <IconButton size="small" onClick={loadItems} disabled={loading}>
+                <RefreshIcon sx={{ fontSize: 16 }} />
+              </IconButton>
+            </span>
+          </Tooltip>
         </Stack>
-      </Box>
+        <Stack direction="row" spacing={1} flexWrap="wrap">
+          <Button
+            size="small"
+            variant="outlined"
+            color="info"
+            startIcon={<DescriptionOutlinedIcon fontSize="small" />}
+            onClick={handleOpenCompile}
+            disabled={checkingConflicts}
+          >
+            Biên dịch sang Prompts
+          </Button>
+          <Button
+            size="small"
+            variant="outlined"
+            color="warning"
+            startIcon={
+              checkingConflicts ? (
+                <CircularProgress size={14} color="inherit" />
+              ) : (
+                <WarningAmberOutlinedIcon fontSize="small" />
+              )
+            }
+            onClick={handleCheckConflicts}
+            disabled={checkingConflicts}
+          >
+            {checkingConflicts ? "Đang quét..." : "Quét mâu thuẫn"}
+          </Button>
+        </Stack>
+      </Stack>
 
 
       {/* Kết quả quét mâu thuẫn */}
@@ -757,7 +733,7 @@ export default function AiLearningsPanel({ active, onNotify }) {
       </Box>
 
       {/* Dialog xem chi tiết quy tắc & lịch sử cập nhật */}
-      <Dialog
+      <Dialog PaperComponent={DraggableDialogPaper}
         open={Boolean(detailItem)}
         onClose={() => setDetailItem(null)}
         fullWidth
@@ -967,7 +943,7 @@ export default function AiLearningsPanel({ active, onNotify }) {
       </Dialog>
 
       {/* Dialog biên dịch toàn bộ AI Learnings active sang bảng Prompts (Hướng B) */}
-      <Dialog
+      <Dialog PaperComponent={DraggableDialogPaper}
         open={compileOpen}
         onClose={() => !compiling && !savingCompiled && setCompileOpen(false)}
         fullWidth

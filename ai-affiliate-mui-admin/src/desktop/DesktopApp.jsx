@@ -12,6 +12,7 @@ import PromptsTab from "../features/prompts/PromptsTab.jsx";
 import VideosTab from "../features/videos/VideosTab.jsx";
 import LogsTab from "../features/logs/LogsTab.jsx";
 import AiConfigDialog from "../features/settings/AiConfigDialog.jsx";
+import AiLearningsPanel from "../features/settings/AiLearningsPanel.jsx";
 
 import {
   LS_OS_STYLE,
@@ -550,6 +551,7 @@ export default function DesktopApp() {
 
   const renderTabContent = (key) => {
     if (key === "dashboard") return <DashboardTab stats={dashboardStats} />;
+    if (key === "ai_studio") return <div style={{ padding: 16 }}><AiLearningsPanel active onNotify={notify} /></div>;
     if (key === "products") {
       return (
         <ProductsTab

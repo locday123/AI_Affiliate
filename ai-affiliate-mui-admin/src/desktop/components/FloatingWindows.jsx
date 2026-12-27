@@ -62,7 +62,7 @@ export default function FloatingWindows({
                 />
               )}
               <span>{def.icon}</span>
-              <span>{def.label} — UI v57</span>
+              <span>{def.label} — UI v59</span>
             </div>
             {osStyle !== "macos" ? (
               <WinControls
@@ -74,7 +74,7 @@ export default function FloatingWindows({
                 onMax={toggleMaxWindow}
               />
             ) : (
-              <span style={{ fontSize: 11, color: "var(--muted)" }}>UI v57</span>
+              <span style={{ fontSize: 11, color: "var(--muted)" }}>UI v59</span>
             )}
           </div>
           <div className="winexp-float-body">{renderTabContent(w.key)}</div>

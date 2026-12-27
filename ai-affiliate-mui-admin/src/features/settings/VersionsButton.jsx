@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import DraggableDialogPaper from "../../components/DraggableDialogPaper.jsx";
 import {
   Box,
   Button,
@@ -168,7 +169,7 @@ export default function VersionsButton() {
         </IconButton>
       </Tooltip>
 
-      <Dialog
+      <Dialog PaperComponent={DraggableDialogPaper}
         open={open}
         onClose={() => setOpen(false)}
         fullWidth
