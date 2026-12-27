@@ -10,9 +10,11 @@ const DEFAULT_AI_CONFIG = {
   image_model: "@cf/black-forest-labs/flux-1-schnell",
   script_model: "",
   smart_model: "",
+  autopilot_mode: "hybrid",
 };
 
 const ALLOWED_PROVIDERS = new Set(["openrouter"]);
+const ALLOWED_AUTOPILOT_MODES = new Set(["full_auto", "hybrid", "manual_only"]);
 
 const EXTRA_KEY_COLUMNS = [
   { name: "requesty_key_encrypted", def: "TEXT" },
@@ -21,6 +23,7 @@ const EXTRA_KEY_COLUMNS = [
   { name: "openrouter_key_hint", def: "TEXT" },
   { name: "script_model", def: "TEXT NOT NULL DEFAULT ''" },
   { name: "smart_model", def: "TEXT NOT NULL DEFAULT ''" },
+  { name: "autopilot_mode", def: "TEXT NOT NULL DEFAULT 'hybrid'" },
 ];
 
 export async function ensureAiConfigTable(env) {
@@ -73,13 +76,16 @@ function sanitizePublicRow(row) {
   const src = row || DEFAULT_AI_CONFIG;
   return {
     id: src.id || 1,
-    provider: src.provider || DEFAULT_AI_CONFIG.provider,
+    provider: ALLOWED_PROVIDERS.has(String(src.provider || "").trim().toLowerCase()) ? String(src.provider).trim().toLowerCase() : DEFAULT_AI_CONFIG.provider,
     base_url: src.base_url || DEFAULT_AI_CONFIG.base_url,
     default_model: src.default_model || DEFAULT_AI_CONFIG.default_model,
     image_enhance_model: src.image_enhance_model || DEFAULT_AI_CONFIG.image_enhance_model,
     image_model: src.image_model || DEFAULT_AI_CONFIG.image_model,
     script_model: String(src.script_model || "").trim(),
     smart_model: String(src.smart_model || "").trim(),
+    autopilot_mode: ALLOWED_AUTOPILOT_MODES.has(String(src.autopilot_mode || "").trim().toLowerCase())
+      ? String(src.autopilot_mode).trim().toLowerCase()
+      : "hybrid",
     has_openrouter_key: Boolean(src.openrouter_key_encrypted),
     openrouter_key_hint: src.openrouter_key_hint || null,
     updated_at: src.updated_at || null,
@@ -89,7 +95,7 @@ function sanitizePublicRow(row) {
 export async function handleGetAiConfig(env) {
   await ensureAiConfigTable(env);
   const row = await env.DB.prepare(
-    `SELECT id, provider, base_url, default_model, image_enhance_model, image_model, script_model, smart_model,
+    `SELECT id, provider, base_url, default_model, image_enhance_model, image_model, script_model, smart_model, autopilot_mode,
             requesty_key_encrypted, requesty_key_hint,
             openrouter_key_encrypted, openrouter_key_hint,
             updated_at
@@ -109,7 +115,7 @@ export async function handleInternalGetAiConfig(request, env) {
 
   await ensureAiConfigTable(env);
   const row = await env.DB.prepare(
-    `SELECT id, provider, base_url, default_model, image_enhance_model, image_model, script_model, smart_model,
+    `SELECT id, provider, base_url, default_model, image_enhance_model, image_model, script_model, smart_model, autopilot_mode,
             requesty_key_encrypted, requesty_key_hint,
             openrouter_key_encrypted, openrouter_key_hint,
             updated_at
@@ -139,7 +145,7 @@ export async function handleUpdateAiConfig(env, body = {}) {
 
   const current =
     (await env.DB.prepare(
-      `SELECT id, provider, base_url, default_model, image_enhance_model, image_model, script_model, smart_model,
+      `SELECT id, provider, base_url, default_model, image_enhance_model, image_model, script_model, smart_model, autopilot_mode,
               requesty_key_encrypted, requesty_key_hint,
               openrouter_key_encrypted, openrouter_key_hint
        FROM ai_config
@@ -147,7 +153,10 @@ export async function handleUpdateAiConfig(env, body = {}) {
     ).first()) || { ...DEFAULT_AI_CONFIG };
 
   const providerRaw = body.provider !== undefined ? String(body.provider).trim().toLowerCase() : current.provider;
-  const provider = ALLOWED_PROVIDERS.has(providerRaw) ? providerRaw : current.provider;
+  const provider = ALLOWED_PROVIDERS.has(providerRaw) ? providerRaw : DEFAULT_AI_CONFIG.provider;
+
+  const autopilotModeRaw = body.autopilot_mode !== undefined ? String(body.autopilot_mode).trim().toLowerCase() : String(current.autopilot_mode || "hybrid").trim().toLowerCase();
+  const autopilot_mode = ALLOWED_AUTOPILOT_MODES.has(autopilotModeRaw) ? autopilotModeRaw : "hybrid";
 
   const baseUrlRaw = body.base_url !== undefined ? String(body.base_url).trim() : current.base_url;
   const base_url = baseUrlRaw.replace(/\/+$/, "") || DEFAULT_AI_CONFIG.base_url;
@@ -197,11 +206,11 @@ export async function handleUpdateAiConfig(env, body = {}) {
   await env.DB.prepare(
     `INSERT INTO ai_config (
        id, provider, base_url, default_model, image_enhance_model, image_model,
-       script_model, smart_model,
+       script_model, smart_model, autopilot_mode,
        requesty_key_encrypted, requesty_key_hint,
        openrouter_key_encrypted, openrouter_key_hint,
        updated_at
-     ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+     ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
      ON CONFLICT(id) DO UPDATE SET
        provider = excluded.provider,
        base_url = excluded.base_url,
@@ -210,6 +219,7 @@ export async function handleUpdateAiConfig(env, body = {}) {
        image_model = excluded.image_model,
        script_model = excluded.script_model,
        smart_model = excluded.smart_model,
+       autopilot_mode = excluded.autopilot_mode,
        requesty_key_encrypted = excluded.requesty_key_encrypted,
        requesty_key_hint = excluded.requesty_key_hint,
        openrouter_key_encrypted = excluded.openrouter_key_encrypted,
@@ -224,6 +234,7 @@ export async function handleUpdateAiConfig(env, body = {}) {
       image_model,
       script_model,
       smart_model,
+      autopilot_mode,
       requesty_key_encrypted,
       requesty_key_hint,
       openrouter_key_encrypted,
@@ -232,7 +243,7 @@ export async function handleUpdateAiConfig(env, body = {}) {
     .run();
 
   const updated = await env.DB.prepare(
-    `SELECT id, provider, base_url, default_model, image_enhance_model, image_model, script_model, smart_model,
+    `SELECT id, provider, base_url, default_model, image_enhance_model, image_model, script_model, smart_model, autopilot_mode,
             requesty_key_encrypted, requesty_key_hint,
             openrouter_key_encrypted, openrouter_key_hint,
             updated_at

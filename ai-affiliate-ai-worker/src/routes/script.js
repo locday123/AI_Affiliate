@@ -194,8 +194,6 @@ export async function handleGenerateScript(env, body) {
   if (!promptConfig && promptsList.length === 0) {
     promptConfig = await loadActivePromptByKey(env, "script_hook_cta");
   }
-  const builtPrompt = buildScriptPrompt(product, hashtagsUsed, promptConfig, promptsList);
-
   // Đọc cấu hình chung & danh sách tài khoản LLM đa TK từ D1
   const [aiConfig, { accounts: llmPool }] = await Promise.all([
     loadAiConfig(env),
@@ -204,7 +202,6 @@ export async function handleGenerateScript(env, body) {
 
   const routedScriptModel = String(aiConfig.script_model || "").trim();
   const requestedModel = String(body?.model_name || promptConfig?.model_name || routedScriptModel || aiConfig.default_model || "").trim();
-  const preferredProvider = String(aiConfig.provider || "openrouter").trim().toLowerCase();
 
   // Xây danh sách candidate theo thứ tự ưu tiên (chỉ OpenRouter / FreeModel, đã gỡ Requesty):
   // 1) Toàn bộ tài khoản đang bật trong bảng llm_accounts (sắp theo priority ASC)
@@ -219,7 +216,7 @@ export async function handleGenerateScript(env, body) {
           ? DEFAULT_FREEMODEL_BASE_URL
           : DEFAULT_OPENROUTER_BASE_URL),
       apiKey: acc.api_key,
-      model: String(body?.model_name || routedScriptModel || acc.default_model || requestedModel || "").trim(),
+      model: String(body?.model_name || promptConfig?.model_name || routedScriptModel || acc.default_model || aiConfig.default_model || requestedModel || "").trim(),
     }));
 
   // 2) Fallback về key đơn OpenRouter trong ai_config hoặc env secret nếu llm_accounts chưa có TK nào

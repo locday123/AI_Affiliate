@@ -46,6 +46,54 @@ import "./desktop.css";
 export default function DesktopApp() {
   const [colorMode, setColorMode] = useState(() => getSavedColorMode());
   const [aiConfigOpen, setAiConfigOpen] = useState(false);
+  const [autopilotMode, setAutopilotMode] = useState("hybrid");
+
+  useEffect(() => {
+    let active = true;
+    d1Api
+      .getAiConfig()
+      .then((res) => {
+        const mode = String(res?.data?.autopilot_mode || "hybrid").trim().toLowerCase();
+        if (active && ["full_auto", "hybrid", "manual_only"].includes(mode)) {
+          setAutopilotMode(mode);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleChangeAutopilotMode = useCallback(
+    async (nextMode) => {
+      if (!["full_auto", "hybrid", "manual_only"].includes(nextMode) || nextMode === autopilotMode) return;
+      const prevMode = autopilotMode;
+      setAutopilotMode(nextMode);
+      try {
+        await d1Api.updateAiConfig({ autopilot_mode: nextMode });
+        d1Api
+          .createDecisionLog({
+            actor: "user",
+            action: "switch_autopilot_mode",
+            target_type: "system",
+            reason: `Chuyển chế độ điều hành từ ${prevMode} → ${nextMode}`,
+            meta: { from: prevMode, to: nextMode },
+          })
+          .catch(() => {});
+        const label =
+          nextMode === "full_auto"
+            ? "Auto (AI tự chạy)"
+            : nextMode === "manual_only"
+            ? "Manual (Chỉ chạy tay)"
+            : "Hybrid (AI + Tay)";
+        notify?.(`Đã chuyển sang chế độ ${label}`, "success");
+      } catch (err) {
+        setAutopilotMode(prevMode);
+        notify?.(`Không đổi được chế độ: ${err?.message || err}`, "error");
+      }
+    },
+    [autopilotMode, notify]
+  );
   const [viewerItem, setViewerItem] = useState(null);
   const [creatingScript, setCreatingScript] = useState(false);
   const [prodPromptsMap, setProdPromptsMap] = useState(readSavedProdPrompts);
@@ -775,6 +823,8 @@ export default function DesktopApp() {
           stylePopOpen={stylePopOpen}
           setStylePopOpen={setStylePopOpen}
           setCtxMenu={setCtxMenu}
+          autopilotMode={autopilotMode}
+          onChangeAutopilotMode={handleChangeAutopilotMode}
           clockText={clockText}
         />
 

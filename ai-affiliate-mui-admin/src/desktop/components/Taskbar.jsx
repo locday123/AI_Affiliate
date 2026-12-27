@@ -21,6 +21,8 @@ export default function Taskbar({
   stylePopOpen,
   setStylePopOpen,
   setCtxMenu,
+  autopilotMode = "hybrid",
+  onChangeAutopilotMode,
   clockText,
 }) {
   return (
@@ -89,6 +91,48 @@ export default function Taskbar({
       </div>
 
       <div className="winexp-tb-right">
+        <div
+          className="hide-sm"
+          title="Chế độ điều hành: Auto (AI tự chạy) · Hybrid (AI + Tay) · Manual (Chỉ chạy tay)"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 2,
+            padding: 2,
+            borderRadius: 8,
+            border: "1px solid var(--border)",
+            background: "var(--bg)",
+          }}
+        >
+          {[
+            { key: "full_auto", label: "Auto", color: "#10b981" },
+            { key: "hybrid", label: "Hybrid", color: "#3b82f6" },
+            { key: "manual_only", label: "Manual", color: "#f59e0b" },
+          ].map((m) => {
+            const active = autopilotMode === m.key;
+            return (
+              <button
+                key={m.key}
+                type="button"
+                onClick={() => onChangeAutopilotMode?.(m.key)}
+                style={{
+                  border: "none",
+                  cursor: "pointer",
+                  fontSize: 10.5,
+                  fontWeight: active ? 700 : 500,
+                  padding: "3px 7px",
+                  borderRadius: 6,
+                  background: active ? m.color : "transparent",
+                  color: active ? "#fff" : "var(--muted)",
+                  transition: "all 0.15s ease",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {m.label}
+              </button>
+            );
+          })}
+        </div>
         <button type="button" className="winexp-icon-btn hide-sm" title="Xếp lưới tất cả cửa sổ đang mở" onClick={tileAllWindows}>
           ⊞ Xếp lưới
         </button>

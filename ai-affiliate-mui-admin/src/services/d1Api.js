@@ -226,4 +226,22 @@ export const d1Api = {
         ...(options || {}),
       }),
     }),
+  // Nhật ký quyết định chung (AI & Người dùng)
+  listDecisionLogs: (params = {}) => {
+    const qs = new URLSearchParams();
+    if (params.target_type) qs.set("target_type", params.target_type);
+    if (params.target_id !== undefined && params.target_id !== null && params.target_id !== "") {
+      qs.set("target_id", String(params.target_id));
+    }
+    if (params.actor) qs.set("actor", params.actor);
+    if (params.limit) qs.set("limit", String(params.limit));
+    const q = qs.toString();
+    return request(`/api/ai-decision-logs${q ? `?${q}` : ""}`);
+  },
+  createDecisionLog: (payload) =>
+    request("/api/ai-decision-logs", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
 };

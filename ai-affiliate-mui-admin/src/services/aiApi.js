@@ -110,4 +110,9 @@ export const aiApi = {
       method: "POST",
       body: JSON.stringify(payload || {}),
     }),
+  qaVideo: (payload) =>
+    aiRequest("/api/ai/qa-video", {
+      method: "POST",
+      body: JSON.stringify(payload || {}),
+    }),
 };

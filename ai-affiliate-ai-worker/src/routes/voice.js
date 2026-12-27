@@ -70,7 +70,7 @@ export async function handleGenerateVoice(env, body) {
 
   if (candidates.length === 0) {
     return jsonError(
-      "Chưa có tài khoản ElevenLabs nào trong D1 (mở Cấu hình AI → tab ElevenLabs để thêm tài khoản).",
+      "Chưa có tài khoản ElevenLabs nào trong D1 (mở Cấu hình AI → tab Giọng nói (Đa TK) để thêm tài khoản).",
       400
     );
   }
@@ -78,6 +78,11 @@ export async function handleGenerateVoice(env, body) {
   const errors = [];
   for (let i = 0; i < candidates.length; i++) {
     const acc = candidates[i];
+
+    if (acc.provider === "everai") {
+      errors.push(`[${acc.account_label}] Provider EverAI chưa được kết nối endpoint TTS trong voice.js — hãy dùng ElevenLabs hoặc tắt tạm tài khoản EverAI này.`);
+      continue;
+    }
 
     const ttsUrl = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(acc.voice_id)}`;
     const ttsRes = await fetch(ttsUrl, {

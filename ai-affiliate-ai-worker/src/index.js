@@ -5,6 +5,8 @@ import {
 } from "./config.js";
 import { applyCorsHeaders, jsonOk, jsonError } from "./lib/response.js";
 import { loadAiConfig } from "./lib/aiConfig.js";
+import { loadManagedLlmAccounts } from "./lib/llmAccounts.js";
+import { loadManagedElevenLabsAccounts } from "./lib/elevenlabsAccounts.js";
 import { handleGenerateScript } from "./routes/script.js";
 import { handleGenerateImage } from "./routes/image.js";
 import { handleGenerateVoice } from "./routes/voice.js";
@@ -12,8 +14,10 @@ import { handleGetCfUsage, handleGetElevenLabsUsage, handleGetTavilyUsage, handl
 import { handleEnrichProduct } from "./routes/enrichProduct.js";
 import { handleReflectLearnings, handleCheckLearningConflicts, handleCompileLearningsPrompt, handleChatLearningCoach } from "./routes/learnings.js";
 import { handleOrchestrate } from "./routes/orchestrator.js";
+import { handleQaVideo } from "./routes/qa.js";
 
-function detectActiveProvider(env, aiConfig) {
+function detectActiveProvider(env, aiConfig, llmCount = 0) {
+  if (llmCount > 0) return "multi-account-d1";
   const hasOr = Boolean(aiConfig?.openrouter_api_key || aiConfig?.has_openrouter_key || env?.OPENROUTER_API_KEY);
   if (hasOr) return "openrouter";
   return "unconfigured";
@@ -29,27 +33,39 @@ export default {
     const path = url.pathname.replace(/\/+$/, "") || "/";
 
     if (request.method === "GET" && (path === "/" || path === "/api/health")) {
-      const aiConfig = await loadAiConfig(env, { bypassCache: url.searchParams.get("refresh") === "1" });
+      const bypass = url.searchParams.get("refresh") === "1";
+      const [aiConfig, llmRes, ttsRes] = await Promise.all([
+        loadAiConfig(env, { bypassCache: bypass }),
+        loadManagedLlmAccounts(env).catch(() => ({ accounts: [] })),
+        loadManagedElevenLabsAccounts(env).catch(() => ({ accounts: [] })),
+      ]);
+      const llmCount = Array.isArray(llmRes?.accounts) ? llmRes.accounts.length : 0;
+      const ttsCount = Array.isArray(ttsRes?.accounts) ? ttsRes.accounts.length : 0;
       return jsonOk({
         service: "ai-affiliate-ai-worker",
         mode: "modular-ai-api",
         version: WORKER_VERSION,
-        ai_provider: detectActiveProvider(env, aiConfig),
+        ai_provider: detectActiveProvider(env, aiConfig, llmCount),
         ai_config_source: aiConfig.source,
         ai_config: {
           provider: aiConfig.provider,
           base_url: aiConfig.base_url,
           default_model: aiConfig.default_model,
+          script_model: aiConfig.script_model,
+          smart_model: aiConfig.smart_model,
+          autopilot_mode: aiConfig.autopilot_mode || "hybrid",
           image_enhance_model: aiConfig.image_enhance_model,
           image_model: aiConfig.image_model,
           updated_at: aiConfig.updated_at,
         },
-        has_openrouter_key: Boolean(aiConfig.openrouter_api_key || aiConfig.has_openrouter_key || env?.OPENROUTER_API_KEY),
+        llm_accounts_active: llmCount,
+        tts_accounts_active: ttsCount,
+        has_openrouter_key: Boolean(llmCount > 0 || aiConfig.openrouter_api_key || aiConfig.has_openrouter_key || env?.OPENROUTER_API_KEY),
         openrouter_model: aiConfig.default_model || DEFAULT_OPENROUTER_MODEL,
         image_provider: "cloudflare-workers-ai",
         has_ai_binding: Boolean(env?.AI),
         has_cf_d1_encryption_key: Boolean(env?.CF_TOKEN_ENCRYPTION_KEY),
-        has_elevenlabs_key: Boolean(env?.ELEVENLABS_API_KEY),
+        has_elevenlabs_key: Boolean(ttsCount > 0 || env?.ELEVENLABS_API_KEY),
         default_voice_id: env?.ELEVENLABS_VOICE_ID || DEFAULT_ELEVENLABS_VOICE_ID,
       });
     }
@@ -107,6 +123,9 @@ export default {
       }
       if (path === "/api/ai/orchestrate") {
         return await handleOrchestrate(env, body);
+      }
+      if (path === "/api/ai/qa-video") {
+        return await handleQaVideo(env, body);
       }
       return jsonError(`Không tìm thấy endpoint AI: ${path}`, 404);
     } catch (err) {

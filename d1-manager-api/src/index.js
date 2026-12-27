@@ -17,6 +17,7 @@ import { handleGetVideoImages, handleSyncVideoImages } from "./routes/videoImage
 import { handleGetAiUsageToday, handleLogAiUsage } from "./routes/aiUsage.js";
 import { handleGetAiConfig, handleInternalGetAiConfig, handleUpdateAiConfig } from "./routes/aiConfig.js";
 import { handleGetTavilyConfig, handleUpdateTavilyConfig } from "./routes/tavilyConfig.js";
+import { handleCreateDecisionLog, handleListDecisionLogs } from "./routes/decisionLogs.js";
 import {
   handleCreateAiLearning,
   handleDeleteAiLearning,
@@ -286,6 +287,15 @@ export default {
         }
         if (request.method === "DELETE") {
           return handleDeleteCfAccount(env, accId);
+        }
+      }
+
+      // Nhật ký quyết định chung (AI & Người dùng): GET / POST /api/ai-decision-logs
+      if (path === "/api/ai-decision-logs") {
+        if (request.method === "GET") return handleListDecisionLogs(env, url);
+        if (request.method === "POST") {
+          const body = await request.json();
+          return handleCreateDecisionLog(env, body);
         }
       }
 

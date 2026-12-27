@@ -59,7 +59,7 @@ const INITIAL_FORM = {
   sales_count: 0,
   sales_7d: 0,
   sales_30d: 0,
-  rating: 4.9,
+  rating: "",
   review_count: 0,
   creator_video_count: 0,
   status: "new",

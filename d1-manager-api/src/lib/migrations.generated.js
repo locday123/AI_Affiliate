@@ -156,5 +156,25 @@ export const SQL_MIGRATIONS = [
       "ALTER TABLE ai_config ADD COLUMN script_model TEXT NOT NULL DEFAULT ''",
       "ALTER TABLE ai_config ADD COLUMN smart_model TEXT NOT NULL DEFAULT ''"
     ]
+  },
+  {
+    "name": "0023_hybrid_control.sql",
+    "statements": [
+      "ALTER TABLE ai_config ADD COLUMN autopilot_mode TEXT NOT NULL DEFAULT 'hybrid'",
+      "ALTER TABLE products ADD COLUMN locked_by_user INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE videos ADD COLUMN manual_override INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE videos ADD COLUMN lock_owner TEXT",
+      "ALTER TABLE videos ADD COLUMN locked_at TEXT",
+      "ALTER TABLE videos ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0",
+      "ALTER TABLE videos ADD COLUMN last_error TEXT",
+      "ALTER TABLE videos ADD COLUMN qa_score INTEGER",
+      "ALTER TABLE videos ADD COLUMN qa_notes TEXT",
+      "ALTER TABLE videos ADD COLUMN script_status TEXT NOT NULL DEFAULT 'pending'",
+      "ALTER TABLE videos ADD COLUMN image_status TEXT NOT NULL DEFAULT 'pending'",
+      "ALTER TABLE videos ADD COLUMN audio_status TEXT NOT NULL DEFAULT 'pending'",
+      "CREATE TABLE IF NOT EXISTS ai_decision_logs (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  actor TEXT NOT NULL DEFAULT 'ai',\n  action TEXT NOT NULL,\n  target_type TEXT,\n  target_id INTEGER,\n  reason TEXT,\n  meta_json TEXT NOT NULL DEFAULT '{}',\n  created_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "CREATE INDEX IF NOT EXISTS idx_ai_decision_logs_created_at\n  ON ai_decision_logs(created_at DESC, id DESC)",
+      "CREATE INDEX IF NOT EXISTS idx_ai_decision_logs_target\n  ON ai_decision_logs(target_type, target_id, id DESC)"
+    ]
   }
 ];

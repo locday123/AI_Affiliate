@@ -1,4 +1,5 @@
 import { jsonError, jsonOk } from "../lib/response.js";
+import { recordDecisionLog } from "./decisionLogs.js";
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -262,7 +263,7 @@ export async function planDailySchedulesForEnabledProducts(env, options = {}) {
 
   const { results: enabledProducts } = await env.DB.prepare(
     `SELECT * FROM products
-     WHERE COALESCE(ai_enabled, 0) = 1
+     WHERE COALESCE(ai_enabled, 0) = 1 AND COALESCE(locked_by_user, 0) = 0
      ORDER BY COALESCE(hot_score, 0) DESC, id ASC`
   ).all();
 
@@ -476,15 +477,33 @@ function buildScheduledExecutionOutput(videoRow, product, promptRow, prodTags, a
       videoRow.cta_text ||
       "Kiểm tra thông tin sản phẩm và duyệt trạng thái đăng.",
     hashtags_used: tagText,
-    video_url:
-      videoRow.video_url ||
-      `scheduled-output://local/video-${videoRow.id}-product-${videoRow.product_id}.mp4`,
+    video_url: videoRow.video_url || null,
     thumbnail_url: videoRow.thumbnail_url || product?.thumbnail_url || null,
     affiliate_link: videoRow.affiliate_link || product?.source_url || null,
   };
 }
 
+async function getAutopilotMode(env) {
+  try {
+    const row = await env.DB.prepare("SELECT autopilot_mode FROM ai_config WHERE id = 1").first();
+    const mode = String(row?.autopilot_mode || "hybrid").trim().toLowerCase();
+    return ["full_auto", "hybrid", "manual_only"].includes(mode) ? mode : "hybrid";
+  } catch {
+    return "hybrid";
+  }
+}
+
 export async function runScheduledAiScripts(env, options = {}) {
+  const autopilotMode = await getAutopilotMode(env);
+  if (autopilotMode === "manual_only" && !options?.ignoreScheduleTime) {
+    return {
+      skipped: true,
+      autopilot_mode: autopilotMode,
+      reason: "manual_only",
+      total_videos_updated: 0,
+      summary: "Đang ở chế độ Manual — tạm dừng chạy cron tự động.",
+    };
+  }
   const nowMs = Number(options?.nowMs || Date.now());
   const autoPlan =
     options?.skipAutoPlan === true
@@ -501,7 +520,7 @@ export async function runScheduledAiScripts(env, options = {}) {
             p.source AS product_source, p.category AS product_category
      FROM videos v
      LEFT JOIN products p ON p.id = v.product_id
-     WHERE v.status IN ('draft', 'generating', 'scheduled')
+     WHERE v.status IN ('draft', 'generating', 'scheduled') AND COALESCE(v.manual_override, 0) = 0
      ORDER BY
        CASE WHEN v.scheduled_at IS NOT NULL AND v.scheduled_at != '' THEN 0 ELSE 1 END,
        v.scheduled_at ASC,
@@ -585,6 +604,10 @@ export async function runScheduledAiScripts(env, options = {}) {
         thumbnail_url = ?,
         affiliate_link = ?,
         status = ?,
+        script_status = ?,
+        lock_owner = 'ai',
+        attempt_count = COALESCE(attempt_count, 0) + 1,
+        last_error = ?,
         updated_at = datetime('now')
        WHERE id = ?`
     )
@@ -600,9 +623,22 @@ export async function runScheduledAiScripts(env, options = {}) {
         built.thumbnail_url,
         built.affiliate_link,
         targetStatus,
+        aiData ? "done" : "failed",
+        aiData ? null : "AI Worker không trả kịch bản, đang dùng fallback cục bộ",
         Number(vid.id)
       )
       .run();
+
+    await recordDecisionLog(env, {
+      actor: "ai",
+      action: "cron_generate_script",
+      target_type: "video",
+      target_id: Number(vid.id),
+      reason: aiData
+        ? `Chạy lịch tự động (${autopilotMode}) tạo kịch bản cho SP #${vid.product_id}`
+        : `AI Worker không phản hồi, đã lưu bản nháp fallback cho SP #${vid.product_id}`,
+      meta: { autopilot_mode: autopilotMode, target_status: targetStatus, has_ai_data: Boolean(aiData) },
+    });
 
     updatedCount += 1;
     processedIds.push(Number(vid.id));
