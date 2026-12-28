@@ -36,7 +36,7 @@ export async function loadAiConfig(env, { bypassCache = false } = {}) {
 
   const fallback = buildDefaultAiConfig();
   const baseUrl = String(env?.D1_API_BASE_URL || DEFAULT_D1_API_BASE_URL).replace(/\/+$/, "");
-  const internalKey = String(env?.CF_TOKEN_ENCRYPTION_KEY || "").trim();
+  const internalKey = String(env?.INTERNAL_SERVICE_KEY || env?.CF_TOKEN_ENCRYPTION_KEY || "").trim();
   const useInternal = Boolean(internalKey);
   const path = useInternal ? "/api/ai-config/internal" : "/api/ai-config";
   const headers = useInternal ? { "X-Internal-Key": internalKey } : {};

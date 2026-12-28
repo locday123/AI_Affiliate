@@ -1,7 +1,7 @@
 import { DEFAULT_D1_API_BASE_URL } from "../config.js";
 
 export async function loadManagedElevenLabsAccounts(env) {
-  const internalKey = String(env?.CF_TOKEN_ENCRYPTION_KEY || "").trim();
+  const internalKey = String(env?.INTERNAL_SERVICE_KEY || env?.CF_TOKEN_ENCRYPTION_KEY || "").trim();
   if (!internalKey) {
     return { accounts: [], error: "Chưa đặt CF_TOKEN_ENCRYPTION_KEY trên ai-affiliate-ai-worker." };
   }

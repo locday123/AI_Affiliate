@@ -219,7 +219,7 @@ export async function handleInternalListCfAccounts(request, env) {
   const decrypted = [];
   for (const row of results) {
     try {
-      const apiToken = await decryptSecret(row.token_encrypted, expected);
+      const apiToken = await decryptSecret(row.token_encrypted, String(env?.CF_TOKEN_ENCRYPTION_KEY || "").trim());
       decrypted.push({
         id: row.id,
         account_label: `d1_${row.id}`,

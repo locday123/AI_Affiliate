@@ -77,7 +77,7 @@ export async function handleInternalListLlmAccounts(request, env) {
   const items = [];
   for (const row of results || []) {
     try {
-      const apiKey = await decryptSecret(row.key_encrypted, expectedKey);
+      const apiKey = await decryptSecret(row.key_encrypted, String(env?.CF_TOKEN_ENCRYPTION_KEY || "").trim());
       if (!apiKey) continue;
       items.push({
         id: row.id,

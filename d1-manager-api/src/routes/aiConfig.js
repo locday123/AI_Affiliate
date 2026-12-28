@@ -131,7 +131,7 @@ export async function handleInternalGetAiConfig(request, env) {
 
   if (row?.openrouter_key_encrypted) {
     try {
-      openrouter_api_key = await decryptSecret(row.openrouter_key_encrypted, expectedKey);
+      openrouter_api_key = await decryptSecret(row.openrouter_key_encrypted, String(env?.CF_TOKEN_ENCRYPTION_KEY || "").trim());
     } catch {
       openrouter_api_key = "";
     }
