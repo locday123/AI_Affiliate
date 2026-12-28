@@ -311,6 +311,7 @@ export async function handleSyncProductImages(env, productId, body) {
 
   const coverUrl = urls.length > 0 ? urls[0] : null;
   const runSync = async () => {
+    await ensureProductImagesSourceCol(env);
     const statements = [
       env.DB.prepare("DELETE FROM product_images WHERE product_id = ? AND COALESCE(source, 'raw') != 'ai'").bind(pid),
       ...urls.map((url, idx) =>

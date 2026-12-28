@@ -8,95 +8,18 @@ import { loadAiConfig } from "../lib/aiConfig.js";
 import { loadManagedLlmAccounts } from "../lib/llmAccounts.js";
 import { loadActiveLearnings, loadActivePromptByKey } from "../lib/aiLearnings.js";
 
-function d1Fetch(env, path, options = {}) {
-  const baseUrl = String(env?.D1_API_BASE_URL || DEFAULT_D1_API_BASE_URL).replace(/\/+$/, "");
-  if (env?.D1_API?.fetch) {
-    return env.D1_API.fetch(`https://d1-api.internal${path}`, options);
-  }
-  return fetch(`${baseUrl}${path}`, options);
-}
+import {
+  d1Fetch,
+  extractJsonObject,
+  normCoachScope,
+  normScope,
+  normText,
+  parseRuleId,
+  resolveLlm,
+  scopesCanConflict,
+  wordOverlap,
+} from "./learnings/shared.js";
 
-function extractJsonObject(rawText) {
-  const txt = String(rawText || "").trim();
-  if (!txt) return null;
-  try {
-    return JSON.parse(txt);
-  } catch {}
-  const fenced = txt.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fenced && fenced[1]) {
-    try {
-      return JSON.parse(fenced[1].trim());
-    } catch {}
-  }
-  const start = txt.indexOf("{");
-  const end = txt.lastIndexOf("}");
-  if (start !== -1 && end > start) {
-    try {
-      return JSON.parse(txt.slice(start, end + 1));
-    } catch {}
-  }
-  return null;
-}
-
-function parseRuleId(raw) {
-  if (raw == null) return 0;
-  if (typeof raw === "number") return Number.isFinite(raw) && raw > 0 ? Math.trunc(raw) : 0;
-  const m = String(raw).match(/\d+/);
-  return m ? Number(m[0]) : 0;
-}
-
-function normText(s) {
-  return String(s || "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/g, "d")
-    .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function wordOverlap(a, b) {
-  const sa = new Set(normText(a).split(" ").filter((w) => w.length > 2));
-  const sb = new Set(normText(b).split(" ").filter((w) => w.length > 2));
-  if (!sa.size || !sb.size) return 0;
-  let common = 0;
-  for (const w of sa) {
-    if (sb.has(w)) common++;
-  }
-  return common / Math.min(sa.size, sb.size);
-}
-
-async function resolveLlm(env) {
-  const [aiConfig, { accounts: llmPool }] = await Promise.all([
-    loadAiConfig(env),
-    loadManagedLlmAccounts(env),
-  ]);
-  const acc = llmPool.find((a) => a && a.api_key && a.base_url);
-  if (acc) {
-    return {
-      apiKey: acc.api_key,
-      baseUrl: String(acc.base_url || DEFAULT_OPENROUTER_BASE_URL).trim().replace(/\/+$/, ""),
-      model: String(aiConfig?.smart_model || acc.default_model || aiConfig?.default_model || DEFAULT_OPENROUTER_MODEL).trim(),
-    };
-  }
-  const fallbackKey = String(aiConfig?.openrouter_api_key || env?.OPENROUTER_API_KEY || "").trim();
-  if (fallbackKey) {
-    return {
-      apiKey: fallbackKey,
-      baseUrl: String(aiConfig?.base_url || DEFAULT_OPENROUTER_BASE_URL).trim().replace(/\/+$/, ""),
-      model: String(aiConfig?.smart_model || aiConfig?.default_model || DEFAULT_OPENROUTER_MODEL).trim(),
-    };
-  }
-  return null;
-}
-
-/**
- * POST /api/ai/reflect-learnings
- * - Đọc toàn bộ quy tắc hiện có (kèm #id, status, scope)
- * - LLM quyết định: "update" (gộp vào rule cũ), "skip" (trùng lặp), hoặc "create" (thật sự mới)
- * - Có lớp lọc trùng cơ học phòng trường hợp LLM quên
- */
 export async function handleReflectLearnings(env, body = {}) {
   const llm = await resolveLlm(env);
   if (!llm) {
@@ -305,18 +228,6 @@ export async function handleReflectLearnings(env, body = {}) {
  * Quét toàn bộ quy tắc active/pending để tìm các cặp mâu thuẫn trực tiếp
  * và đề xuất cách gộp (merge) hoặc giữ 1 trong 2.
  */
-function normScope(s) {
-  const v = String(s || "global").trim().toLowerCase();
-  if (v === "script" || v === "enrich" || v === "global") return v;
-  return "global";
-}
-
-function scopesCanConflict(scopeA, scopeB) {
-  const a = normScope(scopeA);
-  const b = normScope(scopeB);
-  // enrich (thu thập dữ liệu Tavily) và script (viết kịch bản) chạy ở 2 bước tách biệt, không bao giờ nạp cùng lúc
-  return a === b || a === "global" || b === "global";
-}
 
 export async function handleCheckLearningConflicts(env) {
   const llm = await resolveLlm(env);
@@ -695,21 +606,7 @@ const APP_MAP = [
   },
 ];
 
-function normCoachScope(s) {
-  const v = String(s || "global").trim().toLowerCase();
-  if (["enrich", "script", "voice", "image", "global"].includes(v)) return v;
-  return "global";
-}
 
-/**
- * POST /api/ai/chat-learning-coach
- * Chat trợ lý quy tắc đa lượt:
- * - Nạp APP_MAP + toàn bộ ai_learnings hiện có + prompt gốc (product_enrich, script_hook_cta)
- * - Trả về 1 trong 3 mode:
- *   - "clarify": mơ hồ → hỏi lại 1 câu ngắn kèm nút chọn module
- *   - "proposal": đủ rõ → đề xuất thẻ xác nhận create/update/reject (Living Prompt nhiều dòng)
- *   - "answer": trả lời câu hỏi tra cứu bình thường
- */
 export async function handleChatLearningCoach(env, body = {}) {
   const llm = await resolveLlm(env);
   if (!llm) {
