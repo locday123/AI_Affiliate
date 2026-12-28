@@ -4,6 +4,8 @@ import {
   DEFAULT_ELEVENLABS_VOICE_ID,
 } from "./config.js";
 import { applyCorsHeaders, jsonOk, jsonError } from "./lib/response.js";
+import { createRequestId, logEvent, verifyAdminAuth } from "./lib/auth.js";
+import { checkRateLimit } from "./lib/rateLimit.js";
 import { loadAiConfig } from "./lib/aiConfig.js";
 import { loadManagedLlmAccounts } from "./lib/llmAccounts.js";
 import { loadManagedElevenLabsAccounts } from "./lib/elevenlabsAccounts.js";
@@ -26,11 +28,30 @@ function detectActiveProvider(env, aiConfig, llmCount = 0) {
 export default {
   async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: applyCorsHeaders() });
+      return new Response(null, { status: 204, headers: applyCorsHeaders({}, request, env) });
     }
 
+    const requestId = createRequestId();
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
+    const isPublicHealth = request.method === "GET" && (path === "/" || path === "/api/health");
+
+    if (!isPublicHealth) {
+      const auth = verifyAdminAuth(request, env);
+      if (!auth.ok) {
+        logEvent("warn", "admin_auth_rejected", { request_id: requestId, method: request.method, path, mode: auth.mode });
+        return jsonError("Không có quyền truy cập AI Worker (thiếu hoặc sai ADMIN_API_KEY).", 401, { request, env });
+      }
+      if (request.method === "POST") {
+        const clientKey = request.headers.get("CF-Connecting-IP") || "global";
+        const limitPerMin = Number(env?.AI_RATE_LIMIT_PER_MIN || 60);
+        const rl = checkRateLimit(clientKey, { limit: limitPerMin, windowMs: 60_000 });
+        if (!rl.allowed) {
+          logEvent("warn", "rate_limit_exceeded", { request_id: requestId, path, retry_after_sec: rl.retryAfterSec });
+          return jsonError(`Quá giới hạn gọi AI API. Vui lòng thử lại sau ${rl.retryAfterSec}s.`, 429, { request, env });
+        }
+      }
+    }
 
     if (request.method === "GET" && (path === "/" || path === "/api/health")) {
       const bypass = url.searchParams.get("refresh") === "1";

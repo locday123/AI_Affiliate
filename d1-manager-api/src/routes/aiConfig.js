@@ -1,3 +1,4 @@
+import { logEvent, verifyInternalAuth } from "../lib/auth.js";
 import { decryptSecret, encryptSecret, maskToken } from "../lib/crypto.js";
 import { jsonError, jsonOk } from "../lib/response.js";
 
@@ -107,10 +108,12 @@ export async function handleGetAiConfig(env) {
 }
 
 export async function handleInternalGetAiConfig(request, env) {
-  const internalKey = String(request.headers.get("X-Internal-Key") || "").trim();
-  const expectedKey = String(env?.CF_TOKEN_ENCRYPTION_KEY || "").trim();
-  if (!expectedKey || internalKey !== expectedKey) {
+  const authCheck = verifyInternalAuth(request, env);
+  if (!authCheck.ok) {
     return jsonError("Unauthorized internal access", 401);
+  }
+  if (authCheck.usedLegacyKey) {
+    logEvent("warn", "legacy_internal_key_used", { route: request.url });
   }
 
   await ensureAiConfigTable(env);

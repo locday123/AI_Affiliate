@@ -10,7 +10,8 @@
     "build": "wrangler deploy --dry-run",
     "predeploy": "node scripts/build-migrations.mjs",
     "deploy": "wrangler deploy",
-    "deploy:local": "node scripts/build-migrations.mjs && wrangler dev"
+    "deploy:local": "node scripts/build-migrations.mjs && wrangler dev",
+    "test": "node --test test/*.test.js"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

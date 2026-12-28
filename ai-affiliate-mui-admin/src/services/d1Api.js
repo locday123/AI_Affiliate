@@ -1,12 +1,12 @@
-import { API_BASE_URL } from "./config.js";
+import { API_BASE_URL, buildAuthHeaders } from "./config.js";
 
 async function request(path, options = {}) {
   const res = await fetch(`${API_BASE_URL}${path}`, {
-    headers: {
+    ...options,
+    headers: buildAuthHeaders({
       "Content-Type": "application/json",
       ...(options.headers || {}),
-    },
-    ...options,
+    }),
   });
 
   const json = await res.json();

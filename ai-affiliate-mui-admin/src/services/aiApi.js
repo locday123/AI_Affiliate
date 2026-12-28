@@ -1,13 +1,13 @@
-import { AI_API_BASE_URL } from "./config.js";
+import { AI_API_BASE_URL, buildAuthHeaders } from "./config.js";
 
 async function aiRequest(path, options = {}) {
   const baseUrl = AI_API_BASE_URL.replace(/\/+$/, "");
   const res = await fetch(`${baseUrl}${path}`, {
-    headers: {
+    ...options,
+    headers: buildAuthHeaders({
       "Content-Type": "application/json",
       ...(options.headers || {}),
-    },
-    ...options,
+    }),
   });
 
   const json = await res.json();

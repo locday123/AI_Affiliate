@@ -50,7 +50,16 @@ export async function planDailySchedulesForEnabledProducts(env, options = {}) {
   }
 
   const { results: existingVideos } = await env.DB.prepare(
-    `SELECT id, product_id, scheduled_at, status FROM videos`
+    `SELECT id, product_id, scheduled_at, status
+     FROM videos
+     WHERE COALESCE(status, '') != 'failed'
+       AND (
+         scheduled_at IS NULL
+         OR datetime(scheduled_at) >= datetime('now', '-2 days')
+         OR created_at >= datetime('now', '-2 days')
+       )
+     ORDER BY id DESC
+     LIMIT 500`
   ).all();
 
   const todayScheduledTimes = [];

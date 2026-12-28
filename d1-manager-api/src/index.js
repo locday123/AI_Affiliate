@@ -5,7 +5,9 @@ import {
   handleCrudList,
   handleCrudUpdate,
 } from "./lib/crud.js";
-import { handleOptions, jsonError, jsonOk } from "./lib/response.js";
+import { handleOptions, jsonError, jsonOk, withCors } from "./lib/response.js";
+import { createRequestId, logEvent, verifyAdminAuth } from "./lib/auth.js";
+import { handleCleanupLogs } from "./routes/maintenance.js";
 import {
   handleAppendProductImage,
   handleCrawlerUpsertProduct,
@@ -83,11 +85,24 @@ export default {
 
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
-      return handleOptions();
+      return handleOptions(request, env);
     }
 
+    const requestId = createRequestId();
+    const startedAt = Date.now();
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
+
+    const isPublicHealth = path === "/" || path === "/api/health";
+    const isInternalRoute = path.endsWith("/internal");
+
+    if (!isPublicHealth && !isInternalRoute) {
+      const auth = verifyAdminAuth(request, env);
+      if (!auth.ok) {
+        logEvent("warn", "admin_auth_rejected", { request_id: requestId, method: request.method, path, mode: auth.mode });
+        return jsonError("Không có quyền truy cập API (thiếu hoặc sai ADMIN_API_KEY).", 401, { request, env });
+      }
+    }
 
     try {
       // Tự động chạy các file SQL migration mới (chỉ chạy 1 lần mỗi isolate, bỏ qua file đã áp dụng)
@@ -110,6 +125,15 @@ export default {
       if (path === "/api/admin/migrate" && request.method === "POST") {
         const result = await runAutoMigrations(env, { force: true });
         return jsonOk(result);
+      }
+      if (path === "/api/admin/cleanup-logs" && request.method === "POST") {
+        let body = {};
+        try {
+          body = await request.json();
+        } catch {
+          body = {};
+        }
+        return handleCleanupLogs(env, body);
       }
 
       // Cấu hình model AI dùng chung lưu trong D1: GET / PUT / PATCH /api/ai-config
@@ -480,7 +504,14 @@ export default {
 
       return jsonError(`Không tìm thấy endpoint: ${request.method} ${path}`, 404);
     } catch (err) {
-      return jsonError(err?.message || "Lỗi máy chủ nội bộ", 500);
+      logEvent("error", "unhandled_error", {
+        request_id: requestId,
+        method: request.method,
+        path,
+        duration_ms: Date.now() - startedAt,
+        error: String(err?.message || err),
+      });
+      return jsonError("Lỗi máy chủ nội bộ", 500, { request, env });
     }
   },
 };

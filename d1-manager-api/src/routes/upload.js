@@ -7,6 +7,7 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/webp",
   "image/gif",
 ]);
+const SAFE_FOLDER_RE = /^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/;
 
 async function sha1Hex(input) {
   const bytes = new TextEncoder().encode(input);
@@ -16,32 +17,105 @@ async function sha1Hex(input) {
     .join("");
 }
 
-/**
- * Upload ảnh sản phẩm lên Cloudinary
- * POST /api/upload/product-image (multipart/form-data, field: file)
- *
- * Cấu hình hỗ trợ (chọn 1 trong 2):
- * 1) Signed upload (khuyên dùng): CLOUDINARY_CLOUD_NAME + CLOUDINARY_API_KEY + CLOUDINARY_API_SECRET
- * 2) Unsigned preset (nhanh hơn): CLOUDINARY_CLOUD_NAME + CLOUDINARY_UPLOAD_PRESET
- * Tùy chọn: CLOUDINARY_FOLDER (mặc định: "ai-affiliate/products")
- */
-export async function handleUploadProductImage(request, env) {
+export function sanitizeCloudinaryFolder(rawFolder, fallback = "ai-affiliate/products") {
+  const candidate = String(rawFolder || fallback).trim().replace(/^\/+|\/+$/g, "");
+  if (!candidate || candidate.includes("..") || !SAFE_FOLDER_RE.test(candidate)) {
+    return fallback;
+  }
+  return candidate;
+}
+
+export function isAllowedMediaSource(source, kind = "image") {
+  const clean = String(source || "").trim();
+  if (!clean) return false;
+  if (kind === "image" && /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(clean)) {
+    return true;
+  }
+  if (kind === "audio" && /^data:audio\/(mpeg|mp3|wav|ogg|webm|mp4);base64,/i.test(clean)) {
+    return true;
+  }
+  try {
+    const parsed = new URL(clean);
+    return parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+async function uploadToCloudinary(env, { fileOrSource, filename = null, folder, resourceType = "image" }) {
   const cloudName = String(env?.CLOUDINARY_CLOUD_NAME || "").trim();
   const apiKey = String(env?.CLOUDINARY_API_KEY || "").trim();
   const apiSecret = String(env?.CLOUDINARY_API_SECRET || "").trim();
   const uploadPreset = String(env?.CLOUDINARY_UPLOAD_PRESET || "").trim();
-  const folder = String(env?.CLOUDINARY_FOLDER || "ai-affiliate/products").trim();
 
   const hasSignedConfig = Boolean(cloudName && apiKey && apiSecret);
   const hasUnsignedConfig = Boolean(cloudName && uploadPreset);
 
   if (!hasSignedConfig && !hasUnsignedConfig) {
-    return jsonError(
-      "Chưa cấu hình Cloudinary. Hãy đặt CLOUDINARY_CLOUD_NAME cùng bộ (CLOUDINARY_API_KEY + CLOUDINARY_API_SECRET) hoặc CLOUDINARY_UPLOAD_PRESET.",
-      503
-    );
+    return {
+      ok: false,
+      status: 503,
+      error:
+        "Chưa cấu hình Cloudinary. Hãy đặt CLOUDINARY_CLOUD_NAME cùng bộ (CLOUDINARY_API_KEY + CLOUDINARY_API_SECRET) hoặc CLOUDINARY_UPLOAD_PRESET.",
+    };
   }
 
+  const safeFolder = sanitizeCloudinaryFolder(folder, "ai-affiliate/products");
+  const outForm = new FormData();
+  if (filename) {
+    outForm.append("file", fileOrSource, filename);
+  } else {
+    outForm.append("file", fileOrSource);
+  }
+
+  if (hasSignedConfig) {
+    const timestamp = Math.floor(Date.now() / 1000);
+    const paramsToSign = `folder=${safeFolder}&timestamp=${timestamp}${apiSecret}`;
+    const signature = await sha1Hex(paramsToSign);
+    outForm.append("api_key", apiKey);
+    outForm.append("timestamp", String(timestamp));
+    outForm.append("folder", safeFolder);
+    outForm.append("signature", signature);
+  } else {
+    outForm.append("upload_preset", uploadPreset);
+    outForm.append("folder", safeFolder);
+  }
+
+  const uploadUrl = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/${resourceType}/upload`;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 30000);
+  try {
+    const res = await fetch(uploadUrl, {
+      method: "POST",
+      body: outForm,
+      signal: controller.signal,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.secure_url) {
+      return {
+        ok: false,
+        status: 502,
+        error: data?.error?.message || `Lỗi upload Cloudinary (HTTP ${res.status})`,
+      };
+    }
+    return { ok: true, data };
+  } catch (err) {
+    const isAbort = err?.name === "AbortError";
+    return {
+      ok: false,
+      status: 504,
+      error: isAbort ? "Upload Cloudinary timeout (30s)" : String(err?.message || err),
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+/**
+ * Upload ảnh sản phẩm lên Cloudinary
+ * POST /api/upload/product-image (multipart/form-data, field: file)
+ */
+export async function handleUploadProductImage(request, env) {
   let formData;
   try {
     formData = await request.formData();
@@ -66,34 +140,16 @@ export async function handleUploadProductImage(request, env) {
     return jsonError("Kích thước ảnh vượt quá giới hạn 10 MB của gói Cloudinary Free.", 400);
   }
 
-  const outForm = new FormData();
-  outForm.append("file", file, file.name || "product-image");
-
-  if (hasSignedConfig) {
-    const timestamp = Math.floor(Date.now() / 1000);
-    const paramsToSign = `folder=${folder}&timestamp=${timestamp}${apiSecret}`;
-    const signature = await sha1Hex(paramsToSign);
-    outForm.append("api_key", apiKey);
-    outForm.append("timestamp", String(timestamp));
-    outForm.append("folder", folder);
-    outForm.append("signature", signature);
-  } else {
-    outForm.append("upload_preset", uploadPreset);
-    if (folder) outForm.append("folder", folder);
-  }
-
-  const uploadUrl = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`;
-  const res = await fetch(uploadUrl, {
-    method: "POST",
-    body: outForm,
+  const folder = env?.CLOUDINARY_FOLDER || "ai-affiliate/products";
+  const result = await uploadToCloudinary(env, {
+    fileOrSource: file,
+    filename: file.name || "product-image",
+    folder,
+    resourceType: "image",
   });
+  if (!result.ok) return jsonError(result.error, result.status);
 
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data?.secure_url) {
-    const errMsg = data?.error?.message || `Lỗi upload Cloudinary (HTTP ${res.status})`;
-    return jsonError(errMsg, 502);
-  }
-
+  const { data } = result;
   return jsonOk(
     {
       url: data.secure_url,
@@ -110,23 +166,8 @@ export async function handleUploadProductImage(request, env) {
 /**
  * Lưu ảnh từ URL hoặc data:image/...;base64,... lên Cloudinary (dùng cho ảnh AI tạo)
  * POST /api/upload/image-from-url
- * Body: { source: "https://..." | "data:image/png;base64,...", folder?: "ai-affiliate/videos" }
  */
 export async function handleUploadImageFromUrl(request, env) {
-  const cloudName = String(env?.CLOUDINARY_CLOUD_NAME || "").trim();
-  const apiKey = String(env?.CLOUDINARY_API_KEY || "").trim();
-  const apiSecret = String(env?.CLOUDINARY_API_SECRET || "").trim();
-  const uploadPreset = String(env?.CLOUDINARY_UPLOAD_PRESET || "").trim();
-
-  const hasSignedConfig = Boolean(cloudName && apiKey && apiSecret);
-  const hasUnsignedConfig = Boolean(cloudName && uploadPreset);
-  if (!hasSignedConfig && !hasUnsignedConfig) {
-    return jsonError(
-      "Chưa cấu hình Cloudinary trên Worker (thiếu CLOUDINARY_CLOUD_NAME / API_KEY / API_SECRET).",
-      503
-    );
-  }
-
   let body;
   try {
     body = await request.json();
@@ -138,36 +179,19 @@ export async function handleUploadImageFromUrl(request, env) {
   if (!source) {
     return jsonError("Thiếu trường 'source' (URL ảnh hoặc base64 data URL).", 400);
   }
-  const folder = String(body?.folder || "ai-affiliate/videos").trim();
-
-  const outForm = new FormData();
-  outForm.append("file", source);
-
-  if (hasSignedConfig) {
-    const timestamp = Math.floor(Date.now() / 1000);
-    const paramsToSign = `folder=${folder}&timestamp=${timestamp}${apiSecret}`;
-    const signature = await sha1Hex(paramsToSign);
-    outForm.append("api_key", apiKey);
-    outForm.append("timestamp", String(timestamp));
-    outForm.append("folder", folder);
-    outForm.append("signature", signature);
-  } else {
-    outForm.append("upload_preset", uploadPreset);
-    if (folder) outForm.append("folder", folder);
+  if (!isAllowedMediaSource(source, "image")) {
+    return jsonError("Nguồn ảnh không hợp lệ. Chỉ chấp nhận HTTPS URL hoặc data:image/...;base64,...", 400);
   }
 
-  const uploadUrl = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`;
-  const res = await fetch(uploadUrl, {
-    method: "POST",
-    body: outForm,
+  const folder = sanitizeCloudinaryFolder(body?.folder, "ai-affiliate/videos");
+  const result = await uploadToCloudinary(env, {
+    fileOrSource: source,
+    folder,
+    resourceType: "image",
   });
+  if (!result.ok) return jsonError(result.error, result.status);
 
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data?.secure_url) {
-    const errMsg = data?.error?.message || `Lỗi lưu ảnh lên Cloudinary (HTTP ${res.status})`;
-    return jsonError(errMsg, 502);
-  }
-
+  const { data } = result;
   return jsonOk(
     {
       url: data.secure_url,
@@ -181,28 +205,12 @@ export async function handleUploadImageFromUrl(request, env) {
   );
 }
 
-
 /**
  * Lưu file audio MP3 (data:audio/mpeg;base64,... hoặc URL) lên Cloudinary
  * POST /api/upload/audio-from-url
- * Body: { source: "data:audio/mpeg;base64,..." | "https://...", folder?: "ai-affiliate/audios" }
  * Lưu ý: Cloudinary lưu audio dưới resource_type "video".
  */
 export async function handleUploadAudioFromUrl(request, env) {
-  const cloudName = String(env?.CLOUDINARY_CLOUD_NAME || "").trim();
-  const apiKey = String(env?.CLOUDINARY_API_KEY || "").trim();
-  const apiSecret = String(env?.CLOUDINARY_API_SECRET || "").trim();
-  const uploadPreset = String(env?.CLOUDINARY_UPLOAD_PRESET || "").trim();
-
-  const hasSignedConfig = Boolean(cloudName && apiKey && apiSecret);
-  const hasUnsignedConfig = Boolean(cloudName && uploadPreset);
-  if (!hasSignedConfig && !hasUnsignedConfig) {
-    return jsonError(
-      "Chưa cấu hình Cloudinary trên Worker (thiếu CLOUDINARY_CLOUD_NAME / API_KEY / API_SECRET).",
-      503
-    );
-  }
-
   let body;
   try {
     body = await request.json();
@@ -214,36 +222,19 @@ export async function handleUploadAudioFromUrl(request, env) {
   if (!source) {
     return jsonError("Thiếu trường 'source' (URL audio hoặc base64 data URL).", 400);
   }
-  const folder = String(body?.folder || "ai-affiliate/audios").trim();
-
-  const outForm = new FormData();
-  outForm.append("file", source);
-
-  if (hasSignedConfig) {
-    const timestamp = Math.floor(Date.now() / 1000);
-    const paramsToSign = `folder=${folder}&timestamp=${timestamp}${apiSecret}`;
-    const signature = await sha1Hex(paramsToSign);
-    outForm.append("api_key", apiKey);
-    outForm.append("timestamp", String(timestamp));
-    outForm.append("folder", folder);
-    outForm.append("signature", signature);
-  } else {
-    outForm.append("upload_preset", uploadPreset);
-    if (folder) outForm.append("folder", folder);
+  if (!isAllowedMediaSource(source, "audio")) {
+    return jsonError("Nguồn audio không hợp lệ. Chỉ chấp nhận HTTPS URL hoặc data:audio/...;base64,...", 400);
   }
 
-  const uploadUrl = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/video/upload`;
-  const res = await fetch(uploadUrl, {
-    method: "POST",
-    body: outForm,
+  const folder = sanitizeCloudinaryFolder(body?.folder, "ai-affiliate/audios");
+  const result = await uploadToCloudinary(env, {
+    fileOrSource: source,
+    folder,
+    resourceType: "video",
   });
+  if (!result.ok) return jsonError(result.error, result.status);
 
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data?.secure_url) {
-    const errMsg = data?.error?.message || `Lỗi lưu audio lên Cloudinary (HTTP ${res.status})`;
-    return jsonError(errMsg, 502);
-  }
-
+  const { data } = result;
   return jsonOk(
     {
       url: data.secure_url,

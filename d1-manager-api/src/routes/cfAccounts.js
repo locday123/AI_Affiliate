@@ -1,3 +1,4 @@
+import { logEvent, verifyInternalAuth } from "../lib/auth.js";
 import { decryptSecret, encryptSecret, maskToken } from "../lib/crypto.js";
 import { jsonError, jsonOk } from "../lib/response.js";
 
@@ -187,10 +188,12 @@ export async function handleDeleteCfAccount(env, id) {
  * Endpoint nội bộ chỉ dành cho ai-affiliate-ai-worker (bắt buộc header X-Internal-Key)
  */
 export async function handleInternalListCfAccounts(request, env) {
-  const expected = String(env?.CF_TOKEN_ENCRYPTION_KEY || "").trim();
-  const provided = String(request.headers.get("X-Internal-Key") || "").trim();
-  if (!expected || !provided || provided !== expected) {
-    return jsonError("Không có quyền truy cập nội bộ.", 401);
+  const authCheck = verifyInternalAuth(request, env);
+  if (!authCheck.ok) {
+    return jsonError("Unauthorized internal access", 401);
+  }
+  if (authCheck.usedLegacyKey) {
+    logEvent("warn", "legacy_internal_key_used", { route: request.url });
   }
 
   const runQuery = () =>

@@ -1,3 +1,4 @@
+import { fetchChatCompletion } from "../lib/llmClient.js";
 import { DEFAULT_OPENROUTER_BASE_URL, DEFAULT_OPENROUTER_MODEL } from "../config.js";
 
 export async function callOpenRouterScript(env, product, hashtagsUsed, promptConfig = null, promptsList = [], buildScriptPromptFn, parseScriptJsonFn, options = {}) {
@@ -19,50 +20,34 @@ export async function callOpenRouterScript(env, product, hashtagsUsed, promptCon
   ).trim();
   const builtPrompt = buildScriptPromptFn(product, hashtagsUsed, promptConfig, promptsList);
 
-  const headers = {
-    Authorization: `Bearer ${apiKey}`,
-    "Content-Type": "application/json",
-    "X-Title": env?.OPENROUTER_APP_NAME || "AI Affiliate Studio",
-  };
-  if (env?.OPENROUTER_SITE_URL) {
-    headers["HTTP-Referer"] = String(env.OPENROUTER_SITE_URL).trim();
-  }
-  if (String(baseUrl || "").includes("gateway.ai.cloudflare.com")) {
-    headers["cf-aig-authorization"] = `Bearer ${String(env?.CF_AIG_TOKEN || apiKey || "").trim()}`;
-  }
-
-  const res = await fetch(`${baseUrl}/chat/completions`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
+  const llmRes = await fetchChatCompletion({
+    baseUrl,
+    apiKey,
+    env,
+    timeoutMs: Number(env?.LLM_TIMEOUT_MS || 45000),
+    maxRetries: 2,
+    body: {
       model,
       messages: [
-        {
-          role: "system",
-          content: builtPrompt.systemPrompt,
-        },
-        {
-          role: "user",
-          content: builtPrompt.userPrompt,
-        },
+        { role: "system", content: builtPrompt.systemPrompt },
+        { role: "user", content: builtPrompt.userPrompt },
       ],
       temperature: 0.85,
       max_tokens: builtPrompt.wantsLongScript ? 4096 : 2048,
       response_format: { type: "json_object" },
-    }),
+    },
   });
 
-  if (!res.ok) {
-    const errText = await res.text();
+  if (!llmRes.ok) {
     return {
       ok: false,
-      status: res.status,
-      reason: "openrouter_http_error",
-      detail: `Lỗi OpenRouter API (${res.status}): ${errText.slice(0, 300)}`,
+      status: llmRes.status,
+      reason: llmRes.reason === "llm_timeout" ? "openrouter_timeout" : "openrouter_http_error",
+      detail: llmRes.detail,
     };
   }
 
-  const data = await res.json();
+  const data = llmRes.data;
   const messageContent = data?.choices?.[0]?.message?.content;
   const rawText = Array.isArray(messageContent)
     ? messageContent.map((part) => part?.text || "").join("")

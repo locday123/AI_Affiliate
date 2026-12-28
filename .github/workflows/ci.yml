@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify-workers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Syntax check d1-manager-api
+        working-directory: d1-manager-api
+        run: find src -name "*.js" -exec node --check {} +
+
+      - name: Test d1-manager-api
+        working-directory: d1-manager-api
+        run: npm test
+
+      - name: Syntax check ai-affiliate-ai-worker
+        working-directory: ai-affiliate-ai-worker
+        run: find src -name "*.js" -exec node --check {} +
+
+      - name: Test ai-affiliate-ai-worker
+        working-directory: ai-affiliate-ai-worker
+        run: npm test
+
+  verify-admin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install & Build admin UI
+        working-directory: ai-affiliate-mui-admin
+        run: |
+          npm ci || npm install
+          npm run build
