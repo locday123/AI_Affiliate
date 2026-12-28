@@ -94,7 +94,22 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
     const buildBody = (withReasoning) => ({
       model: llm.model,
       messages,
-      tools: [...ORCHESTRATOR_TOOLS.filter((t) => { const perm = permsMap.get(mapOrchestratorToolToPermissionKey(t?.function?.name)); return !perm || perm.mode !== "off"; }), ...dynamicToolsList.map(buildDynamicToolDef)],
+      tools: (() => {
+        const builtin = ORCHESTRATOR_TOOLS.filter((t) => {
+          const perm = permsMap.get(mapOrchestratorToolToPermissionKey(t?.function?.name));
+          return !perm || perm.mode !== "off";
+        });
+        const seen = new Set(builtin.map((t) => String(t?.function?.name || "").trim()).filter(Boolean));
+        const dyn = dynamicToolsList
+          .map(buildDynamicToolDef)
+          .filter((t) => {
+            const name = String(t?.function?.name || "").trim();
+            if (!name || seen.has(name)) return false;
+            seen.add(name);
+            return true;
+          });
+        return [...builtin, ...dyn];
+      })(),
       tool_choice: "auto",
       max_tokens: 2200,
       ...(withReasoning ? { include_reasoning: true } : {}),
@@ -218,8 +233,9 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
         errMsg ||
         (typeof payload?.error === "string" ? payload.error : "") ||
         payload?.errors?.[0]?.message ||
-        (Array.isArray(payload) ? payload?.[0]?.message : "") ||
+        (Array.isArray(payload) ? payload?.[0]?.error?.message || payload?.[0]?.message : "") ||
         payload?.message ||
+        (payload && Object.keys(payload).length > 0 ? JSON.stringify(payload).slice(0, 400) : "") ||
         "";
       throw Object.assign(new Error(`Lỗi LLM (${res.status}): ${cfErrMsg || "Không rõ"}`), { status: 502 });
     }
