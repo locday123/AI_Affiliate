@@ -10,6 +10,9 @@ async function request(path, options = {}) {
   });
 
   const json = await res.json();
+  if (res.status === 401 && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("ai-affiliate:unauthorized"));
+  }
   if (!res.ok || json.success === false) {
     throw new Error(json.error || `Lỗi HTTP ${res.status}`);
   }
@@ -60,8 +63,12 @@ export const d1Api = {
     formData.append("file", file);
     const res = await fetch(`${API_BASE_URL}/api/upload/product-image`, {
       method: "POST",
+      headers: buildAuthHeaders(),
       body: formData,
     });
+    if (res.status === 401 && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("ai-affiliate:unauthorized"));
+    }
     const json = await res.json();
     if (!res.ok || json.success === false) {
       throw new Error(json.error || `Lỗi upload ảnh HTTP ${res.status}`);

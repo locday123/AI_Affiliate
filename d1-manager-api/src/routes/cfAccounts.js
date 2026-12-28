@@ -230,8 +230,8 @@ export async function handleInternalListCfAccounts(request, env) {
         priority: Number(row.priority ?? 10),
         is_main_binding: Number(row.is_main_binding ?? 0) === 1,
       });
-    } catch (_) {
-      // Bỏ qua nếu không giải mã được (tránh làm sập toàn bộ danh sách)
+    } catch (err) {
+      logEvent("error", "decrypt_secret_failed", { table: "cf_accounts", account_id: row?.id, error: String(err?.message || err) });
     }
   }
   return jsonOk(decrypted);

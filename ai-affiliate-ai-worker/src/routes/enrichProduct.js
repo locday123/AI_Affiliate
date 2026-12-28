@@ -1,3 +1,4 @@
+import { fetchChatCompletion } from "../lib/llmClient.js";
 import {
   DEFAULT_OPENROUTER_BASE_URL,
   DEFAULT_OPENROUTER_MODEL,
@@ -418,38 +419,28 @@ export async function handleEnrichProduct(env, body = {}) {
         .replace(/\{\{context\}\}/g, contextText || "(Không có nội dung chi tiết)");
     }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 25000);
-    try {
-      const res = await fetch(`${llmAcc.baseUrl}/chat/completions`, {
-        method: "POST",
-        signal: controller.signal,
-        headers,
-        body: JSON.stringify({
-          model: String(dynamicPrompt?.model_name || llmAcc.model).trim() || llmAcc.model,
-          messages: [
-            {
-              role: "system",
-              content: finalSys,
-            },
-            {
-              role: "user",
-              content: finalUser,
-            },
-          ],
-          max_tokens: 900,
-          response_format: { type: "json_object" },
-        }),
-      });
-      const payload = await res.json().catch(() => ({}));
-      if (res.ok) {
-        const rawText = String(payload?.choices?.[0]?.message?.content || "").trim();
-        parsed = extractJsonObject(rawText) || {};
-      }
-    } catch {
+    const llmRes = await fetchChatCompletion({
+      baseUrl: llmAcc.baseUrl,
+      apiKey: llmAcc.apiKey,
+      env,
+      timeoutMs: 25000,
+      maxRetries: 1,
+      body: {
+        model: String(dynamicPrompt?.model_name || llmAcc.model).trim() || llmAcc.model,
+        messages: [
+          { role: "system", content: finalSys },
+          { role: "user", content: finalUser },
+        ],
+        max_tokens: 900,
+        response_format: { type: "json_object" },
+      },
+    });
+    if (llmRes.ok) {
+      const rawText = String(llmRes.data?.choices?.[0]?.message?.content || "").trim();
+      parsed = extractJsonObject(rawText) || {};
+    } else {
+      console.warn("[enrichProduct] LLM call failed:", llmRes.detail || llmRes.status);
       parsed = {};
-    } finally {
-      clearTimeout(timer);
     }
   }
 

@@ -1,3 +1,4 @@
+import { fetchChatCompletion } from "../lib/llmClient.js";
 import {
   DEFAULT_D1_API_BASE_URL,
   DEFAULT_OPENROUTER_BASE_URL,
@@ -105,14 +106,13 @@ export async function handleReflectLearnings(env, body = {}) {
     `}`,
   ].join("\n");
 
-  const res = await fetch(`${llm.baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${llm.apiKey}`,
-      "Content-Type": "application/json",
-      "X-Title": "AI Affiliate Self-Learning (Dedup)",
-    },
-    body: JSON.stringify({
+  const llmRes = await fetchChatCompletion({
+    baseUrl: llm.baseUrl,
+    apiKey: llm.apiKey,
+    env,
+    timeoutMs: Number(env?.LLM_TIMEOUT_MS || 45000),
+    maxRetries: 2,
+    body: {
       model: llm.model,
       messages: [
         {
@@ -124,13 +124,12 @@ export async function handleReflectLearnings(env, body = {}) {
       ],
       max_tokens: 2000,
       response_format: { type: "json_object" },
-    }),
+    },
   });
-
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    return jsonError(`Lỗi LLM (${res.status}): ${payload?.error?.message || "Không rõ"}`, 502);
+  if (!llmRes.ok) {
+    return jsonError(llmRes.detail || `Lỗi LLM (${llmRes.status})`, 502);
   }
+  const payload = llmRes.data || {};
 
   const rawText = String(payload?.choices?.[0]?.message?.content || "").trim();
   const parsed = extractJsonObject(rawText) || {};
@@ -318,14 +317,13 @@ export async function handleCheckLearningConflicts(env) {
     `}`,
   ].join("\n");
 
-  const res = await fetch(`${llm.baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${llm.apiKey}`,
-      "Content-Type": "application/json",
-      "X-Title": "AI Affiliate Rule Conflict Check",
-    },
-    body: JSON.stringify({
+  const llmRes = await fetchChatCompletion({
+    baseUrl: llm.baseUrl,
+    apiKey: llm.apiKey,
+    env,
+    timeoutMs: Number(env?.LLM_TIMEOUT_MS || 45000),
+    maxRetries: 2,
+    body: {
       model: llm.model,
       messages: [
         {
@@ -337,13 +335,12 @@ export async function handleCheckLearningConflicts(env) {
       ],
       max_tokens: 1000,
       response_format: { type: "json_object" },
-    }),
+    },
   });
-
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    return jsonError(`Lỗi LLM (${res.status}): ${payload?.error?.message || "Không rõ"}`, 502);
+  if (!llmRes.ok) {
+    return jsonError(llmRes.detail || `Lỗi LLM (${llmRes.status})`, 502);
   }
+  const payload = llmRes.data || {};
 
   const rawText = String(payload?.choices?.[0]?.message?.content || "").trim();
   const parsed = extractJsonObject(rawText) || {};
@@ -512,14 +509,13 @@ export async function handleCompileLearningsPrompt(env, body = {}) {
     `}`,
   ].join("\n");
 
-  const res = await fetch(`${llm.baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${llm.apiKey}`,
-      "Content-Type": "application/json",
-      "X-Title": "AI Affiliate Compile Learnings Prompt",
-    },
-    body: JSON.stringify({
+  const llmRes = await fetchChatCompletion({
+    baseUrl: llm.baseUrl,
+    apiKey: llm.apiKey,
+    env,
+    timeoutMs: Number(env?.LLM_TIMEOUT_MS || 45000),
+    maxRetries: 2,
+    body: {
       model: llm.model,
       messages: [
         {
@@ -531,13 +527,12 @@ export async function handleCompileLearningsPrompt(env, body = {}) {
       ],
       max_tokens: 2400,
       response_format: { type: "json_object" },
-    }),
+    },
   });
-
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    return jsonError(`Lỗi LLM (${res.status}): ${payload?.error?.message || "Không rõ"}`, 502);
+  if (!llmRes.ok) {
+    return jsonError(llmRes.detail || `Lỗi LLM (${llmRes.status})`, 502);
   }
+  const payload = llmRes.data || {};
 
   const rawText = String(payload?.choices?.[0]?.message?.content || "").trim();
   const parsed = extractJsonObject(rawText) || {};
@@ -703,25 +698,23 @@ export async function handleChatLearningCoach(env, body = {}) {
     `(Nếu mode không phải "clarify" thì để "options": []; nếu mode không phải "proposal" thì để "proposal": null.)`,
   ].join("\n");
 
-  const res = await fetch(`${llm.baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${llm.apiKey}`,
-      "Content-Type": "application/json",
-      "X-Title": "AI Affiliate Rule Coach Chat",
-    },
-    body: JSON.stringify({
+  const llmRes = await fetchChatCompletion({
+    baseUrl: llm.baseUrl,
+    apiKey: llm.apiKey,
+    env,
+    timeoutMs: Number(env?.LLM_TIMEOUT_MS || 45000),
+    maxRetries: 2,
+    body: {
       model: llm.model,
       messages: [{ role: "system", content: systemPrompt }, ...history],
       max_tokens: 1800,
       response_format: { type: "json_object" },
-    }),
+    },
   });
-
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    return jsonError(`Lỗi LLM (${res.status}): ${payload?.error?.message || "Không rõ"}`, 502);
+  if (!llmRes.ok) {
+    return jsonError(llmRes.detail || `Lỗi LLM (${llmRes.status})`, 502);
   }
+  const payload = llmRes.data || {};
 
   const rawText = String(payload?.choices?.[0]?.message?.content || "").trim();
   const parsed = extractJsonObject(rawText);

@@ -12,6 +12,8 @@ import PromptsTab from "../features/prompts/PromptsTab.jsx";
 import VideosTab from "../features/videos/VideosTab.jsx";
 import LogsTab from "../features/logs/LogsTab.jsx";
 import AiConfigDialog from "../features/settings/AiConfigDialog.jsx";
+import ErrorBoundary from "../components/ErrorBoundary.jsx";
+import AdminKeyDialog from "../components/AdminKeyDialog.jsx";
 import AiStudioWindow from "./components/AiStudioWindow.jsx";
 
 import {
@@ -46,6 +48,12 @@ import "./desktop.css";
 export default function DesktopApp() {
   const [colorMode, setColorMode] = useState(() => getSavedColorMode());
   const [aiConfigOpen, setAiConfigOpen] = useState(false);
+  const [adminKeyOpen, setAdminKeyOpen] = useState(false);
+  useEffect(() => {
+    const onUnauthorized = () => setAdminKeyOpen(true);
+    window.addEventListener("ai-affiliate:unauthorized", onUnauthorized);
+    return () => window.removeEventListener("ai-affiliate:unauthorized", onUnauthorized);
+  }, []);
   const [autopilotMode, setAutopilotMode] = useState("hybrid");
 
   useEffect(() => {
@@ -800,7 +808,7 @@ export default function DesktopApp() {
           toggleMinWindow={toggleMinWindow}
           closeWindow={closeWindow}
           startDrag={startDrag}
-          renderTabContent={renderTabContent}
+          renderTabContent={(key) => <ErrorBoundary name={key}>{renderTabContent(key)}</ErrorBoundary>}
         />
 
         <Taskbar
@@ -883,7 +891,8 @@ export default function DesktopApp() {
           notify={notify}
         />
 
-        <AiConfigDialog open={aiConfigOpen} onClose={() => setAiConfigOpen(false)} onNotify={notify} />
+        <AdminKeyDialog open={adminKeyOpen} onClose={() => setAdminKeyOpen(false)} onSaved={() => window.location.reload()} />
+      <AiConfigDialog open={aiConfigOpen} onClose={() => setAiConfigOpen(false)} onNotify={notify} />
 
         <Snackbar
           open={toast.open}

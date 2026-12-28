@@ -168,11 +168,27 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
     );
     if (!res.ok && useIncludeReasoning && res.status === 400 && /reasoning/i.test(retryErrText)) {
       useIncludeReasoning = false;
-      res = await fetch(`${llm.baseUrl}/chat/completions`, {
-        method: "POST",
-        headers: llmHeaders,
-        body: JSON.stringify(buildBody(false)),
-      });
+      const retryIsCfGw = String(llm.baseUrl || "").includes("gateway.ai.cloudflare.com");
+      const retryHeaders = {
+        Authorization: `Bearer ${llm.apiKey}`,
+        "Content-Type": "application/json",
+        "X-Title": "AI Affiliate Orchestrator",
+        ...(retryIsCfGw
+          ? { "cf-aig-authorization": `Bearer ${String(env?.CF_AIG_TOKEN || llm.apiKey || "").trim()}` }
+          : {}),
+      };
+      const retryCtrl = new AbortController();
+      const retryTimer = setTimeout(() => retryCtrl.abort(), Number(env?.LLM_TIMEOUT_MS || 45000));
+      try {
+        res = await fetch(`${llm.baseUrl}/chat/completions`, {
+          method: "POST",
+          headers: retryHeaders,
+          body: JSON.stringify({ ...buildBody(false), model: llm.model }),
+          signal: retryCtrl.signal,
+        });
+      } finally {
+        clearTimeout(retryTimer);
+      }
       payload = await res.json().catch(() => ({}));
     }
 

@@ -1,3 +1,4 @@
+import { fetchChatCompletion } from "../../lib/llmClient.js";
 import { CONF_RANK, callD1, computeWordOverlap, d1Fetch } from "./helpers.js";
 
 let _systemMapCache = null;
@@ -165,28 +166,21 @@ LƯỢT VỪA XONG:
 - Tool đã chạy: ${toolSummary || "(không có)"}
 ${qaFeedback ? `- Phản hồi QA: ${qaFeedback}\n` : ""}- AI trả lời: ${String(finalReply || "").slice(0, 1000)}`;
 
-    const isCfGateway = String(llm.baseUrl || "").includes("gateway.ai.cloudflare.com");
-    const headers = {
-      Authorization: `Bearer ${llm.apiKey}`,
-      "Content-Type": "application/json",
-      "X-Title": "AI Affiliate Auto-Learn",
-      ...(isCfGateway
-        ? { "cf-aig-authorization": `Bearer ${String(env?.CF_AIG_TOKEN || llm.apiKey || "").trim()}` }
-        : {}),
-    };
-
-    const res = await fetch(`${llm.baseUrl}/chat/completions`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
+    const llmRes = await fetchChatCompletion({
+      baseUrl: llm.baseUrl,
+      apiKey: llm.apiKey,
+      env,
+      timeoutMs: Number(env?.LLM_TIMEOUT_MS || 45000),
+      maxRetries: 1,
+      body: {
         model: llm.model,
         messages: [{ role: "user", content: reflectPrompt }],
         temperature: 0.1,
         max_tokens: 700,
-      }),
+      },
     });
-    if (!res.ok) return;
-    const data = await res.json().catch(() => ({}));
+    if (!llmRes.ok) return;
+    const data = llmRes.data || {};
     const raw = String(data?.choices?.[0]?.message?.content || "").trim();
     const jsonMatch = raw.match(/\{[\s\S]*\}/);
     if (!jsonMatch) return;

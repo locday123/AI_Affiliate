@@ -11,6 +11,9 @@ async function aiRequest(path, options = {}) {
   });
 
   const json = await res.json();
+  if (res.status === 401 && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("ai-affiliate:unauthorized"));
+  }
   if (!res.ok || json.success === false) {
     const err = new Error(json.error || `Lỗi AI API HTTP ${res.status}`);
     err.status = res.status;
@@ -60,9 +63,12 @@ export const aiApi = {
     const baseUrl = AI_API_BASE_URL.replace(/\/+$/, "");
     const res = await fetch(`${baseUrl}/api/ai/orchestrate`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: buildAuthHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ ...(payload || {}), stream: true }),
     });
+    if (res.status === 401 && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("ai-affiliate:unauthorized"));
+    }
     if (!res.ok) {
       const errJson = await res.json().catch(() => ({}));
       throw new Error(errJson.error || `Lỗi AI API HTTP ${res.status}`);
