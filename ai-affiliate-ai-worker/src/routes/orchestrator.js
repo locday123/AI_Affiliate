@@ -37,10 +37,16 @@ import {
 
 async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
   const startedAt = Date.now();
-  const llm = await resolveLlm(env);
-  if (!llm) {
-    throw Object.assign(new Error("Chưa có tài khoản LLM khả dụng trong Cấu hình AI."), { status: 400 });
+  const llmResolved = await resolveLlm(env);
+  if (!llmResolved || !llmResolved.ok || !llmResolved.candidates?.length) {
+    throw Object.assign(
+      new Error(llmResolved?.error || "Chưa có tài khoản LLM khả dụng trong Cấu hình AI."),
+      { status: 400 }
+    );
   }
+  const llmCandidates = llmResolved.candidates;
+  let activeCandidateIdx = 0;
+  let llm = llmCandidates[activeCandidateIdx];
 
   const rawMessages = Array.isArray(body?.messages) ? body.messages : [];
   const history = rawMessages
@@ -101,13 +107,58 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
         : {}),
     };
 
-    let res = await fetch(`${llm.baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: llmHeaders,
-      body: JSON.stringify(buildBody(useIncludeReasoning)),
-    });
+    let res = null;
+    let payload = {};
+    const isFailoverStatus = (s) => s === 401 || s === 402 || s === 403 || s === 429 || s === 502 || s === 503 || s === 504;
 
-    let payload = await res.json().catch(() => ({}));
+    for (let attemptIdx = activeCandidateIdx; attemptIdx < llmCandidates.length; attemptIdx++) {
+      const candidate = llmCandidates[attemptIdx];
+      const candIsCfGw = String(candidate.baseUrl || "").includes("gateway.ai.cloudflare.com");
+      const candHeaders = {
+        Authorization: `Bearer ${candidate.apiKey}`,
+        "Content-Type": "application/json",
+        "X-Title": "AI Affiliate Orchestrator",
+        ...(candIsCfGw
+          ? { "cf-aig-authorization": `Bearer ${String(env?.CF_AIG_TOKEN || candidate.apiKey || "").trim()}` }
+          : {}),
+      };
+      const candUseReasoning = !candIsCfGw && useIncludeReasoning;
+      const bodyObj = { ...buildBody(candUseReasoning), model: candidate.model };
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), Number(env?.LLM_TIMEOUT_MS || 45000));
+        try {
+          res = await fetch(`${candidate.baseUrl}/chat/completions`, {
+            method: "POST",
+            headers: candHeaders,
+            body: JSON.stringify(bodyObj),
+            signal: controller.signal,
+          });
+        } finally {
+          clearTimeout(timer);
+        }
+        payload = await res.json().catch(() => ({}));
+      } catch (fetchErr) {
+        console.warn("[orchestrator] LLM fetch failed for candidate", candidate.label, String(fetchErr?.message || fetchErr));
+        if (attemptIdx + 1 < llmCandidates.length) {
+          emit("status", { text: `Tài khoản "${candidate.label}" lỗi kết nối → chuyển sang "${llmCandidates[attemptIdx + 1].label}"...`, round });
+          continue;
+        }
+        throw Object.assign(new Error(`Lỗi kết nối LLM (${candidate.label}): ${String(fetchErr?.message || fetchErr)}`), { status: 504 });
+      }
+
+      if (res.ok || !isFailoverStatus(res.status) || attemptIdx + 1 >= llmCandidates.length) {
+        activeCandidateIdx = attemptIdx;
+        llm = candidate;
+        break;
+      }
+
+      console.warn("[orchestrator] LLM failover", { from: candidate.label, status: res.status, to: llmCandidates[attemptIdx + 1].label });
+      emit("status", {
+        text: `Tài khoản "${candidate.label}" trả HTTP ${res.status} → tự chuyển sang "${llmCandidates[attemptIdx + 1].label}"...`,
+        round,
+      });
+    }
 
     // Nếu provider không chấp nhận include_reasoning thì thử lại ngay không kèm cờ này
     const retryErrText = String(

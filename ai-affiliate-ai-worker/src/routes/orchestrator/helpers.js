@@ -123,28 +123,53 @@ export function sanitizeTavilyPatch(patch = {}) {
   return out;
 }
 
-export async function resolveLlm(env) {
-  const [aiConfig, { accounts: llmPool }] = await Promise.all([
-    loadAiConfig(env),
-    loadManagedLlmAccounts(env),
-  ]);
-  const acc = llmPool.find((a) => a && a.api_key && a.base_url);
-  if (acc) {
-    return {
+export function buildLlmCandidates(aiConfig, llmPool = [], env = {}) {
+  const candidates = [];
+  for (const acc of llmPool || []) {
+    if (!acc || !acc.api_key || !acc.base_url) continue;
+    const baseUrl = String(acc.base_url || DEFAULT_OPENROUTER_BASE_URL).trim().replace(/\/+$/, "");
+    // Ưu tiên model riêng của tài khoản (tránh smart_model của provider khác ghi đè)
+    const model = String(
+      acc.default_model || aiConfig?.smart_model || aiConfig?.default_model || DEFAULT_OPENROUTER_MODEL
+    ).trim();
+    candidates.push({
+      label: acc.label || acc.provider || "llm",
+      provider: acc.provider || "openrouter",
       apiKey: acc.api_key,
-      baseUrl: String(acc.base_url || DEFAULT_OPENROUTER_BASE_URL).trim().replace(/\/+$/, ""),
-      model: String(aiConfig?.smart_model || acc.default_model || aiConfig?.default_model || DEFAULT_OPENROUTER_MODEL).trim(),
-    };
+      baseUrl,
+      model,
+    });
   }
   const fallbackKey = String(aiConfig?.openrouter_api_key || env?.OPENROUTER_API_KEY || "").trim();
   if (fallbackKey) {
-    return {
+    candidates.push({
+      label: "fallback-openrouter",
+      provider: "openrouter",
       apiKey: fallbackKey,
       baseUrl: String(aiConfig?.base_url || DEFAULT_OPENROUTER_BASE_URL).trim().replace(/\/+$/, ""),
       model: String(aiConfig?.smart_model || aiConfig?.default_model || DEFAULT_OPENROUTER_MODEL).trim(),
-    };
+    });
   }
-  return null;
+  return candidates;
+}
+
+export async function resolveLlm(env) {
+  const [aiConfig, llmResult] = await Promise.all([
+    loadAiConfig(env),
+    loadManagedLlmAccounts(env),
+  ]);
+  const llmPool = Array.isArray(llmResult?.accounts) ? llmResult.accounts : [];
+  const loadError = llmResult?.error || null;
+  const candidates = buildLlmCandidates(aiConfig, llmPool, env);
+  if (!candidates.length) {
+    return { ok: false, error: loadError || "Chưa có tài khoản LLM khả dụng trong Cấu hình AI.", candidates: [] };
+  }
+  return {
+    ok: true,
+    ...candidates[0],
+    candidates,
+    error: null,
+  };
 }
 
 export async function fetchGroupedPrompts(env) {

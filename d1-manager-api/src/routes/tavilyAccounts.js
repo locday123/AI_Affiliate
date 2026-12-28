@@ -85,8 +85,8 @@ export async function handleInternalListTavilyAccounts(request, env) {
         priority: Number(row.priority ?? 10),
         note: String(row.note || ""),
       });
-    } catch {
-      // Bỏ qua tài khoản không giải mã được
+    } catch (err) {
+      logEvent("error", "decrypt_secret_failed", { table: "tavily_accounts", account_id: row?.id, error: String(err?.message || err) });
     }
   }
   return jsonOk(items);

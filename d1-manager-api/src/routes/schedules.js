@@ -49,11 +49,11 @@ export async function planDailySchedulesForEnabledProducts(env, options = {}) {
     };
   }
 
+  const maxDailyFailures = Math.max(1, Number(env?.AUTO_24H_MAX_FAILURES_PER_PRODUCT || 2));
   const { results: existingVideos } = await env.DB.prepare(
-    `SELECT id, product_id, scheduled_at, status
+    `SELECT id, product_id, scheduled_at, created_at, status
      FROM videos
-     WHERE COALESCE(status, '') != 'failed'
-       AND (
+     WHERE (
          scheduled_at IS NULL
          OR datetime(scheduled_at) >= datetime('now', '-2 days')
          OR created_at >= datetime('now', '-2 days')
@@ -64,15 +64,28 @@ export async function planDailySchedulesForEnabledProducts(env, options = {}) {
 
   const todayScheduledTimes = [];
   const productHasActiveToday = new Set();
+  const failedCountTodayByProduct = new Map();
 
   for (const vid of existingVideos || []) {
-    if (vid.status === "failed") continue;
+    const pid = vid.product_id != null ? Number(vid.product_id) : null;
+    if (vid.status === "failed") {
+      const refMs = parseScheduledTimeMs(vid.scheduled_at || vid.created_at);
+      if (pid !== null && refMs !== null && refMs >= dayStartMs && refMs < dayEndMs) {
+        failedCountTodayByProduct.set(pid, (failedCountTodayByProduct.get(pid) || 0) + 1);
+      }
+      continue;
+    }
     const schedMs = parseScheduledTimeMs(vid.scheduled_at);
     if (schedMs !== null && schedMs >= dayStartMs && schedMs < dayEndMs) {
       todayScheduledTimes.push(schedMs);
-      if (vid.product_id != null) {
-        productHasActiveToday.add(Number(vid.product_id));
+      if (pid !== null) {
+        productHasActiveToday.add(pid);
       }
+    }
+  }
+  for (const [pid, count] of failedCountTodayByProduct.entries()) {
+    if (count >= maxDailyFailures) {
+      productHasActiveToday.add(pid);
     }
   }
 

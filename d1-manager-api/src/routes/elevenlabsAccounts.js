@@ -96,8 +96,8 @@ export async function handleInternalListElevenLabsAccounts(request, env) {
         key_hint: row.key_hint,
         priority: Number(row.priority ?? 10),
       });
-    } catch {
-      // Bỏ qua tài khoản không giải mã được
+    } catch (err) {
+      logEvent("error", "decrypt_secret_failed", { table: "elevenlabs_accounts", account_id: row?.id, error: String(err?.message || err) });
     }
   }
   return jsonOk(items);
