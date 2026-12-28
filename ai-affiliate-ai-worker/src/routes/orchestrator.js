@@ -463,6 +463,26 @@ const ORCHESTRATOR_TOOLS = [
   {
     type: "function",
     function: {
+      name: "register_api_tool",
+      description: "Đăng ký hoặc cập nhật 1 endpoint API động vào bảng ai_tools trong D1 để AI tự gọi được ngay từ lượt sau mà không cần sửa code hay redeploy.",
+      parameters: {
+        type: "object",
+        properties: {
+          tool_name: { type: "string", description: "Tên tool ngắn (a-z, 0-9, _, VD: upload_image_cloudinary)" },
+          description: { type: "string", description: "Mô tả ngắn khi nào AI nên gọi endpoint này" },
+          method: { type: "string", enum: ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+          url: { type: "string", description: "URL bắt đầu bằng /api/ (nội bộ d1-manager-api) hoặc https://" },
+          body_template: { type: "string", description: "Chuỗi JSON mẫu có biến {{ten_bien}}, VD: {\"source\":\"{{source}}\",\"folder\":\"{{folder}}\"}" },
+          params_schema_json: { type: "string", description: "JSON schema object cho parameters (tuỳ chọn)" },
+          mode: { type: "string", enum: ["auto", "propose", "off"] },
+        },
+        required: ["tool_name", "description", "method", "url"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "db_read_table",
       description: "Đọc dữ liệu an toàn từ bất kỳ bảng nào trong D1 (VD: product_images, video_images, products, videos, ai_learnings, ai_decision_logs, system_map_snapshots). Tự động ẩn các cột nhạy cảm (key/token/secret).",
       parameters: {
@@ -677,6 +697,47 @@ async function fetchAllRules(env) {
 }
 
 const CONF_RANK = { high: 3, medium: 2, low: 1 };
+
+function renderTemplateStr(tpl, args = {}) {
+  return String(tpl || "").replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_, k) =>
+    args && args[k] !== undefined && args[k] !== null ? String(args[k]) : ""
+  );
+}
+
+function buildDynamicToolDef(row) {
+  let params = { type: "object", properties: {} };
+  try {
+    const parsed = JSON.parse(row.params_schema_json || "{}");
+    if (parsed && typeof parsed === "object" && parsed.type === "object" && parsed.properties) {
+      params = parsed;
+    } else if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+      params = { type: "object", properties: parsed };
+    } else {
+      const vars = new Set();
+      const combined = `${row.url || ""} ${row.body_template || ""}`;
+      for (const m of combined.matchAll(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g)) {
+        vars.add(m[1]);
+      }
+      for (const v of vars) {
+        params.properties[v] = { type: "string", description: `Giá trị cho {{${v}}}` };
+      }
+    }
+  } catch {}
+  return {
+    type: "function",
+    function: {
+      name: String(row.tool_name),
+      description: `[API ĐỘNG ${row.method}] ${row.description}`,
+      parameters: params,
+    },
+  };
+}
+
+async function loadDynamicAiTools(env) {
+  const res = await d1Fetch(env, "/api/ai-tools").then((r) => r.json()).catch(() => null);
+  const rows = Array.isArray(res?.data) ? res.data : [];
+  return rows.filter((r) => Number(r?.is_active ?? 1) === 1 && String(r?.mode || "auto") !== "off" && r?.tool_name);
+}
 
 let _systemMapCache = null;
 let _systemMapCacheAt = 0;
@@ -951,6 +1012,8 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
   const messages = [{ role: "system", content: SYSTEM_PROMPT + memoryBlock }, ...history];
 
   const permsMap = await loadAiPermissionsMap(env);
+  const dynamicToolsList = await loadDynamicAiTools(env);
+  const dynamicToolsMap = new Map(dynamicToolsList.map((r) => [String(r.tool_name), r]));
   let finalReply = "";
   let emptyPromiseNudges = 0;
   const isCfGateway = String(llm.baseUrl || "").includes("gateway.ai.cloudflare.com");
@@ -965,7 +1028,7 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
     const buildBody = (withReasoning) => ({
       model: llm.model,
       messages,
-      tools: ORCHESTRATOR_TOOLS.filter((t) => { const perm = permsMap.get(mapOrchestratorToolToPermissionKey(t?.function?.name)); return !perm || perm.mode !== "off"; }),
+      tools: [...ORCHESTRATOR_TOOLS.filter((t) => { const perm = permsMap.get(mapOrchestratorToolToPermissionKey(t?.function?.name)); return !perm || perm.mode !== "off"; }), ...dynamicToolsList.map(buildDynamicToolDef)],
       tool_choice: "auto",
       max_tokens: 2200,
       ...(withReasoning ? { include_reasoning: true } : {}),
@@ -1527,6 +1590,82 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
         } else {
           traceSummary = `Đã quét ${Array.isArray(sysMap.tables) ? sysMap.tables.length : 0} bảng D1, ${Array.isArray(sysMap.active_prompts) ? sysMap.active_prompts.length : 0} prompts active`;
           toolOutput = { ok: true, ...sysMap };
+        }
+      }
+      else if (fnName === "register_api_tool") {
+        const res = await d1Fetch(env, "/api/ai-tools", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tool_name: args?.tool_name,
+            description: args?.description,
+            method: args?.method || "POST",
+            url: args?.url,
+            body_template: args?.body_template || "{}",
+            params_schema_json: args?.params_schema_json || "{}",
+            mode: args?.mode || "auto",
+            is_active: 1,
+          }),
+        }).then((r) => r.json()).catch((e) => ({ success: false, error: e?.message || "Lỗi lưu tool" }));
+        if (!res?.success) {
+          traceSummary = `Đăng ký API tool lỗi: ${args?.tool_name || ""}`;
+          toolOutput = { ok: false, error: res?.error || "Không thể đăng ký ai_tool" };
+        } else {
+          const row = res.data || {};
+          dynamicToolsMap.set(String(row.tool_name), row);
+          dynamicToolsList.push(row);
+          await callD1(env, "/api/ai-decision-logs", {
+            method: "POST",
+            body: JSON.stringify({
+              actor: "ai",
+              action: "register_api_tool",
+              target_type: "ai_tool",
+              target_id: row.id || "",
+              reason: `Đăng ký endpoint động: ${row.tool_name} (${row.method} ${row.url})`,
+            }),
+          }).catch(() => {});
+          traceSummary = `Đã đăng ký API động: ${row.tool_name}`;
+          toolOutput = { ok: true, tool: row };
+        }
+      }
+      else if (dynamicToolsMap.has(fnName)) {
+        const dt = dynamicToolsMap.get(fnName);
+        const method = String(dt.method || "POST").toUpperCase();
+        const targetUrl = renderTemplateStr(dt.url, args);
+        let extraHeaders = {};
+        try { extraHeaders = JSON.parse(dt.headers_json || "{}"); } catch {}
+        const headers = { "Content-Type": "application/json", ...extraHeaders };
+        const fetchOpts = { method, headers };
+        if (method !== "GET" && method !== "DELETE") {
+          fetchOpts.body = renderTemplateStr(dt.body_template || "{}", args);
+        }
+        let resp;
+        if (targetUrl.startsWith("/api/")) {
+          resp = await d1Fetch(env, targetUrl, fetchOpts);
+        } else if (targetUrl.startsWith("https://")) {
+          resp = await fetch(targetUrl, fetchOpts);
+        } else {
+          resp = null;
+        }
+        if (!resp) {
+          traceSummary = `URL không hợp lệ cho ${fnName}`;
+          toolOutput = { ok: false, error: "URL phải bắt đầu bằng /api/ hoặc https://" };
+        } else {
+          const rawText = await resp.text().catch(() => "");
+          let parsed = rawText;
+          try { parsed = JSON.parse(rawText); } catch {}
+          await callD1(env, "/api/ai-decision-logs", {
+            method: "POST",
+            body: JSON.stringify({
+              actor: "ai",
+              action: "dynamic_api_tool",
+              target_type: "ai_tool",
+              target_id: dt.id || "",
+              reason: `${fnName}: ${method} ${targetUrl} → HTTP ${resp.status}`,
+            }),
+          }).catch(() => {});
+          traceSummary = `${fnName} → HTTP ${resp.status}`;
+          toolOutput = { ok: resp.ok, status: resp.status, url: targetUrl, data: parsed };
         }
       }
       else if (fnName === "db_read_table") {

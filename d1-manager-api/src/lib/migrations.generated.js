@@ -195,5 +195,11 @@ export const SQL_MIGRATIONS = [
     "statements": [
       "ALTER TABLE product_images ADD COLUMN source TEXT NOT NULL DEFAULT 'raw'"
     ]
+  },
+  {
+    "name": "0027_ai_tools.sql",
+    "statements": [
+      "CREATE TABLE IF NOT EXISTS ai_tools (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  tool_name TEXT NOT NULL UNIQUE,\n  description TEXT NOT NULL,\n  method TEXT NOT NULL DEFAULT 'POST',\n  url TEXT NOT NULL,\n  body_template TEXT NOT NULL DEFAULT '{}',\n  params_schema_json TEXT NOT NULL DEFAULT '{}',\n  headers_json TEXT NOT NULL DEFAULT '{}',\n  mode TEXT NOT NULL DEFAULT 'auto',\n  is_active INTEGER NOT NULL DEFAULT 1,\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)"
+    ]
   }
 ];

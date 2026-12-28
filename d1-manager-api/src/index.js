@@ -20,6 +20,7 @@ import { handleGetAiConfig, handleInternalGetAiConfig, handleUpdateAiConfig } fr
 import { handleGetTavilyConfig, handleUpdateTavilyConfig } from "./routes/tavilyConfig.js";
 import { handleCreateDecisionLog, handleListDecisionLogs } from "./routes/decisionLogs.js";
 import { handleGetSystemMap, handleReadTable, handleSaveUiSystemMap } from "./routes/systemMap.js";
+import { handleDeleteAiTool, handleListAiTools, handleUpdateAiTool, handleUpsertAiTool } from "./routes/aiTools.js";
 import { handleBulkUpdateAiPermissions, handleListAiPermissions, handleUpdateAiPermission } from "./routes/aiPermissions.js";
 import {
   handleCreateAiLearning,
@@ -317,6 +318,24 @@ export default {
       }
       if (path === "/api/system-map/query" && request.method === "GET") {
         return handleReadTable(env, url);
+      }
+
+      // Đăng ký endpoint động cho AI Orchestrator: /api/ai-tools
+      if (path === "/api/ai-tools") {
+        if (request.method === "GET") return handleListAiTools(env);
+        if (request.method === "POST") {
+          const body = await request.json();
+          return handleUpsertAiTool(env, body);
+        }
+      }
+      const aiToolMatch = path.match(/^\/api\/ai-tools\/(\d+)$/);
+      if (aiToolMatch) {
+        const tid = aiToolMatch[1];
+        if (request.method === "PUT" || request.method === "PATCH") {
+          const body = await request.json();
+          return handleUpdateAiTool(env, tid, body);
+        }
+        if (request.method === "DELETE") return handleDeleteAiTool(env, tid);
       }
 
       // Nhật ký quyết định chung (AI & Người dùng): GET / POST /api/ai-decision-logs
