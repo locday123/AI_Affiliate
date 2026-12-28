@@ -792,7 +792,7 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
             traceSummary = "Không có tài khoản Tavily khả dụng";
             toolOutput = { ok: false, error: tavRes?.error || "Chưa có tài khoản Tavily khả dụng trong tavily_accounts." };
           } else {
-            const cfg = { max_results: maxResults, search_depth: "basic" };
+            const cfg = { max_results: maxResults, search_depth: "account" };
             let lastErr = "";
             let found = null;
             let usedLabel = "";
@@ -806,7 +806,8 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
               traceSummary = `tavily_search lỗi: ${lastErr}`;
               toolOutput = { ok: false, error: lastErr };
             } else {
-              const items = (found.results || []).map((it) => ({
+              const rawResults = Array.isArray(found?.payload?.results) ? found.payload.results : (Array.isArray(found?.results) ? found.results : []);
+              const items = rawResults.map((it) => ({
                 title: String(it?.title || "").trim(),
                 url: String(it?.url || "").trim(),
                 snippet: String(it?.content || "").slice(0, 300),
@@ -856,7 +857,8 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
             } else {
               const extractedImages = [];
               const pages = [];
-              for (const item of found.results || []) {
+              const extractResults = Array.isArray(found?.payload?.results) ? found.payload.results : (Array.isArray(found?.results) ? found.results : []);
+              for (const item of extractResults) {
                 if (item?.url) {
                   pages.push({
                     url: item.url,
