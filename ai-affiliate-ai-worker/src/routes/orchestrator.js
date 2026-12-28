@@ -4,7 +4,7 @@ import { loadManagedTavilyAccounts } from "../lib/tavilyAccounts.js";
 import { loadAiPermissionsMap, mapOrchestratorToolToPermissionKey } from "../lib/aiPermissions.js";
 import { loadActivePromptByKey } from "../lib/aiLearnings.js";
 import { handleChatLearningCoach } from "./learnings.js";
-import { handleEnrichProduct } from "./enrichProduct.js";
+import { callTavilyExtract, callTavilySearch, cleanImageUrls, handleEnrichProduct } from "./enrichProduct.js";
 import { handleGenerateScript } from "./script.js";
 import { handleGenerateImage } from "./image.js";
 import { handleGenerateVoice } from "./voice.js";
@@ -758,6 +758,140 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
           }).catch(() => {});
           traceSummary = `Đã đăng ký API động: ${row.tool_name}`;
           toolOutput = { ok: true, tool: row };
+        }
+      }
+      else if (fnName === "tavily_search") {
+        const query = String(args?.query || "").trim();
+        const maxResults = Math.max(1, Math.min(10, Number(args?.max_results || 5)));
+        if (!query) {
+          traceSummary = "Thiếu từ khóa query";
+          toolOutput = { ok: false, error: "Cần truyền tham số query." };
+        } else {
+          const tavRes = await loadManagedTavilyAccounts(env).catch((e) => ({ accounts: [], error: String(e?.message || e) }));
+          let tavPool = Array.isArray(tavRes?.accounts) ? tavRes.accounts.filter((a) => a && a.api_key) : [];
+          const envKey = String(env?.TAVILY_API_KEY || "").trim();
+          if (!tavPool.length && envKey) tavPool = [{ id: 0, label: "ENV TAVILY_API_KEY", search_depth: "basic", api_key: envKey }];
+          if (!tavPool.length) {
+            traceSummary = "Không có tài khoản Tavily khả dụng";
+            toolOutput = { ok: false, error: tavRes?.error || "Chưa có tài khoản Tavily khả dụng trong tavily_accounts." };
+          } else {
+            const cfg = { max_results: maxResults, search_depth: "basic" };
+            let lastErr = "";
+            let found = null;
+            let usedLabel = "";
+            for (const acc of tavPool) {
+              usedLabel = acc.label || `tavily#${acc.id}`;
+              const r = await callTavilySearch(query, acc, cfg);
+              if (r?.ok) { found = r; break; }
+              lastErr = r?.error || "Tavily Search thất bại";
+            }
+            if (!found) {
+              traceSummary = `tavily_search lỗi: ${lastErr}`;
+              toolOutput = { ok: false, error: lastErr };
+            } else {
+              const items = (found.results || []).map((it) => ({
+                title: String(it?.title || "").trim(),
+                url: String(it?.url || "").trim(),
+                snippet: String(it?.content || "").slice(0, 300),
+              })).filter((it) => it.url);
+              const urls = items.map((it) => it.url);
+              await callD1(env, "/api/ai-decision-logs", {
+                method: "POST",
+                body: JSON.stringify({ actor: "ai", action: "tavily_search", target_type: "tavily", reason: `Search "${query}" [${usedLabel}] → ${urls.length} URL` }),
+              }).catch(() => {});
+              traceSummary = `tavily_search "${query}" → ${urls.length} URL [${usedLabel}]`;
+              toolOutput = { ok: true, account: usedLabel, query, results: items, urls };
+            }
+          }
+        }
+      }
+      else if (fnName === "tavily_extract") {
+        const rawUrls = Array.isArray(args?.urls) ? args.urls : [];
+        const urls = rawUrls.map((u) => String(u || "").trim()).filter((u) => /^https:\/\//i.test(u)).slice(0, 5);
+        const includeImages = args?.include_images === undefined ? true : Boolean(args.include_images);
+        const maxImages = Math.max(1, Math.min(20, Number(args?.max_images || 12)));
+        const pid = args?.product_id ? Number(args.product_id) : null;
+        if (!urls.length) {
+          traceSummary = "Thiếu danh sách urls hợp lệ";
+          toolOutput = { ok: false, error: "Cần truyền mảng urls (1–5 URL bắt đầu bằng https://)." };
+        } else {
+          const tavRes = await loadManagedTavilyAccounts(env).catch((e) => ({ accounts: [], error: String(e?.message || e) }));
+          let tavPool = Array.isArray(tavRes?.accounts) ? tavRes.accounts.filter((a) => a && a.api_key) : [];
+          const envKey = String(env?.TAVILY_API_KEY || "").trim();
+          if (!tavPool.length && envKey) tavPool = [{ id: 0, label: "ENV TAVILY_API_KEY", api_key: envKey }];
+          if (!tavPool.length) {
+            traceSummary = "Không có tài khoản Tavily khả dụng";
+            toolOutput = { ok: false, error: tavRes?.error || "Chưa có tài khoản Tavily khả dụng trong tavily_accounts." };
+          } else {
+            const cfg = { include_images: includeImages ? 1 : 0, max_images: maxImages };
+            let lastErr = "";
+            let found = null;
+            let usedLabel = "";
+            for (const acc of tavPool) {
+              usedLabel = acc.label || `tavily#${acc.id}`;
+              const r = await callTavilyExtract(urls, acc, cfg);
+              if (r?.ok) { found = r; break; }
+              lastErr = r?.error || "Tavily Extract thất bại";
+            }
+            if (!found) {
+              traceSummary = `tavily_extract lỗi: ${lastErr}`;
+              toolOutput = { ok: false, error: lastErr };
+            } else {
+              const extractedImages = [];
+              const pages = [];
+              for (const item of found.results || []) {
+                if (item?.url) {
+                  pages.push({
+                    url: item.url,
+                    raw_content_preview: String(item.raw_content || "").slice(0, 600),
+                  });
+                }
+                if (includeImages && Array.isArray(item?.images)) {
+                  extractedImages.push(...item.images);
+                }
+              }
+              const cleanImages = includeImages ? cleanImageUrls(extractedImages, maxImages) : [];
+              let savedImagesCount = 0;
+              const saveErrors = [];
+              if (pid && cleanImages.length > 0) {
+                for (const imgUrl of cleanImages) {
+                  try {
+                    const savedRes = await d1Fetch(env, `/api/products/${pid}/images`, {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ image_url: imgUrl, source: "tavily_extract" }),
+                    });
+                    if (savedRes.ok) savedImagesCount += 1;
+                    else saveErrors.push(`HTTP ${savedRes.status}`);
+                  } catch (saveErr) {
+                    saveErrors.push(String(saveErr?.message || saveErr));
+                  }
+                }
+              }
+              await callD1(env, "/api/ai-decision-logs", {
+                method: "POST",
+                body: JSON.stringify({
+                  actor: "ai",
+                  action: "tavily_extract",
+                  target_type: pid ? "product" : "tavily",
+                  target_id: pid || "",
+                  reason: `Extract ${urls.length} URL [${usedLabel}] → ${cleanImages.length} ảnh sạch, đã lưu ${savedImagesCount} ảnh${pid ? ` vào SP #${pid}` : ""}`,
+                }),
+              }).catch(() => {});
+              traceSummary = `tavily_extract ${urls.length} URL → ${cleanImages.length} ảnh sạch${pid ? `, đã lưu thật ${savedImagesCount} ảnh vào SP #${pid}` : ""} [${usedLabel}]`;
+              toolOutput = {
+                ok: true,
+                account: usedLabel,
+                urls_count: urls.length,
+                pages,
+                images_found_count: cleanImages.length,
+                images: cleanImages,
+                saved_to_product_id: pid,
+                saved_images_count: savedImagesCount,
+                ...(saveErrors.length ? { save_errors: saveErrors.slice(0, 5) } : {}),
+              };
+            }
+          }
         }
       }
       else if (dynamicToolsMap.has(fnName)) {

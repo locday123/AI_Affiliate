@@ -478,6 +478,44 @@ export const ORCHESTRATOR_TOOLS = [
   {
     type: "function",
     function: {
+      name: "tavily_search",
+      description:
+        "Tìm kiếm web bằng Tavily Search (tự lấy & failover API key từ tavily_accounts). Trả về danh sách URL, tiêu đề và đoạn trích.",
+      parameters: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "Từ khóa tìm kiếm (ví dụ: tên sản phẩm)." },
+          max_results: { type: "integer", description: "Số URL tối đa (1–10, mặc định 5)." },
+        },
+        required: ["query"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "tavily_extract",
+      description:
+        "Dùng Tavily Extract quét nội dung & danh sách URL hình ảnh sạch (đã lọc rác bằng cleanImageUrls) từ 1–5 URL. Nếu truyền product_id, sẽ tự lưu ảnh sạch vào bảng product_images và trả về số lượng ĐÃ LƯU THỰC TẾ.",
+      parameters: {
+        type: "object",
+        properties: {
+          urls: {
+            type: "array",
+            items: { type: "string" },
+            description: "Danh sách URL cần trích xuất (1–5 URL bắt đầu bằng https://).",
+          },
+          include_images: { type: "boolean", description: "Có lấy danh sách URL ảnh hay không (mặc định true)." },
+          max_images: { type: "integer", description: "Số ảnh tối đa sau khi lọc (1–20, mặc định 12)." },
+          product_id: { type: "integer", description: "Tùy chọn: ID sản phẩm để tự động lưu ảnh sạch vào bảng product_images." },
+        },
+        required: ["urls"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "propose_update_tavily_config",
       description: "Đề xuất cập nhật cấu hình Tavily Search/Extract (chờ người dùng bấm Áp dụng).",
       parameters: {

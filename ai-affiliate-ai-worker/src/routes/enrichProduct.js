@@ -61,7 +61,7 @@ function parseDomainsArray(raw) {
     .filter(Boolean);
 }
 
-function cleanImageUrls(rawUrls, limit = 12) {
+export function cleanImageUrls(rawUrls, limit = 12) {
   const out = [];
   const seen = new Set();
   for (const raw of Array.isArray(rawUrls) ? rawUrls : []) {
@@ -146,7 +146,7 @@ async function getTavilyAccountPool(env) {
   };
 }
 
-async function callTavilySearch(query, acc, cfg) {
+export async function callTavilySearch(query, acc, cfg) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
@@ -200,7 +200,7 @@ async function callTavilySearch(query, acc, cfg) {
   }
 }
 
-async function callTavilyExtract(urls, acc, cfg) {
+export async function callTavilyExtract(urls, acc, cfg) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
   try {
