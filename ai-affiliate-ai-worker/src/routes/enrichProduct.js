@@ -296,9 +296,11 @@ export async function handleEnrichProduct(env, body = {}) {
   }
 
   const searchQuery = buildSearchQuery(title, cfg.query_template);
-  const topUrlLimit = Math.max(1, Math.min(5, Number(cfg.top_urls_count || 3)));
+  // Luồng enrich chuẩn: Search lấy ít nhất 5 ứng viên -> chọn 3–5 URL top -> Extract 3–5 URL đó mới lấy ảnh
+  const topUrlLimit = Math.max(3, Math.min(5, Number(cfg.top_urls_count || 5)));
   const maxImages = Math.max(1, Math.min(20, Number(cfg.max_images || 12)));
-  const wantImages = Number(cfg.include_images) === 1;
+  const wantImages = body?.include_images === false ? false : true;
+  const searchCfg = { ...cfg, max_results: Math.max(5, Math.min(20, Number(cfg.max_results || 5))), include_images: 0 };
 
   // Bước 1: Tavily Search (failover đa tài khoản theo priority)
   let searchRes = null;
@@ -306,7 +308,7 @@ export async function handleEnrichProduct(env, body = {}) {
   const searchErrors = [];
 
   for (const acc of tavilyPool) {
-    const r = await callTavilySearch(searchQuery, acc, cfg);
+    const r = await callTavilySearch(searchQuery, acc, searchCfg);
     if (r.ok) {
       searchRes = r.payload;
       usedAcc = acc;
@@ -353,7 +355,7 @@ export async function handleEnrichProduct(env, body = {}) {
   if (topUrls.length > 0) {
     const orderedPool = [usedAcc, ...tavilyPool.filter((a) => a.id !== usedAcc.id)];
     for (const acc of orderedPool) {
-      const ex = await callTavilyExtract(topUrls, acc, cfg);
+      const ex = await callTavilyExtract(topUrls, acc, { ...cfg, include_images: wantImages ? 1 : 0 });
       if (ex.ok) {
         extractPayload = ex.payload;
         extractOk = true;
