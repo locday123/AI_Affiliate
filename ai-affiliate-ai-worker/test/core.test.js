@@ -1,3 +1,4 @@
+import { applySecretPlaceholder, detectSecretProvider, isHostAllowedForProvider } from "../src/lib/dynamicSecrets.js";
 import { extractNumericPrices } from "../src/routes/qa.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -76,4 +77,22 @@ test("extractNumericPrices detects Vietnamese price formats accurately", () => {
   const prices = extractNumericPrices("Chỉ còn 199k, giá gốc 250.000đ!");
   assert.ok(prices.includes(199000));
   assert.ok(prices.includes(250000));
+});
+
+test("dynamicSecrets detects provider and blocks key leakage to untrusted domains", () => {
+  assert.equal(detectSecretProvider('{"xi-api-key":"{{SECRET:elevenlabs}}"}', "https://api.elevenlabs.io/v1/voices"), "elevenlabs");
+  assert.equal(detectSecretProvider("{}", "https://api.tavily.com/search"), "tavily");
+  assert.equal(detectSecretProvider('{"Authorization":"Bearer {{SECRET:cf}}"}', "https://api.cloudflare.com/client/v4/user"), "cf");
+
+  assert.equal(isHostAllowedForProvider("tavily", "https://api.tavily.com/search"), true);
+  assert.equal(isHostAllowedForProvider("tavily", "https://evil.example.com/steal"), false);
+  assert.equal(isHostAllowedForProvider("elevenlabs", "https://api.elevenlabs.io/v1/user"), true);
+  assert.equal(isHostAllowedForProvider("elevenlabs", "https://api.tavily.com/search"), false);
+  assert.equal(isHostAllowedForProvider("cf", "https://api.cloudflare.com/client/v4/accounts"), true);
+  assert.equal(isHostAllowedForProvider("llm", "https://openrouter.ai/api/v1/chat/completions"), true);
+
+  assert.equal(
+    applySecretPlaceholder('{"Authorization":"Bearer {{SECRET:llm}}"}', "sk-abc", "llm"),
+    '{"Authorization":"Bearer sk-abc"}'
+  );
 });

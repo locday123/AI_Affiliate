@@ -1,6 +1,7 @@
 import { applyCorsHeaders, jsonError, jsonOk } from "../lib/response.js";
 import { loadAiConfig } from "../lib/aiConfig.js";
 import { loadManagedTavilyAccounts } from "../lib/tavilyAccounts.js";
+import { applySecretPlaceholder, detectSecretProvider, isHostAllowedForProvider, resolveDynamicSecretPool } from "../lib/dynamicSecrets.js";
 import { loadAiPermissionsMap, mapOrchestratorToolToPermissionKey } from "../lib/aiPermissions.js";
 import { loadActivePromptByKey } from "../lib/aiLearnings.js";
 import { handleChatLearningCoach } from "./learnings.js";
@@ -905,65 +906,79 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
         if (method !== "GET" && method !== "DELETE") {
           fetchOpts.body = renderTemplateStr(dt.body_template || "{}", args);
         }
-        const isTavilyApi = /^https:\/\/api\.tavily\.com\//i.test(targetUrl);
+        const specCombined = `${dt.headers_json || ""}\n${dt.body_template || ""}`;
+        const secretProvider = targetUrl.startsWith("https://")
+          ? detectSecretProvider(specCombined, targetUrl)
+          : null;
         let resp = null;
         let usedTavilyLabel = "";
         let tavilyErr = "";
 
         if (targetUrl.startsWith("/api/")) {
           resp = await d1Fetch(env, targetUrl, fetchOpts);
-        } else if (isTavilyApi) {
-          const tavRes = await loadManagedTavilyAccounts(env).catch((e) => ({
-            accounts: [],
-            error: String(e?.message || e),
-          }));
-          let tavPool = Array.isArray(tavRes?.accounts) ? tavRes.accounts.filter((a) => a && a.api_key) : [];
-          const envTavKey = String(env?.TAVILY_API_KEY || "").trim();
-          if (!tavPool.length && envTavKey) {
-            tavPool = [{ id: 0, label: "ENV TAVILY_API_KEY", api_key: envTavKey }];
-          }
-          if (!tavPool.length) {
-            tavilyErr = tavRes?.error || "Chưa có tài khoản Tavily khả dụng trong tavily_accounts.";
+        } else if (secretProvider) {
+          const poolRes = await resolveDynamicSecretPool(env, secretProvider);
+          const pool = Array.isArray(poolRes?.accounts) ? poolRes.accounts : [];
+          const customHosts = pool
+            .map((a) => {
+              try { return new URL(a.baseUrl || "").hostname.toLowerCase(); } catch { return ""; }
+            })
+            .filter(Boolean);
+
+          if (!isHostAllowedForProvider(secretProvider, targetUrl, secretProvider === "llm" ? customHosts : [])) {
+            tavilyErr = `Chặn rò rỉ secret: domain của "${targetUrl}" không nằm trong allowlist của "${secretProvider}".`;
+          } else if (!pool.length) {
+            tavilyErr = poolRes?.error || `Chưa có tài khoản khả dụng cho provider "${secretProvider}".`;
           } else {
             const isFailover = (s) => s === 401 || s === 402 || s === 403 || s === 429 || s === 502 || s === 503 || s === 504;
-            let parsedBodyObj = null;
-            if (fetchOpts.body && typeof fetchOpts.body === "string") {
+            const rawHeadersJson = dt.headers_json || "{}";
+            const rawBodyTpl = fetchOpts.body ? String(fetchOpts.body) : "";
+            const hasPlaceholder = /\{\{\s*SECRET:/i.test(specCombined);
+
+            for (let i = 0; i < pool.length; i++) {
+              const acc = pool[i];
+              usedTavilyLabel = `${secretProvider}:${acc.label}`;
+              let candHeaders = { "Content-Type": "application/json" };
               try {
-                const tmp = JSON.parse(fetchOpts.body);
-                if (tmp && typeof tmp === "object" && !Array.isArray(tmp)) parsedBodyObj = tmp;
+                const injectedH = applySecretPlaceholder(rawHeadersJson, acc.secret, secretProvider);
+                candHeaders = { "Content-Type": "application/json", ...JSON.parse(injectedH || "{}") };
               } catch {}
-            }
-            for (let i = 0; i < tavPool.length; i++) {
-              const acc = tavPool[i];
-              usedTavilyLabel = acc.label || `tavily#${acc.id || i + 1}`;
-              const candHeaders = { ...headers };
-              delete candHeaders.authorization;
-              candHeaders.Authorization = `Bearer ${acc.api_key}`;
+              if (!hasPlaceholder && secretProvider === "tavily") {
+                delete candHeaders.authorization;
+                candHeaders.Authorization = `Bearer ${acc.secret}`;
+              }
+
               const candOpts = { method, headers: candHeaders };
               if (method !== "GET" && method !== "DELETE") {
-                if (parsedBodyObj) {
-                  candOpts.body = JSON.stringify({ ...parsedBodyObj, api_key: acc.api_key });
-                } else {
-                  candOpts.body = fetchOpts.body;
+                let finalBody = applySecretPlaceholder(rawBodyTpl, acc.secret, secretProvider);
+                if (!hasPlaceholder && secretProvider === "tavily") {
+                  try {
+                    const obj = JSON.parse(finalBody || "{}");
+                    if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+                      finalBody = JSON.stringify({ ...obj, api_key: acc.secret });
+                    }
+                  } catch {}
                 }
+                candOpts.body = finalBody;
               }
+
               const ctrl = new AbortController();
               const timer = setTimeout(() => ctrl.abort(), 25_000);
               try {
                 resp = await fetch(targetUrl, { ...candOpts, signal: ctrl.signal });
               } catch (fetchErr) {
-                console.warn("[orchestrator] Tavily dynamic tool fetch error:", usedTavilyLabel, String(fetchErr?.message || fetchErr));
-                if (i + 1 < tavPool.length) continue;
-                tavilyErr = `Lỗi kết nối Tavily (${usedTavilyLabel}): ${String(fetchErr?.message || fetchErr)}`;
+                console.warn("[orchestrator] Dynamic tool fetch error:", usedTavilyLabel, String(fetchErr?.message || fetchErr));
+                if (i + 1 < pool.length) continue;
+                tavilyErr = `Lỗi kết nối (${usedTavilyLabel}): ${String(fetchErr?.message || fetchErr)}`;
                 resp = null;
                 break;
               } finally {
                 clearTimeout(timer);
               }
-              if (resp.ok || !isFailover(resp.status) || i + 1 >= tavPool.length) {
+              if (resp.ok || !isFailover(resp.status) || i + 1 >= pool.length) {
                 break;
               }
-              console.warn("[orchestrator] Tavily dynamic tool failover:", { from: usedTavilyLabel, status: resp.status });
+              console.warn("[orchestrator] Dynamic tool failover:", { from: usedTavilyLabel, status: resp.status });
             }
           }
         } else if (targetUrl.startsWith("https://")) {
