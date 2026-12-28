@@ -453,6 +453,13 @@ export async function handleEnrichProduct(env, body = {}) {
     review_count: toSafeInt(parsed?.review_count),
     source_url: String(parsed?.source_url || topUrls[0] || "").trim(),
     description: String(parsed?.description || "").trim(),
+    buyer_pain_points: Array.isArray(parsed?.buyer_pain_points)
+      ? parsed.buyer_pain_points.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 5)
+      : [],
+    key_objections: Array.isArray(parsed?.key_objections)
+      ? parsed.key_objections.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 5)
+      : [],
+    best_angle: String(parsed?.best_angle || "").trim(),
   };
 
   return jsonOk({

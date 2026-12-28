@@ -1,5 +1,6 @@
 import { applyCorsHeaders, jsonError, jsonOk } from "../lib/response.js";
 import { loadAiConfig } from "../lib/aiConfig.js";
+import { loadManagedTavilyAccounts } from "../lib/tavilyAccounts.js";
 import { loadAiPermissionsMap, mapOrchestratorToolToPermissionKey } from "../lib/aiPermissions.js";
 import { loadActivePromptByKey } from "../lib/aiLearnings.js";
 import { handleChatLearningCoach } from "./learnings.js";
@@ -770,21 +771,86 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
         if (method !== "GET" && method !== "DELETE") {
           fetchOpts.body = renderTemplateStr(dt.body_template || "{}", args);
         }
-        let resp;
+        const isTavilyApi = /^https:\/\/api\.tavily\.com\//i.test(targetUrl);
+        let resp = null;
+        let usedTavilyLabel = "";
+        let tavilyErr = "";
+
         if (targetUrl.startsWith("/api/")) {
           resp = await d1Fetch(env, targetUrl, fetchOpts);
+        } else if (isTavilyApi) {
+          const tavRes = await loadManagedTavilyAccounts(env).catch((e) => ({
+            accounts: [],
+            error: String(e?.message || e),
+          }));
+          let tavPool = Array.isArray(tavRes?.accounts) ? tavRes.accounts.filter((a) => a && a.api_key) : [];
+          const envTavKey = String(env?.TAVILY_API_KEY || "").trim();
+          if (!tavPool.length && envTavKey) {
+            tavPool = [{ id: 0, label: "ENV TAVILY_API_KEY", api_key: envTavKey }];
+          }
+          if (!tavPool.length) {
+            tavilyErr = tavRes?.error || "Chưa có tài khoản Tavily khả dụng trong tavily_accounts.";
+          } else {
+            const isFailover = (s) => s === 401 || s === 402 || s === 403 || s === 429 || s === 502 || s === 503 || s === 504;
+            let parsedBodyObj = null;
+            if (fetchOpts.body && typeof fetchOpts.body === "string") {
+              try {
+                const tmp = JSON.parse(fetchOpts.body);
+                if (tmp && typeof tmp === "object" && !Array.isArray(tmp)) parsedBodyObj = tmp;
+              } catch {}
+            }
+            for (let i = 0; i < tavPool.length; i++) {
+              const acc = tavPool[i];
+              usedTavilyLabel = acc.label || `tavily#${acc.id || i + 1}`;
+              const candHeaders = { ...headers };
+              delete candHeaders.authorization;
+              candHeaders.Authorization = `Bearer ${acc.api_key}`;
+              const candOpts = { method, headers: candHeaders };
+              if (method !== "GET" && method !== "DELETE") {
+                if (parsedBodyObj) {
+                  candOpts.body = JSON.stringify({ ...parsedBodyObj, api_key: acc.api_key });
+                } else {
+                  candOpts.body = fetchOpts.body;
+                }
+              }
+              const ctrl = new AbortController();
+              const timer = setTimeout(() => ctrl.abort(), 25_000);
+              try {
+                resp = await fetch(targetUrl, { ...candOpts, signal: ctrl.signal });
+              } catch (fetchErr) {
+                console.warn("[orchestrator] Tavily dynamic tool fetch error:", usedTavilyLabel, String(fetchErr?.message || fetchErr));
+                if (i + 1 < tavPool.length) continue;
+                tavilyErr = `Lỗi kết nối Tavily (${usedTavilyLabel}): ${String(fetchErr?.message || fetchErr)}`;
+                resp = null;
+                break;
+              } finally {
+                clearTimeout(timer);
+              }
+              if (resp.ok || !isFailover(resp.status) || i + 1 >= tavPool.length) {
+                break;
+              }
+              console.warn("[orchestrator] Tavily dynamic tool failover:", { from: usedTavilyLabel, status: resp.status });
+            }
+          }
         } else if (targetUrl.startsWith("https://")) {
-          resp = await fetch(targetUrl, fetchOpts);
-        } else {
-          resp = null;
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 25_000);
+          try {
+            resp = await fetch(targetUrl, { ...fetchOpts, signal: ctrl.signal });
+          } finally {
+            clearTimeout(timer);
+          }
         }
+
         if (!resp) {
-          traceSummary = `URL không hợp lệ cho ${fnName}`;
-          toolOutput = { ok: false, error: "URL phải bắt đầu bằng /api/ hoặc https://" };
+          const errMsg = tavilyErr || "URL phải bắt đầu bằng /api/ hoặc https://";
+          traceSummary = `${fnName} lỗi: ${errMsg}`;
+          toolOutput = { ok: false, error: errMsg };
         } else {
           const rawText = await resp.text().catch(() => "");
           let parsed = rawText;
           try { parsed = JSON.parse(rawText); } catch {}
+          const tavNote = usedTavilyLabel ? ` [Tavily: ${usedTavilyLabel}]` : "";
           await callD1(env, "/api/ai-decision-logs", {
             method: "POST",
             body: JSON.stringify({
@@ -792,10 +858,10 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
               action: "dynamic_api_tool",
               target_type: "ai_tool",
               target_id: dt.id || "",
-              reason: `${fnName}: ${method} ${targetUrl} → HTTP ${resp.status}`,
+              reason: `${fnName}: ${method} ${targetUrl}${tavNote} → HTTP ${resp.status}`,
             }),
           }).catch(() => {});
-          traceSummary = `${fnName} → HTTP ${resp.status}`;
+          traceSummary = `${fnName}${tavNote} → HTTP ${resp.status}`;
           toolOutput = { ok: resp.ok, status: resp.status, url: targetUrl, data: parsed };
         }
       }

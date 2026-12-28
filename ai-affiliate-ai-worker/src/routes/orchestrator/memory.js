@@ -120,6 +120,13 @@ export async function buildMemoryBlock(env, getRulesFn, userMsg = "") {
     });
     parts.push("HOẠT ĐỘNG GẦN ĐÂY (ai_decision_logs — tránh lặp lại lỗi cũ):\n" + logLines.join("\n"));
   }
+  try {
+    const fewShots = await loadFewShotExamples(env, { limit: 2 });
+    const fsBlock = formatFewShotBlock(fewShots).trim();
+    if (fsBlock) parts.push(fsBlock);
+  } catch (err) {
+    console.warn("[memory] loadFewShotExamples failed:", String(err?.message || err));
+  }
   return parts.length > 0 ? "\n\n" + parts.join("\n\n") : "";
 }
 

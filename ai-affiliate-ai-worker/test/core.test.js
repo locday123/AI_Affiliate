@@ -1,3 +1,4 @@
+import { extractNumericPrices } from "../src/routes/qa.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { checkRateLimit, resetRateLimits } from "../src/lib/rateLimit.js";
@@ -69,4 +70,10 @@ test("verifyAdminAuth allows internal service key or bearer admin key", () => {
     true
   );
   assert.equal(verifyAdminAuth(new Request("https://x/api/ai/qa"), env).ok, false);
+});
+
+test("extractNumericPrices detects Vietnamese price formats accurately", () => {
+  const prices = extractNumericPrices("Chỉ còn 199k, giá gốc 250.000đ!");
+  assert.ok(prices.includes(199000));
+  assert.ok(prices.includes(250000));
 });

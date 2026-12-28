@@ -120,6 +120,21 @@ export const TABLE_SCHEMAS = {
     orderBy: "is_active DESC, id DESC",
     hasUpdatedAt: true,
   },
+  ai_few_shot_examples: {
+    columns: [
+      "category",
+      "title",
+      "hook_text",
+      "script_body",
+      "cta_text",
+      "performance_note",
+      "rating",
+      "is_active",
+    ],
+    required: ["title", "hook_text", "script_body"],
+    orderBy: "rating DESC, id DESC",
+    hasUpdatedAt: true,
+  },
   publish_logs: {
     columns: [
       "video_id",
