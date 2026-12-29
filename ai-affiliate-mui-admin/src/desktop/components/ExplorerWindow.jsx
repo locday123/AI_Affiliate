@@ -2,6 +2,7 @@ import React from "react";
 import { GROUP_ORDER } from "../constants.js";
 import { LargeIcon, SmallIcon } from "./ExplorerIcons.jsx";
 import { WinControls } from "./FloatingWindows.jsx";
+import WindowResizeHandles from "./WindowResizeHandles.jsx";
 
 export default function ExplorerWindow({
   expWin,
@@ -50,6 +51,7 @@ export default function ExplorerWindow({
   toggleMinWindow,
   toggleMaxWindow,
   startDrag,
+  startResize,
 }) {
   const renderBreadcrumb = () => {
     const segs = [];
@@ -551,6 +553,12 @@ export default function ExplorerWindow({
           )}
         </div>
       )}
+      <WindowResizeHandles
+        winKey="explorer"
+        rect={expWin}
+        disabled={Boolean(expWin.maximized)}
+        onStartResize={startResize}
+      />
     </div>
   );
 }

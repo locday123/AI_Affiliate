@@ -142,6 +142,7 @@ export default function DesktopApp() {
   const [windows, setWindows] = useState([]);
   const zRef = useRef(200);
   const dragRef = useRef(null);
+  const resizeRef = useRef(null);
 
   const isDark = colorMode === "dark";
   const theme = useMemo(() => createAppTheme(colorMode), [colorMode]);
@@ -392,8 +393,58 @@ export default function DesktopApp() {
     dragRef.current = { key, startX, startY, origLeft, origTop };
   }, []);
 
+  const startResize = useCallback((key, dir, startX, startY, rect) => {
+    resizeRef.current = {
+      key,
+      dir,
+      startX,
+      startY,
+      origLeft: rect.left,
+      origTop: rect.top,
+      origW: rect.width,
+      origH: rect.height,
+    };
+  }, []);
+
   useEffect(() => {
     const onMove = (e) => {
+      const r = resizeRef.current;
+      if (r) {
+        const MIN_W = 360;
+        const MIN_H = 220;
+        const MAX_BOTTOM = window.innerHeight - 44;
+        const dx = e.clientX - r.startX;
+        const dy = e.clientY - r.startY;
+        let left = r.origLeft;
+        let top = r.origTop;
+        let width = r.origW;
+        let height = r.origH;
+
+        if (r.dir.includes("e")) {
+          width = Math.max(MIN_W, Math.min(window.innerWidth - left, r.origW + dx));
+        }
+        if (r.dir.includes("s")) {
+          height = Math.max(MIN_H, Math.min(MAX_BOTTOM - top, r.origH + dy));
+        }
+        if (r.dir.includes("w")) {
+          const maxShift = r.origW - MIN_W;
+          const shift = Math.max(-r.origLeft, Math.min(maxShift, dx));
+          left = r.origLeft + shift;
+          width = r.origW - shift;
+        }
+        if (r.dir.includes("n")) {
+          const maxShift = r.origH - MIN_H;
+          const shift = Math.max(-r.origTop, Math.min(maxShift, dy));
+          top = r.origTop + shift;
+          height = r.origH - shift;
+        }
+
+        const patch = { left: Math.round(left), top: Math.round(top), width: Math.round(width), height: Math.round(height) };
+        if (r.key === "explorer") setExpWin((prev) => ({ ...prev, ...patch }));
+        else setWindows((prev) => prev.map((w) => (w.key === r.key ? { ...w, ...patch } : w)));
+        return;
+      }
+
       const d = dragRef.current;
       if (!d) return;
       const nx = Math.max(0, Math.min(window.innerWidth - 160, d.origLeft + e.clientX - d.startX));
@@ -401,7 +452,10 @@ export default function DesktopApp() {
       if (d.key === "explorer") setExpWin((prev) => ({ ...prev, left: nx, top: ny }));
       else setWindows((prev) => prev.map((w) => (w.key === d.key ? { ...w, left: nx, top: ny } : w)));
     };
-    const onUp = () => { dragRef.current = null; };
+    const onUp = () => {
+      dragRef.current = null;
+      resizeRef.current = null;
+    };
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
     return () => {
@@ -797,6 +851,7 @@ export default function DesktopApp() {
             toggleMinWindow={toggleMinWindow}
             toggleMaxWindow={toggleMaxWindow}
             startDrag={startDrag}
+            startResize={startResize}
           />
         )}
 
@@ -808,6 +863,7 @@ export default function DesktopApp() {
           toggleMinWindow={toggleMinWindow}
           closeWindow={closeWindow}
           startDrag={startDrag}
+          startResize={startResize}
           renderTabContent={(key) => <ErrorBoundary name={key}>{renderTabContent(key)}</ErrorBoundary>}
         />
 

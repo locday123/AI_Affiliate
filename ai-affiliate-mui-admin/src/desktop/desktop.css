@@ -744,3 +744,36 @@
 .st-generating { background: #7c3aed; }
 .st-pending { background: #d97706; }
 .st-published { background: #16a34a; }
+
+/* === Desktop Window 8-direction Resize Handles === */
+.winexp-resize-handle {
+  position: absolute;
+  z-index: 30;
+  touch-action: none;
+}
+.winexp-resize-n { top: -3px; left: 10px; right: 10px; height: 6px; cursor: ns-resize; }
+.winexp-resize-s { bottom: -3px; left: 10px; right: 10px; height: 6px; cursor: ns-resize; }
+.winexp-resize-e { right: -3px; top: 10px; bottom: 10px; width: 6px; cursor: ew-resize; }
+.winexp-resize-w { left: -3px; top: 10px; bottom: 10px; width: 6px; cursor: ew-resize; }
+.winexp-resize-ne { top: -3px; right: -3px; width: 12px; height: 12px; cursor: nesw-resize; }
+.winexp-resize-nw { top: -3px; left: -3px; width: 12px; height: 12px; cursor: nwse-resize; }
+.winexp-resize-sw { bottom: -3px; left: -3px; width: 12px; height: 12px; cursor: nesw-resize; }
+.winexp-resize-se {
+  bottom: 0;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  background: linear-gradient(
+    135deg,
+    transparent 48%,
+    rgba(148, 163, 184, 0.55) 48%,
+    rgba(148, 163, 184, 0.55) 60%,
+    transparent 60%,
+    transparent 74%,
+    rgba(148, 163, 184, 0.55) 74%,
+    rgba(148, 163, 184, 0.55) 86%,
+    transparent 86%
+  );
+  border-radius: 0 0 8px 0;
+}

@@ -78,6 +78,7 @@ export function CustomProviderAccountsPanel({ active, provider, onNotify, onChan
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ ...EMPTY_ACCOUNT });
+  const [showForm, setShowForm] = useState(false);
 
   const loadAccounts = useCallback(async () => {
     if (!provider?.slug) return;
@@ -95,6 +96,7 @@ export function CustomProviderAccountsPanel({ active, provider, onNotify, onChan
   useEffect(() => {
     if (active && provider?.slug) {
       setForm({ ...EMPTY_ACCOUNT });
+      setShowForm(false);
       loadAccounts();
     }
   }, [active, provider?.slug, loadAccounts]);
@@ -129,6 +131,7 @@ export function CustomProviderAccountsPanel({ active, provider, onNotify, onChan
         onNotify?.(`Đã thêm tài khoản "${payload.label}".`, "success");
       }
       setForm({ ...EMPTY_ACCOUNT });
+      setShowForm(false);
       await loadAccounts();
       onChanged?.();
     } catch (err) {
@@ -185,6 +188,33 @@ export function CustomProviderAccountsPanel({ active, provider, onNotify, onChan
         {provider.base_url ? ` · Base URL: ${provider.base_url}` : ""}
       </Alert>
 
+      <Stack direction="row" alignItems="center" justifyContent="space-between">
+        <Typography variant="subtitle2" fontWeight={700}>
+          Danh sách tài khoản ({accounts.length})
+        </Typography>
+        <Stack direction="row" spacing={1}>
+          <IconButton size="small" onClick={loadAccounts} disabled={loading}>
+            <RefreshIcon fontSize="small" />
+          </IconButton>
+          <Button
+            size="small"
+            variant={showForm && !form.id ? "outlined" : "contained"}
+            startIcon={<AddIcon fontSize="small" />}
+            onClick={() => {
+              if (showForm && !form.id) {
+                setShowForm(false);
+              } else {
+                setForm({ ...EMPTY_ACCOUNT });
+                setShowForm(true);
+              }
+            }}
+          >
+            {showForm && !form.id ? "Ẩn form" : "Thêm tài khoản"}
+          </Button>
+        </Stack>
+      </Stack>
+
+      {showForm && (
       <Paper variant="outlined" sx={{ p: 2 }}>
         <Typography variant="subtitle2" fontWeight={700} mb={1.5}>
           {form.id ? `Sửa tài khoản #${form.id}` : `Thêm tài khoản cho ${provider.display_name}`}
@@ -248,7 +278,7 @@ export function CustomProviderAccountsPanel({ active, provider, onNotify, onChan
           />
           <Stack direction="row" spacing={1} justifyContent="flex-end">
             {form.id && (
-              <Button size="small" color="inherit" onClick={() => setForm({ ...EMPTY_ACCOUNT })}>
+              <Button size="small" color="inherit" onClick={() => { setForm({ ...EMPTY_ACCOUNT }); setShowForm(false); }}>
                 Hủy sửa
               </Button>
             )}
@@ -264,15 +294,7 @@ export function CustomProviderAccountsPanel({ active, provider, onNotify, onChan
           </Stack>
         </Stack>
       </Paper>
-
-      <Stack direction="row" alignItems="center" justifyContent="space-between">
-        <Typography variant="subtitle2" fontWeight={700}>
-          Danh sách tài khoản ({accounts.length})
-        </Typography>
-        <IconButton size="small" onClick={loadAccounts} disabled={loading}>
-          <RefreshIcon fontSize="small" />
-        </IconButton>
-      </Stack>
+      )}
 
       {loading ? (
         <Box py={3} textAlign="center">
@@ -316,7 +338,8 @@ export function CustomProviderAccountsPanel({ active, provider, onNotify, onChan
                 <Tooltip title="Sửa">
                   <IconButton
                     size="small"
-                    onClick={() =>
+                    onClick={() => {
+                      setShowForm(true);
                       setForm({
                         id: acc.id,
                         label: acc.label,
@@ -326,8 +349,8 @@ export function CustomProviderAccountsPanel({ active, provider, onNotify, onChan
                         priority: acc.priority ?? 10,
                         is_active: acc.is_active ? 1 : 0,
                         note: acc.note || "",
-                      })
-                    }
+                      });
+                    }}
                   >
                     <EditOutlinedIcon fontSize="small" />
                   </IconButton>

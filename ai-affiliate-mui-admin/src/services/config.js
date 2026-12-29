@@ -16,7 +16,7 @@ export const AI_API_BASE_URL = (
 export const ELEVENLABS_VOICE_ID = env.VITE_ELEVENLABS_VOICE_ID || "EXAVITQu4vr4xnSDxMaL";
 
 // Phiên bản giao diện ai-affiliate-mui-admin
-export const ADMIN_VERSION = "v68";
+export const ADMIN_VERSION = "v69";
 
 /**
  * Lấy ADMIN_API_KEY từ biến môi trường Vite hoặc localStorage (khi bật auth trên Workers).

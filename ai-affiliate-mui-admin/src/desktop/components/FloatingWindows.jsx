@@ -1,5 +1,7 @@
 import React from "react";
 import { WIN_MAP } from "../constants.js";
+import { ADMIN_VERSION } from "../../services/config.js";
+import WindowResizeHandles from "./WindowResizeHandles.jsx";
 
 export function WinControls({ winKey, isMaximized, osStyle, onClose, onMin, onMax }) {
   if (osStyle === "macos") {
@@ -28,6 +30,7 @@ export default function FloatingWindows({
   toggleMinWindow,
   closeWindow,
   startDrag,
+  startResize,
   renderTabContent,
 }) {
   return windows
@@ -62,7 +65,7 @@ export default function FloatingWindows({
                 />
               )}
               <span>{def.icon}</span>
-              <span>{def.label} — UI v64</span>
+              <span>{def.label} — UI {ADMIN_VERSION}</span>
             </div>
             {osStyle !== "macos" ? (
               <WinControls
@@ -74,10 +77,16 @@ export default function FloatingWindows({
                 onMax={toggleMaxWindow}
               />
             ) : (
-              <span style={{ fontSize: 11, color: "var(--muted)" }}>UI v64</span>
+              <span style={{ fontSize: 11, color: "var(--muted)" }}>UI {ADMIN_VERSION}</span>
             )}
           </div>
           <div className="winexp-float-body">{renderTabContent(w.key)}</div>
+          <WindowResizeHandles
+            winKey={w.key}
+            rect={w}
+            disabled={Boolean(w.maximized)}
+            onStartResize={startResize}
+          />
         </div>
       );
     });
