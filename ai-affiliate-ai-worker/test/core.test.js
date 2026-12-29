@@ -96,3 +96,10 @@ test("dynamicSecrets detects provider and blocks key leakage to untrusted domain
     '{"Authorization":"Bearer sk-abc"}'
   );
 });
+
+test("dynamicSecrets supports custom UI-defined provider slugs with domain allowlist", () => {
+  assert.equal(detectSecretProvider('{"Authorization":"Bearer {{SECRET:vieneu}}"}', "https://api.vieneu.io/api/v1/audio/speech"), "vieneu");
+  assert.equal(isHostAllowedForProvider("vieneu", "https://api.vieneu.io/api/v1/audio/speech", ["api.vieneu.io"]), true);
+  assert.equal(isHostAllowedForProvider("vieneu", "https://evil.example.com/steal", ["api.vieneu.io"]), false);
+  assert.equal(isHostAllowedForProvider("vieneu", "https://api.vieneu.io/api/v1/audio/speech", []), false);
+});

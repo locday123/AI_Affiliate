@@ -46,6 +46,17 @@ import {
   handleUpdateElevenLabsAccount,
 } from "./routes/elevenlabsAccounts.js";
 import {
+  handleCreateCustomAccount,
+  handleCreateCustomProvider,
+  handleDeleteCustomAccount,
+  handleDeleteCustomProvider,
+  handleInternalListCustomProviders,
+  handleListCustomAccounts,
+  handleListCustomProviders,
+  handleUpdateCustomAccount,
+  handleUpdateCustomProvider,
+} from "./routes/customProviders.js";
+import {
   handleCreateTavilyAccount,
   handleDeleteTavilyAccount,
   handleInternalListTavilyAccounts,
@@ -246,6 +257,49 @@ export default {
         if (request.method === "PUT" || request.method === "PATCH") {
           const body = await request.json();
           return handleUpdateTavilyConfig(env, body);
+        }
+      }
+
+      // Quản lý nhà cung cấp AI / dịch vụ API tùy biến (động từ UI) + đa tài khoản mã hóa AES-GCM
+      if (path === "/api/custom-providers/internal" && request.method === "GET") {
+        return handleInternalListCustomProviders(request, env);
+      }
+      if (path === "/api/custom-providers") {
+        if (request.method === "GET") return handleListCustomProviders(env);
+        if (request.method === "POST") {
+          const body = await request.json();
+          return handleCreateCustomProvider(env, body);
+        }
+      }
+      const customProviderMatch = path.match(/^\/api\/custom-providers\/(\d+)$/);
+      if (customProviderMatch) {
+        const providerId = customProviderMatch[1];
+        if (request.method === "PATCH" || request.method === "PUT") {
+          const body = await request.json();
+          return handleUpdateCustomProvider(env, providerId, body);
+        }
+        if (request.method === "DELETE") {
+          return handleDeleteCustomProvider(env, providerId);
+        }
+      }
+      const customAccListMatch = path.match(/^\/api\/custom-providers\/([a-z0-9_]+)\/accounts$/);
+      if (customAccListMatch) {
+        const slug = customAccListMatch[1];
+        if (request.method === "GET") return handleListCustomAccounts(env, slug);
+        if (request.method === "POST") {
+          const body = await request.json();
+          return handleCreateCustomAccount(env, slug, body);
+        }
+      }
+      const customAccItemMatch = path.match(/^\/api\/custom-providers\/([a-z0-9_]+)\/accounts\/(\d+)$/);
+      if (customAccItemMatch) {
+        const [, slug, accId] = customAccItemMatch;
+        if (request.method === "PATCH" || request.method === "PUT") {
+          const body = await request.json();
+          return handleUpdateCustomAccount(env, slug, accId, body);
+        }
+        if (request.method === "DELETE") {
+          return handleDeleteCustomAccount(env, slug, accId);
         }
       }
 

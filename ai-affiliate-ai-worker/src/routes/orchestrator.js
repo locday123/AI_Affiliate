@@ -943,7 +943,10 @@ async function runOrchestrateCore(env, body, emit = () => {}, ctx = null) {
             })
             .filter(Boolean);
 
-          if (!isHostAllowedForProvider(secretProvider, targetUrl, secretProvider === "llm" ? customHosts : [])) {
+          const dynamicAllowedHosts = Array.isArray(poolRes?.allowedHosts) && poolRes.allowedHosts.length
+            ? poolRes.allowedHosts
+            : (secretProvider === "llm" ? customHosts : []);
+          if (!isHostAllowedForProvider(secretProvider, targetUrl, dynamicAllowedHosts)) {
             tavilyErr = `Chặn rò rỉ secret: domain của "${targetUrl}" không nằm trong allowlist của "${secretProvider}".`;
           } else if (!pool.length) {
             tavilyErr = poolRes?.error || `Chưa có tài khoản khả dụng cho provider "${secretProvider}".`;

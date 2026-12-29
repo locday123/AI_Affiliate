@@ -259,4 +259,37 @@ export const d1Api = {
       body: JSON.stringify(payload),
     }),
 
+  // Nhà cung cấp AI / dịch vụ API tùy biến (tự thêm từ UI) + đa tài khoản
+  listCustomProviders: () => request("/api/custom-providers"),
+  createCustomProvider: (payload) =>
+    request("/api/custom-providers", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateCustomProvider: (id, payload) =>
+    request(`/api/custom-providers/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteCustomProvider: (id) =>
+    request(`/api/custom-providers/${id}`, {
+      method: "DELETE",
+    }),
+  listCustomAccounts: (slug) =>
+    request(`/api/custom-providers/${encodeURIComponent(slug)}/accounts`),
+  createCustomAccount: (slug, payload) =>
+    request(`/api/custom-providers/${encodeURIComponent(slug)}/accounts`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateCustomAccount: (slug, id, payload) =>
+    request(`/api/custom-providers/${encodeURIComponent(slug)}/accounts/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteCustomAccount: (slug, id) =>
+    request(`/api/custom-providers/${encodeURIComponent(slug)}/accounts/${id}`, {
+      method: "DELETE",
+    }),
+
 };

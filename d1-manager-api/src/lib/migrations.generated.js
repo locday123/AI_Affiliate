@@ -208,5 +208,14 @@ export const SQL_MIGRATIONS = [
       "CREATE TABLE IF NOT EXISTS ai_few_shot_examples (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  category TEXT NOT NULL DEFAULT 'general',\n  title TEXT NOT NULL,\n  hook_text TEXT NOT NULL,\n  script_body TEXT NOT NULL,\n  cta_text TEXT DEFAULT '',\n  performance_note TEXT DEFAULT '',\n  rating INTEGER NOT NULL DEFAULT 5,\n  is_active INTEGER NOT NULL DEFAULT 1,\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
       "CREATE INDEX IF NOT EXISTS idx_ai_few_shot_active_cat\n  ON ai_few_shot_examples (is_active, category, rating DESC)"
     ]
+  },
+  {
+    "name": "0029_custom_ai_providers.sql",
+    "statements": [
+      "CREATE TABLE IF NOT EXISTS custom_ai_providers (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  slug TEXT NOT NULL UNIQUE,\n  display_name TEXT NOT NULL,\n  category TEXT NOT NULL DEFAULT 'other',\n  base_url TEXT NOT NULL DEFAULT '',\n  allowed_domains TEXT NOT NULL DEFAULT '',\n  auth_type TEXT NOT NULL DEFAULT 'bearer',\n  auth_header TEXT NOT NULL DEFAULT 'Authorization',\n  is_active INTEGER NOT NULL DEFAULT 1,\n  sort_order INTEGER NOT NULL DEFAULT 100,\n  note TEXT NOT NULL DEFAULT '',\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "CREATE INDEX IF NOT EXISTS idx_custom_ai_providers_active_sort\n  ON custom_ai_providers(is_active, sort_order ASC, id ASC)",
+      "CREATE TABLE IF NOT EXISTS custom_ai_accounts (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  provider_slug TEXT NOT NULL,\n  label TEXT NOT NULL,\n  key_encrypted TEXT NOT NULL,\n  key_hint TEXT NOT NULL,\n  base_url TEXT NOT NULL DEFAULT '',\n  default_model TEXT NOT NULL DEFAULT '',\n  priority INTEGER NOT NULL DEFAULT 10,\n  is_active INTEGER NOT NULL DEFAULT 1,\n  note TEXT NOT NULL DEFAULT '',\n  created_at TEXT NOT NULL DEFAULT (datetime('now')),\n  updated_at TEXT NOT NULL DEFAULT (datetime('now'))\n)",
+      "CREATE INDEX IF NOT EXISTS idx_custom_ai_accounts_slug_active_priority\n  ON custom_ai_accounts(provider_slug, is_active, priority ASC, id ASC)"
+    ]
   }
 ];
