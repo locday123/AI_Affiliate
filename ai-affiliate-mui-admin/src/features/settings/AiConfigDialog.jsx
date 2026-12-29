@@ -132,7 +132,7 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
         sx: {
           borderRadius: isMobile ? 0 : 3,
           bgcolor: "background.paper",
-          height: isMobile ? "100%" : "82vh",
+          height: isMobile ? "100dvh" : "82vh",
           maxHeight: isMobile ? "100%" : 760,
           display: "flex",
           flexDirection: "column",
@@ -175,7 +175,7 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
             display: "flex",
             flexDirection: isMobile ? "row" : "column",
             gap: isMobile ? 0.75 : 0,
-            ...(isMobile ? { overflowX: "auto", whiteSpace: "nowrap" } : {}),
+            ...(isMobile ? { overflowX: "auto", overflowY: "hidden", whiteSpace: "nowrap", WebkitOverflowScrolling: "touch", flexWrap: "nowrap", alignItems: "center", py: 1 } : {}),
           }}
         >
           {isMobile ? (
@@ -317,7 +317,7 @@ export default function AiConfigDialog({ open, onClose, onNotify }) {
             </Stack>
           </Box>
 
-          <Box sx={{ flex: 1, overflowY: "auto", p: 2.25 }}>
+          <Box sx={{ flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch", p: { xs: 1.5, sm: 2.25 } }}>
             {tabKey === "llm" && <LlmAccountsPanel active={open && tabKey === "llm"} onNotify={onNotify} />}
             {tabKey === "voice" && <ElevenLabsAccountsPanel active={open && tabKey === "voice"} onNotify={onNotify} />}
             {tabKey === "image" && <CfAccountsPanel active={open && tabKey === "image"} onNotify={onNotify} />}

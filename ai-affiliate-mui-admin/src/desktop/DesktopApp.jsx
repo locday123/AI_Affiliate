@@ -390,10 +390,13 @@ export default function DesktopApp() {
   }, [focusExplorer]);
 
   const startDrag = useCallback((key, startX, startY, origLeft, origTop) => {
+    if (window.innerWidth <= 768) return;
     dragRef.current = { key, startX, startY, origLeft, origTop };
+    document.body.style.userSelect = "none";
   }, []);
 
   const startResize = useCallback((key, dir, startX, startY, rect) => {
+    if (window.innerWidth <= 768) return;
     resizeRef.current = {
       key,
       dir,
@@ -404,63 +407,99 @@ export default function DesktopApp() {
       origW: rect.width,
       origH: rect.height,
     };
+    document.body.style.userSelect = "none";
   }, []);
 
   useEffect(() => {
+    let rafId = null;
+    const clampWin = (w) => {
+      if (w.maximized || window.innerWidth <= 768) return w;
+      const maxW = Math.max(320, window.innerWidth);
+      const maxH = Math.max(220, window.innerHeight - 44);
+      const width = Math.min(w.width, maxW);
+      const height = Math.min(w.height, maxH);
+      const left = Math.max(0, Math.min(Math.max(0, window.innerWidth - Math.min(width, 160)), w.left));
+      const top = Math.max(0, Math.min(Math.max(0, window.innerHeight - 80), w.top));
+      if (left === w.left && top === w.top && width === w.width && height === w.height) return w;
+      return { ...w, left: Math.round(left), top: Math.round(top), width: Math.round(width), height: Math.round(height) };
+    };
+
     const onMove = (e) => {
       const r = resizeRef.current;
-      if (r) {
-        const MIN_W = 360;
-        const MIN_H = 220;
-        const MAX_BOTTOM = window.innerHeight - 44;
-        const dx = e.clientX - r.startX;
-        const dy = e.clientY - r.startY;
-        let left = r.origLeft;
-        let top = r.origTop;
-        let width = r.origW;
-        let height = r.origH;
-
-        if (r.dir.includes("e")) {
-          width = Math.max(MIN_W, Math.min(window.innerWidth - left, r.origW + dx));
-        }
-        if (r.dir.includes("s")) {
-          height = Math.max(MIN_H, Math.min(MAX_BOTTOM - top, r.origH + dy));
-        }
-        if (r.dir.includes("w")) {
-          const maxShift = r.origW - MIN_W;
-          const shift = Math.max(-r.origLeft, Math.min(maxShift, dx));
-          left = r.origLeft + shift;
-          width = r.origW - shift;
-        }
-        if (r.dir.includes("n")) {
-          const maxShift = r.origH - MIN_H;
-          const shift = Math.max(-r.origTop, Math.min(maxShift, dy));
-          top = r.origTop + shift;
-          height = r.origH - shift;
-        }
-
-        const patch = { left: Math.round(left), top: Math.round(top), width: Math.round(width), height: Math.round(height) };
-        if (r.key === "explorer") setExpWin((prev) => ({ ...prev, ...patch }));
-        else setWindows((prev) => prev.map((w) => (w.key === r.key ? { ...w, ...patch } : w)));
-        return;
-      }
-
       const d = dragRef.current;
-      if (!d) return;
-      const nx = Math.max(0, Math.min(window.innerWidth - 160, d.origLeft + e.clientX - d.startX));
-      const ny = Math.max(0, Math.min(window.innerHeight - 80, d.origTop + e.clientY - d.startY));
-      if (d.key === "explorer") setExpWin((prev) => ({ ...prev, left: nx, top: ny }));
-      else setWindows((prev) => prev.map((w) => (w.key === d.key ? { ...w, left: nx, top: ny } : w)));
+      if (!r && !d) return;
+
+      const clientX = e.clientX;
+      const clientY = e.clientY;
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        if (r) {
+          const MIN_W = 360;
+          const MIN_H = 220;
+          const MAX_BOTTOM = window.innerHeight - 44;
+          const dx = clientX - r.startX;
+          const dy = clientY - r.startY;
+          let left = r.origLeft;
+          let top = r.origTop;
+          let width = r.origW;
+          let height = r.origH;
+
+          if (r.dir.includes("e")) {
+            width = Math.max(MIN_W, Math.min(window.innerWidth - left, r.origW + dx));
+          }
+          if (r.dir.includes("s")) {
+            height = Math.max(MIN_H, Math.min(MAX_BOTTOM - top, r.origH + dy));
+          }
+          if (r.dir.includes("w")) {
+            const maxShift = r.origW - MIN_W;
+            const shift = Math.max(-r.origLeft, Math.min(maxShift, dx));
+            left = r.origLeft + shift;
+            width = r.origW - shift;
+          }
+          if (r.dir.includes("n")) {
+            const maxShift = r.origH - MIN_H;
+            const shift = Math.max(-r.origTop, Math.min(maxShift, dy));
+            top = r.origTop + shift;
+            height = r.origH - shift;
+          }
+
+          const patch = { left: Math.round(left), top: Math.round(top), width: Math.round(width), height: Math.round(height) };
+          if (r.key === "explorer") setExpWin((prev) => ({ ...prev, ...patch }));
+          else setWindows((prev) => prev.map((w) => (w.key === r.key ? { ...w, ...patch } : w)));
+          return;
+        }
+
+        if (d) {
+          const nx = Math.max(0, Math.min(window.innerWidth - 160, d.origLeft + clientX - d.startX));
+          const ny = Math.max(0, Math.min(window.innerHeight - 80, d.origTop + clientY - d.startY));
+          if (d.key === "explorer") setExpWin((prev) => ({ ...prev, left: nx, top: ny }));
+          else setWindows((prev) => prev.map((w) => (w.key === d.key ? { ...w, left: nx, top: ny } : w)));
+        }
+      });
     };
+
     const onUp = () => {
       dragRef.current = null;
       resizeRef.current = null;
+      document.body.style.userSelect = "";
     };
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
+
+    const onViewportResize = () => {
+      setExpWin((prev) => clampWin(prev));
+      setWindows((prev) => prev.map((w) => clampWin(w)));
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    window.addEventListener("resize", onViewportResize);
     return () => {
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
+      if (rafId) cancelAnimationFrame(rafId);
+      document.body.style.userSelect = "";
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("resize", onViewportResize);
     };
   }, []);
 
