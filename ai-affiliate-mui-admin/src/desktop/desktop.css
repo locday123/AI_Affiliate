@@ -833,3 +833,39 @@
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 }
+
+/* === Taskbar Scrollbar & Responsive Overflow Fix (v71) === */
+.winexp-tb-left {
+  flex: 1 1 auto;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 10px;
+}
+.winexp-tb-left::-webkit-scrollbar {
+  display: none;
+}
+.winexp-tb-pill {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+@media (max-width: 1360px) {
+  .winexp-tb-pill {
+    padding: 0 7px;
+    font-size: 11.5px;
+    gap: 5px;
+  }
+  .winexp-tb-right .winexp-icon-btn {
+    padding: 0 6px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 1180px) {
+  .winexp-tb-pill span:last-child:not(.winexp-tb-dot) {
+    max-width: 82px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

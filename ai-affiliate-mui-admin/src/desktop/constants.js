@@ -1,4 +1,5 @@
-export const DESKTOP_VERSION = "v23";
+import { ADMIN_VERSION } from "../services/config.js";
+export const DESKTOP_VERSION = ADMIN_VERSION;
 
 export const WIN_DEFS = [
   { key: "dashboard", label: "Tổng quan", icon: "📊", box: { left: 48, top: 44, width: 920, height: 560 } },
