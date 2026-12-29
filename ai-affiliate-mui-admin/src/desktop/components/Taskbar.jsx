@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { DESKTOP_VERSION, WIN_MAP } from "../constants.js";
 
 export default function Taskbar({
@@ -25,6 +25,10 @@ export default function Taskbar({
   onChangeAutopilotMode,
   clockText,
 }) {
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const modeDotColor =
+    autopilotMode === "full_auto" ? "#10b981" : autopilotMode === "manual_only" ? "#f59e0b" : "#3b82f6";
+
   return (
     <div className="winexp-taskbar">
       <div className="winexp-tb-left">
@@ -91,6 +95,36 @@ export default function Taskbar({
       </div>
 
       <div className="winexp-tb-right">
+        <button
+          type="button"
+          className={`winexp-icon-btn${toolsOpen ? " active" : ""}`}
+          title={toolsOpen ? "Ẩn thanh công cụ nhanh" : `Hiện thanh công cụ nhanh (Chế độ: ${autopilotMode})`}
+          onClick={() => setToolsOpen((v) => !v)}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 5,
+            padding: "0 8px",
+            height: 28,
+            fontSize: 12,
+            fontWeight: 700,
+          }}
+        >
+          <span
+            style={{
+              width: 7,
+              height: 7,
+              borderRadius: "50%",
+              background: modeDotColor,
+              display: "inline-block",
+              flexShrink: 0,
+            }}
+          />
+          <span>{toolsOpen ? "›" : "‹"}</span>
+        </button>
+
+        {toolsOpen && (
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
         <div
           className="hide-sm"
           title="Chế độ điều hành: Auto (AI tự chạy) · Hybrid (AI + Tay) · Manual (Chỉ chạy tay)"
@@ -151,6 +185,8 @@ export default function Taskbar({
         >
           🎨
         </button>
+          </div>
+        )}
         <span
           className="hide-sm"
           style={{
